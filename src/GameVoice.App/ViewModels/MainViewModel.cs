@@ -61,6 +61,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         SaveCommand = new RelayCommand(SaveConfig);
         InstallPiperCommand = new AsyncRelayCommand(InstallPiper);
         DownloadPiperModelCommand = new AsyncRelayCommand(DownloadPiperModel);
+        FetchPiperModelsCommand = new AsyncRelayCommand(FetchPiperModels);
         BrowseLogPathCommand = new RelayCommand(BrowseLogPath);
 
         LoadFromConfig();
@@ -83,8 +84,13 @@ public class MainViewModel : BaseViewModel, IDisposable
     public int SpeechRate { get => _speechRate; set => SetProperty(ref _speechRate, value); }
     public int SpeechVolume { get => _speechVolume; set => SetProperty(ref _speechVolume, value); }
 
-    public string PiperModel { get => _piperModel; set => SetProperty(ref _piperModel, value); }
+    public string PiperModel
+    {
+        get => _piperModel;
+        set => SetProperty(ref _piperModel, value?.TrimStart('✓', ' ') ?? "");
+    }
     public string PiperStatus { get => _piperStatus; set => SetProperty(ref _piperStatus, value); }
+    public ObservableCollection<string> PiperAvailableModels { get; } = new();
 
     public string LogFilePath { get => _logFilePath; set => SetProperty(ref _logFilePath, value); }
     public string LogEncoding { get => _logEncoding; set => SetProperty(ref _logEncoding, value); }
@@ -102,6 +108,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public ICommand SaveCommand { get; }
     public ICommand InstallPiperCommand { get; }
     public ICommand DownloadPiperModelCommand { get; }
+    public ICommand FetchPiperModelsCommand { get; }
     public ICommand BrowseLogPathCommand { get; }
 
     private void LoadFromConfig()
@@ -319,6 +326,34 @@ public class MainViewModel : BaseViewModel, IDisposable
             await Task.Run(() => mgr.EnsureModel(PiperModel).GetAwaiter().GetResult());
             PiperStatus = $"Model '{PiperModel}' ready!";
             RefreshVoices();
+        }
+        catch (Exception ex)
+        {
+            PiperStatus = $"Error: {ex.Message}";
+        }
+    }
+
+    private async Task FetchPiperModels()
+    {
+        try
+        {
+            PiperStatus = "Fetching model list from HuggingFace...";
+            var mgr = new PiperModelManager(_configDir);
+            var models = await Task.Run(() => mgr.GetAvailableModels().GetAwaiter().GetResult());
+            var installed = new HashSet<string>(mgr.GetInstalledModels());
+
+            PiperAvailableModels.Clear();
+            // Show installed models first
+            foreach (var key in installed.OrderBy(k => k))
+                PiperAvailableModels.Add($"✓ {key}");
+            // Then all available
+            foreach (var key in models.Keys.OrderBy(k => k))
+            {
+                if (!installed.Contains(key))
+                    PiperAvailableModels.Add(key);
+            }
+
+            PiperStatus = $"Found {models.Count} models ({installed.Count} installed)";
         }
         catch (Exception ex)
         {

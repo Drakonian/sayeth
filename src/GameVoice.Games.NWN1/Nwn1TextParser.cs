@@ -29,6 +29,10 @@ public partial class Nwn1TextParser
     [GeneratedRegex(@"^\*(.+)\*$", RegexOptions.Compiled)]
     private static partial Regex EmoteRegex();
 
+    // Combat/mechanical lines: attacks, damages, rolls, saving throws, skill checks
+    [GeneratedRegex(@"attacks\s+.+:\s*\*(hit|miss)\*|damages\s+.+:\s*\d+|Initiative Roll\s*:|Saving Throw|: \(\d+\s*[+\-]|Skill\s*:|Cast Spell|Counterspell|: Immune|: Resisted|You cannot damage", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex CombatLineRegex();
+
     public Nwn1TextParser(Nwn1Config config, Dictionary<string, VoiceType>? voiceMap = null)
     {
         _config = config;
@@ -57,6 +61,10 @@ public partial class Nwn1TextParser
             if (content.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 return null;
         }
+
+        // Filter combat/mechanical lines
+        if (CombatLineRegex().IsMatch(content))
+            return null;
 
         // Player choice
         var playerMatch = PlayerChoiceRegex().Match(content);

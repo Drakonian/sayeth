@@ -56,13 +56,19 @@ public class PiperEngine : ITtsEngine, IDisposable
 
         Stop();
 
+        // Apply speed: convert Rate (-10..10) to length_scale (0.5..2.0)
+        // Rate 0 = normal (1.0), negative = slower (>1.0), positive = faster (<1.0)
+        var lengthScale = 1.0 - (profile.Rate * 0.05);
+        lengthScale = Math.Clamp(lengthScale, 0.5, 2.0);
+        _currentProvider.Configuration.SpeakingRate = (float)lengthScale;
+
         // Run inference and play audio
         Task.Run(async () =>
         {
             try
             {
                 var wavBytes = await _currentProvider.InferAsync(text, AudioOutputType.Wav);
-                PlayWav(wavBytes);
+                PlayWav(wavBytes, profile.Volume);
             }
             catch (Exception)
             {
@@ -109,7 +115,7 @@ public class PiperEngine : ITtsEngine, IDisposable
         }
     }
 
-    private void PlayWav(byte[] wavBytes)
+    private void PlayWav(byte[] wavBytes, int volume = 100)
     {
         lock (_playLock)
         {
@@ -126,6 +132,7 @@ public class PiperEngine : ITtsEngine, IDisposable
             _currentStream = new MemoryStream(wavBytes);
             _currentReader = new WaveFileReader(_currentStream);
             _waveOut = new WaveOutEvent();
+            _waveOut.Volume = Math.Clamp(volume / 100f, 0f, 1f);
             _waveOut.Init(_currentReader);
             _waveOut.PlaybackStopped += OnPlaybackStopped;
             _waveOut.Play();
