@@ -156,8 +156,8 @@
                                 <ComboBoxItem Content="Neverwinter Nights: EE" IsSelected="True"/>
                             </ComboBox>
                             <Label Content="Language:" Grid.Row="1"/>
-                            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding LanguageOptions}"
-                                      SelectedItem="{Binding SelectedLanguage}" Margin="0,2"/>
+                            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding LanguageDisplayNames}"
+                                      SelectedItem="{Binding SelectedLanguageDisplay}" Margin="0,2"/>
                         </Grid>
                     </GroupBox>
 

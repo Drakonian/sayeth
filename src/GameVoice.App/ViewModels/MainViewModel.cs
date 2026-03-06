@@ -104,7 +104,28 @@ public class MainViewModel : BaseViewModel, IDisposable
                 OnLanguageChanged();
         }
     }
-    public string[] LanguageOptions => ["en", "de", "fr", "es", "ru", "uk", "pt", "it", "pl", "cs", "nl", "sv", "da", "no", "fi", "hu", "ro", "el", "tr", "ar", "zh", "ja", "ko", "vi"];
+    public string SelectedLanguageDisplay
+    {
+        get => Languages.FirstOrDefault(l => l.Code == _selectedLanguage).Name ?? "English";
+        set
+        {
+            var code = Languages.FirstOrDefault(l => l.Name == value).Code ?? "en";
+            SelectedLanguage = code;
+            OnPropertyChanged();
+        }
+    }
+
+    public static readonly (string Code, string Name)[] Languages =
+    [
+        ("en", "English"), ("uk", "Ukrainian"),
+        ("de", "German"), ("fr", "French"), ("es", "Spanish"), ("ru", "Russian"),
+        ("pt", "Portuguese"), ("it", "Italian"),
+        ("pl", "Polish"), ("cs", "Czech"), ("nl", "Dutch"), ("sv", "Swedish"),
+        ("da", "Danish"), ("no", "Norwegian"), ("fi", "Finnish"), ("hu", "Hungarian"),
+        ("ro", "Romanian"), ("el", "Greek"), ("tr", "Turkish"), ("ar", "Arabic"),
+        ("zh", "Chinese"), ("ja", "Japanese"), ("ko", "Korean"), ("vi", "Vietnamese")
+    ];
+    public string[] LanguageDisplayNames => Languages.Select(l => l.Name).ToArray();
 
     public string LogFilePath { get => _logFilePath; set => SetProperty(ref _logFilePath, value); }
     public string LogEncoding { get => _logEncoding; set => SetProperty(ref _logEncoding, value); }
@@ -129,6 +150,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     {
         _selectedLanguage = _config.Language; // avoid triggering OnLanguageChanged
         OnPropertyChanged(nameof(SelectedLanguage));
+        OnPropertyChanged(nameof(SelectedLanguageDisplay));
 
         SelectedEngine = _config.TtsEngine;
         SpeechRate = _config.VoiceProfiles.TryGetValue(VoiceType.Narrator, out var np) ? np.Rate : 0;
