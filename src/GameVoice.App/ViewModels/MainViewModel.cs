@@ -34,6 +34,9 @@ public class MainViewModel : BaseViewModel, IDisposable
     private string _piperModel = "en_US-lessac-medium";
     private string _piperStatus = "";
 
+    // General Settings
+    private string _selectedLanguage = "en";
+
     // NWN1 Settings
     private string _logFilePath = "";
     private string _logEncoding = "auto";
@@ -92,6 +95,17 @@ public class MainViewModel : BaseViewModel, IDisposable
     public string PiperStatus { get => _piperStatus; set => SetProperty(ref _piperStatus, value); }
     public ObservableCollection<string> PiperAvailableModels { get; } = new();
 
+    public string SelectedLanguage
+    {
+        get => _selectedLanguage;
+        set
+        {
+            if (SetProperty(ref _selectedLanguage, value))
+                OnLanguageChanged();
+        }
+    }
+    public string[] LanguageOptions => ["en", "de", "fr", "es", "ru", "uk", "pt", "it", "pl", "cs", "nl", "sv", "da", "no", "fi", "hu", "ro", "el", "tr", "ar", "zh", "ja", "ko", "vi"];
+
     public string LogFilePath { get => _logFilePath; set => SetProperty(ref _logFilePath, value); }
     public string LogEncoding { get => _logEncoding; set => SetProperty(ref _logEncoding, value); }
     public string[] EncodingOptions => ["auto", "utf-8", "windows-1251"];
@@ -113,6 +127,9 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private void LoadFromConfig()
     {
+        _selectedLanguage = _config.Language; // avoid triggering OnLanguageChanged
+        OnPropertyChanged(nameof(SelectedLanguage));
+
         SelectedEngine = _config.TtsEngine;
         SpeechRate = _config.VoiceProfiles.TryGetValue(VoiceType.Narrator, out var np) ? np.Rate : 0;
         SpeechVolume = _config.VoiceProfiles.TryGetValue(VoiceType.Narrator, out var np2) ? np2.Volume : 100;
@@ -126,6 +143,16 @@ public class MainViewModel : BaseViewModel, IDisposable
 
         LogFilePath = Nwn1Config.GetDefaultLogDirectory();
         LogEncoding = "auto";
+    }
+
+    private void OnLanguageChanged()
+    {
+        // Auto-set encoding based on language
+        LogEncoding = _selectedLanguage switch
+        {
+            "ru" or "uk" => "windows-1251",
+            _ => "utf-8"
+        };
     }
 
     private void RefreshVoices()
@@ -267,6 +294,7 @@ public class MainViewModel : BaseViewModel, IDisposable
 
         var nwn1Config = new Nwn1Config
         {
+            Language = SelectedLanguage,
             LogDirectoryPath = string.IsNullOrEmpty(LogFilePath) ? null : LogFilePath,
             LogEncoding = LogEncoding,
             ReadPlayerChoices = ReadPlayerChoices,
@@ -292,6 +320,7 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private void SaveConfig()
     {
+        _config.Language = SelectedLanguage;
         _config.TtsEngine = SelectedEngine;
         _config.VoiceProfiles[VoiceType.Male] = new VoiceProfile { VoiceName = SelectedMaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.VoiceProfiles[VoiceType.Female] = new VoiceProfile { VoiceName = SelectedFemaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
@@ -342,18 +371,26 @@ public class MainViewModel : BaseViewModel, IDisposable
             var models = await Task.Run(() => mgr.GetAvailableModels().GetAwaiter().GetResult());
             var installed = new HashSet<string>(mgr.GetInstalledModels());
 
+            // Map language code to Piper prefix (e.g. "en" -> "en_", "ru" -> "ru_")
+            var langPrefix = SelectedLanguage + "_";
+
+            var filteredKeys = models.Keys
+                .Where(k => k.StartsWith(langPrefix, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(k => k)
+                .ToList();
+
             PiperAvailableModels.Clear();
-            // Show installed models first
-            foreach (var key in installed.OrderBy(k => k))
+            // Show installed models for this language first
+            foreach (var key in installed.Where(k => k.StartsWith(langPrefix, StringComparison.OrdinalIgnoreCase)).OrderBy(k => k))
                 PiperAvailableModels.Add($"✓ {key}");
-            // Then all available
-            foreach (var key in models.Keys.OrderBy(k => k))
+            // Then available (not yet installed)
+            foreach (var key in filteredKeys)
             {
                 if (!installed.Contains(key))
                     PiperAvailableModels.Add(key);
             }
 
-            PiperStatus = $"Found {models.Count} models ({installed.Count} installed)";
+            PiperStatus = $"Found {filteredKeys.Count} {SelectedLanguage} models ({installed.Count(k => k.StartsWith(langPrefix, StringComparison.OrdinalIgnoreCase))} installed)";
         }
         catch (Exception ex)
         {

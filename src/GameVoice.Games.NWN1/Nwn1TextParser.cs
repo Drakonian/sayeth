@@ -29,13 +29,31 @@ public partial class Nwn1TextParser
     [GeneratedRegex(@"^\*(.+)\*$", RegexOptions.Compiled)]
     private static partial Regex EmoteRegex();
 
-    // Combat/mechanical lines: attacks, damages, rolls, saving throws, skill checks
-    [GeneratedRegex(@"attacks\s+.+:\s*\*(hit|miss)\*|damages\s+.+:\s*\d+|Initiative Roll\s*:|Saving Throw|: \(\d+\s*[+\-]|Skill\s*:|Cast Spell|Counterspell|: Immune|: Resisted|You cannot damage", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
-    private static partial Regex CombatLineRegex();
+    // Combat/mechanical lines — built at runtime per language
+    private readonly Regex _combatLineRegex;
+
+    private static Regex BuildCombatRegex(string language)
+    {
+        // English combat patterns (always active — log timestamps/structure are English)
+        const string en = @"attacks\s+.+:\s*\*(hit|miss)\*|damages\s+.+:\s*\d+|Initiative Roll\s*:|Saving Throw|: \(\d+\s*[+\-]|Skill\s*:|Cast Spell|Counterspell|: Immune|: Resisted|You cannot damage";
+        // Russian combat patterns
+        const string ru = @"атакует\s+.+:\s*\*(попадание|промах)\*|наносит\s+.+урон|Бросок инициативы|Спасбросок|Навык\s*:|Заклинание|: Иммунитет|: Сопротивление|Вы не можете нанести урон|урон.*\(\d+|Проверка навыка";
+        // Ukrainian combat patterns
+        const string uk = @"атакує\s+.+:\s*\*(влучення|промах)\*|завдає\s+.+шкод|Кидок ініціативи|Рятівний кидок|Навичка\s*:|Закляття|: Імунітет|: Опір|Ви не можете завдати шкод|шкод.*\(\d+|Перевірка навички";
+
+        var pattern = language switch
+        {
+            "ru" => $"({en})|({ru})",
+            "uk" => $"({en})|({uk})",
+            _ => en
+        };
+        return new Regex(pattern, RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    }
 
     public Nwn1TextParser(Nwn1Config config, Dictionary<string, VoiceType>? voiceMap = null)
     {
         _config = config;
+        _combatLineRegex = BuildCombatRegex(config.Language);
         if (voiceMap != null)
         {
             foreach (var (name, type) in voiceMap)
@@ -63,7 +81,7 @@ public partial class Nwn1TextParser
         }
 
         // Filter combat/mechanical lines
-        if (CombatLineRegex().IsMatch(content))
+        if (_combatLineRegex.IsMatch(content))
             return null;
 
         // Player choice

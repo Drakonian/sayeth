@@ -2,6 +2,7 @@ namespace GameVoice.Games.NWN1;
 
 public class Nwn1Config
 {
+    public string Language { get; set; } = "en";
     public string? LogDirectoryPath { get; set; }
     public string LogFileName { get; set; } = "nwclientLog1.txt";
     public string LogEncoding { get; set; } = "auto";
