@@ -71,16 +71,41 @@ public class PiperEngine : ITtsEngine, IDisposable
         });
     }
 
+    private WaveFileReader? _currentReader;
+    private MemoryStream? _currentStream;
+
     public void Stop()
     {
         lock (_playLock)
         {
             if (_waveOut != null)
             {
-                _waveOut.Stop();
-                _waveOut.Dispose();
+                try
+                {
+                    _waveOut.PlaybackStopped -= OnPlaybackStopped;
+                    _waveOut.Stop();
+                    _waveOut.Dispose();
+                }
+                catch { /* already stopped/disposed */ }
                 _waveOut = null;
             }
+            CleanupAudioResources();
+        }
+    }
+
+    private void CleanupAudioResources()
+    {
+        try { _currentReader?.Dispose(); } catch { }
+        try { _currentStream?.Dispose(); } catch { }
+        _currentReader = null;
+        _currentStream = null;
+    }
+
+    private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
+    {
+        lock (_playLock)
+        {
+            CleanupAudioResources();
         }
     }
 
@@ -88,18 +113,21 @@ public class PiperEngine : ITtsEngine, IDisposable
     {
         lock (_playLock)
         {
-            _waveOut?.Stop();
-            _waveOut?.Dispose();
-
-            var stream = new MemoryStream(wavBytes);
-            var reader = new WaveFileReader(stream);
-            _waveOut = new WaveOutEvent();
-            _waveOut.Init(reader);
-            _waveOut.PlaybackStopped += (_, _) =>
+            // Clean up previous playback
+            if (_waveOut != null)
             {
-                reader.Dispose();
-                stream.Dispose();
-            };
+                _waveOut.PlaybackStopped -= OnPlaybackStopped;
+                try { _waveOut.Stop(); } catch { }
+                _waveOut.Dispose();
+                _waveOut = null;
+            }
+            CleanupAudioResources();
+
+            _currentStream = new MemoryStream(wavBytes);
+            _currentReader = new WaveFileReader(_currentStream);
+            _waveOut = new WaveOutEvent();
+            _waveOut.Init(_currentReader);
+            _waveOut.PlaybackStopped += OnPlaybackStopped;
             _waveOut.Play();
         }
     }

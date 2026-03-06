@@ -1,0 +1,344 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Input;
+using GameVoice.Core.Config;
+using GameVoice.Core.GameAdapter;
+using GameVoice.Core.TextPipeline;
+using GameVoice.Core.TTS;
+using GameVoice.Games.NWN1;
+using GameVoice.TTS.Piper;
+using GameVoice.TTS.Sapi;
+
+namespace GameVoice.App.ViewModels;
+
+public class MainViewModel : BaseViewModel, IDisposable
+{
+    private readonly string _configDir;
+    private readonly string _configPath;
+    private GameVoiceConfig _config;
+
+    // State
+    private bool _isRunning;
+    private string _statusText = "Stopped";
+    private string _lastDialog = "";
+
+    // TTS Settings
+    private string _selectedEngine = "SAPI";
+    private string _selectedMaleVoice = "";
+    private string _selectedFemaleVoice = "";
+    private string _selectedNarratorVoice = "";
+    private int _speechRate;
+    private int _speechVolume = 100;
+    private string _piperModel = "en_US-lessac-medium";
+    private string _piperStatus = "";
+
+    // NWN1 Settings
+    private string _logFilePath = "";
+    private string _logEncoding = "auto";
+    private bool _readPlayerChoices;
+    private bool _readSystemMessages;
+
+    // Runtime objects
+    private ITtsEngine? _engine;
+    private IDisposable? _engineDisposable;
+    private TtsManager? _ttsManager;
+    private Nwn1Adapter? _adapter;
+    private TextPipeline? _pipeline;
+
+    public MainViewModel()
+    {
+        _configDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GameVoice");
+        _configPath = Path.Combine(_configDir, "config.json");
+        _config = ConfigManager.Load(_configPath);
+
+        StartCommand = new AsyncRelayCommand(StartAsync, () => !IsRunning);
+        StopCommand = new RelayCommand(Stop, () => IsRunning);
+        StopSpeechCommand = new RelayCommand(StopSpeech);
+        TestVoiceCommand = new AsyncRelayCommand(TestVoiceAsync);
+        SaveCommand = new RelayCommand(SaveConfig);
+        InstallPiperCommand = new AsyncRelayCommand(InstallPiper);
+        DownloadPiperModelCommand = new AsyncRelayCommand(DownloadPiperModel);
+        BrowseLogPathCommand = new RelayCommand(BrowseLogPath);
+
+        LoadFromConfig();
+        RefreshVoices();
+    }
+
+    // Properties
+    public bool IsRunning { get => _isRunning; set { SetProperty(ref _isRunning, value); OnPropertyChanged(nameof(IsStopped)); } }
+    public bool IsStopped => !_isRunning;
+    public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
+    public string LastDialog { get => _lastDialog; set => SetProperty(ref _lastDialog, value); }
+
+    public string SelectedEngine { get => _selectedEngine; set { if (SetProperty(ref _selectedEngine, value)) RefreshVoices(); } }
+    public string[] EngineOptions => ["SAPI", "Piper"];
+
+    public ObservableCollection<string> AvailableVoices { get; } = new();
+    public string SelectedMaleVoice { get => _selectedMaleVoice; set => SetProperty(ref _selectedMaleVoice, value); }
+    public string SelectedFemaleVoice { get => _selectedFemaleVoice; set => SetProperty(ref _selectedFemaleVoice, value); }
+    public string SelectedNarratorVoice { get => _selectedNarratorVoice; set => SetProperty(ref _selectedNarratorVoice, value); }
+    public int SpeechRate { get => _speechRate; set => SetProperty(ref _speechRate, value); }
+    public int SpeechVolume { get => _speechVolume; set => SetProperty(ref _speechVolume, value); }
+
+    public string PiperModel { get => _piperModel; set => SetProperty(ref _piperModel, value); }
+    public string PiperStatus { get => _piperStatus; set => SetProperty(ref _piperStatus, value); }
+
+    public string LogFilePath { get => _logFilePath; set => SetProperty(ref _logFilePath, value); }
+    public string LogEncoding { get => _logEncoding; set => SetProperty(ref _logEncoding, value); }
+    public string[] EncodingOptions => ["auto", "utf-8", "windows-1251"];
+    public bool ReadPlayerChoices { get => _readPlayerChoices; set => SetProperty(ref _readPlayerChoices, value); }
+    public bool ReadSystemMessages { get => _readSystemMessages; set => SetProperty(ref _readSystemMessages, value); }
+
+    public ObservableCollection<string> DialogLog { get; } = new();
+
+    // Commands
+    public ICommand StartCommand { get; }
+    public ICommand StopCommand { get; }
+    public ICommand StopSpeechCommand { get; }
+    public ICommand TestVoiceCommand { get; }
+    public ICommand SaveCommand { get; }
+    public ICommand InstallPiperCommand { get; }
+    public ICommand DownloadPiperModelCommand { get; }
+    public ICommand BrowseLogPathCommand { get; }
+
+    private void LoadFromConfig()
+    {
+        SelectedEngine = _config.TtsEngine;
+        SpeechRate = _config.VoiceProfiles.TryGetValue(VoiceType.Narrator, out var np) ? np.Rate : 0;
+        SpeechVolume = _config.VoiceProfiles.TryGetValue(VoiceType.Narrator, out var np2) ? np2.Volume : 100;
+
+        if (_config.VoiceProfiles.TryGetValue(VoiceType.Male, out var mp)) SelectedMaleVoice = mp.VoiceName;
+        if (_config.VoiceProfiles.TryGetValue(VoiceType.Female, out var fp)) SelectedFemaleVoice = fp.VoiceName;
+        if (_config.VoiceProfiles.TryGetValue(VoiceType.Narrator, out var nrp)) SelectedNarratorVoice = nrp.VoiceName;
+
+        if (_config.AdapterSettings.TryGetValue("piperModel", out var pm) && pm is string pmStr)
+            PiperModel = pmStr;
+
+        LogFilePath = Nwn1Config.GetDefaultLogDirectory();
+        LogEncoding = "auto";
+    }
+
+    private void RefreshVoices()
+    {
+        AvailableVoices.Clear();
+        if (SelectedEngine == "SAPI")
+        {
+            try
+            {
+                using var sapi = new SapiEngine();
+                foreach (var v in sapi.GetVoices()) AvailableVoices.Add(v);
+            }
+            catch { }
+        }
+        else
+        {
+            var mgr = new PiperModelManager(_configDir);
+            foreach (var m in mgr.GetInstalledModels()) AvailableVoices.Add(m);
+        }
+
+        if (string.IsNullOrEmpty(SelectedMaleVoice) && AvailableVoices.Count > 0)
+        {
+            var male = AvailableVoices.FirstOrDefault(v => v.Contains("David", StringComparison.OrdinalIgnoreCase))
+                ?? AvailableVoices.First();
+            var female = AvailableVoices.FirstOrDefault(v => v.Contains("Zira", StringComparison.OrdinalIgnoreCase))
+                ?? AvailableVoices.First();
+            SelectedMaleVoice = male;
+            SelectedFemaleVoice = female;
+            SelectedNarratorVoice = male;
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        try
+        {
+            SaveConfig();
+            await Task.Run(() =>
+            {
+                InitEngine();
+                InitAdapter();
+            });
+            IsRunning = true;
+            StatusText = "Running — listening for NWN1 dialog...";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Error: {ex.Message}";
+        }
+    }
+
+    private void Stop()
+    {
+        _adapter?.Stop();
+        _adapter?.Dispose();
+        _adapter = null;
+        _ttsManager?.Stop();
+        _engineDisposable?.Dispose();
+        _engine = null;
+        _engineDisposable = null;
+        _ttsManager = null;
+        IsRunning = false;
+        StatusText = "Stopped";
+    }
+
+    private void StopSpeech()
+    {
+        try { _ttsManager?.Stop(); }
+        catch (Exception ex) { StatusText = $"Stop failed: {ex.Message}"; }
+    }
+
+    private async Task TestVoiceAsync()
+    {
+        if (_ttsManager == null)
+        {
+            try
+            {
+                StatusText = "Initializing engine...";
+                await Task.Run(() => InitEngine());
+                _ttsManager!.Speak("Hello from GameVoice!", VoiceType.Narrator);
+                StatusText = "Playing test...";
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"Test failed: {ex.Message}";
+            }
+            return;
+        }
+        _ttsManager.Speak("Hello from GameVoice!", VoiceType.Narrator);
+    }
+
+    private void InitEngine()
+    {
+        _engineDisposable?.Dispose();
+
+        if (SelectedEngine == "Piper")
+        {
+            var mgr = new PiperModelManager(_configDir);
+            if (!mgr.IsPiperInstalled())
+                throw new InvalidOperationException("Piper not installed. Click 'Install Piper' first.");
+
+            var piperEngine = new PiperEngine(mgr);
+            var model = mgr.LoadModel(PiperModel).GetAwaiter().GetResult();
+            piperEngine.SetModel(PiperModel, model);
+            _engine = piperEngine;
+            _engineDisposable = piperEngine;
+        }
+        else
+        {
+            var sapiEngine = new SapiEngine();
+            _engine = sapiEngine;
+            _engineDisposable = sapiEngine;
+        }
+
+        _ttsManager = new TtsManager(_engine) { Mode = SpeakMode.Interrupt };
+
+        var profile = new VoiceProfile { VoiceName = SelectedMaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
+        _ttsManager.SetVoiceProfile(VoiceType.Male, profile);
+        _ttsManager.SetVoiceProfile(VoiceType.Female,
+            new VoiceProfile { VoiceName = SelectedFemaleVoice, Rate = SpeechRate, Volume = SpeechVolume });
+        _ttsManager.SetVoiceProfile(VoiceType.Narrator,
+            new VoiceProfile { VoiceName = SelectedNarratorVoice, Rate = SpeechRate, Volume = SpeechVolume });
+        _ttsManager.SetVoiceProfile(VoiceType.Protagonist, profile);
+    }
+
+    private void InitAdapter()
+    {
+        var processors = new List<ITextProcessor> { new HtmlStripper(), new WhitespaceNormalizer() };
+        var dictPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "phonetic-nwn1.json");
+        if (File.Exists(dictPath))
+            processors.Insert(1, PhoneticReplacer.FromJsonFile(dictPath));
+
+        _pipeline = new TextPipeline(processors);
+
+        var voiceMapPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "voices-nwn1.json");
+        Dictionary<string, VoiceType>? voiceMap = null;
+        if (File.Exists(voiceMapPath))
+            voiceMap = Nwn1Adapter.LoadVoiceMap(voiceMapPath);
+
+        var nwn1Config = new Nwn1Config
+        {
+            LogDirectoryPath = string.IsNullOrEmpty(LogFilePath) ? null : LogFilePath,
+            LogEncoding = LogEncoding,
+            ReadPlayerChoices = ReadPlayerChoices,
+            ReadSystemMessages = ReadSystemMessages
+        };
+
+        _adapter = new Nwn1Adapter(nwn1Config, _pipeline, voiceMap);
+        _adapter.Start(OnTextEvent);
+    }
+
+    private void OnTextEvent(ITextEvent textEvent)
+    {
+        var voiceType = textEvent.SuggestedVoice ?? VoiceType.Narrator;
+        _ttsManager?.Speak(textEvent.Text, voiceType);
+
+        Application.Current.Dispatcher.Invoke(() =>
+        {
+            LastDialog = textEvent.Text;
+            DialogLog.Insert(0, $"[{textEvent.Type}] {textEvent.Text}");
+            while (DialogLog.Count > 100) DialogLog.RemoveAt(DialogLog.Count - 1);
+        });
+    }
+
+    private void SaveConfig()
+    {
+        _config.TtsEngine = SelectedEngine;
+        _config.VoiceProfiles[VoiceType.Male] = new VoiceProfile { VoiceName = SelectedMaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
+        _config.VoiceProfiles[VoiceType.Female] = new VoiceProfile { VoiceName = SelectedFemaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
+        _config.VoiceProfiles[VoiceType.Narrator] = new VoiceProfile { VoiceName = SelectedNarratorVoice, Rate = SpeechRate, Volume = SpeechVolume };
+        _config.AdapterSettings["piperModel"] = PiperModel;
+
+        ConfigManager.Save(_config, _configPath);
+        StatusText = "Config saved";
+    }
+
+    private async Task InstallPiper()
+    {
+        try
+        {
+            PiperStatus = "Downloading Piper... please wait";
+            var mgr = new PiperModelManager(_configDir);
+            await Task.Run(() => mgr.EnsurePiperInstalled().GetAwaiter().GetResult());
+            PiperStatus = "Piper installed!";
+        }
+        catch (Exception ex)
+        {
+            PiperStatus = $"Error: {ex.Message}";
+        }
+    }
+
+    private async Task DownloadPiperModel()
+    {
+        try
+        {
+            PiperStatus = $"Downloading model '{PiperModel}'... please wait";
+            var mgr = new PiperModelManager(_configDir);
+            await Task.Run(() => mgr.EnsureModel(PiperModel).GetAwaiter().GetResult());
+            PiperStatus = $"Model '{PiperModel}' ready!";
+            RefreshVoices();
+        }
+        catch (Exception ex)
+        {
+            PiperStatus = $"Error: {ex.Message}";
+        }
+    }
+
+    private void BrowseLogPath()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Select NWN1 Log Directory"
+        };
+        if (dialog.ShowDialog() == true)
+            LogFilePath = dialog.FolderName;
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        GC.SuppressFinalize(this);
+    }
+}

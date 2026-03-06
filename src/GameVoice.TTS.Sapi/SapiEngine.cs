@@ -37,7 +37,7 @@ public class SapiEngine : ITtsEngine, IDisposable
 
     public void Speak(string text, VoiceProfile profile)
     {
-        if (string.IsNullOrWhiteSpace(text)) return;
+        if (string.IsNullOrWhiteSpace(text) || _disposed) return;
 
         if (!string.IsNullOrEmpty(profile.VoiceName))
         {
@@ -76,13 +76,20 @@ public class SapiEngine : ITtsEngine, IDisposable
         _synth.SpeakAsync(builder);
     }
 
+    private bool _disposed;
+
     public void Stop()
     {
-        _synth.SpeakAsyncCancelAll();
+        if (_disposed) return;
+        try { _synth.SpeakAsyncCancelAll(); }
+        catch (ObjectDisposedException) { }
     }
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+        try { _synth.SpeakAsyncCancelAll(); } catch { }
         _synth.Dispose();
         GC.SuppressFinalize(this);
     }
