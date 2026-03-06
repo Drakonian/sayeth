@@ -1,0 +1,134 @@
+using System.Text.RegularExpressions;
+using GameVoice.Core.GameAdapter;
+using GameVoice.Core.TTS;
+
+namespace GameVoice.Games.NWN1;
+
+public partial class Nwn1TextParser
+{
+    private readonly Nwn1Config _config;
+    private readonly Dictionary<string, VoiceType> _voiceMap = new(StringComparer.OrdinalIgnoreCase);
+
+    // [CHAT WINDOW TEXT] [Sun 03/06/2026 12:00:00] Aribeth: Welcome to Neverwinter.
+    [GeneratedRegex(@"^\[CHAT WINDOW TEXT\]\s*\[[^\]]+\]\s*(.+)$", RegexOptions.Compiled)]
+    private static partial Regex ChatLineRegex();
+
+    // Speaker: Text
+    [GeneratedRegex(@"^(.+?):\s+(.+)$", RegexOptions.Compiled)]
+    private static partial Regex SpeakerRegex();
+
+    // Player choice: "You chose: I'm here to help."
+    [GeneratedRegex(@"^You chose:\s*(.+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex PlayerChoiceRegex();
+
+    // DM narration: [DM] or lines starting with *
+    [GeneratedRegex(@"^\[DM\]\s*(.+)$", RegexOptions.Compiled)]
+    private static partial Regex DmNarrationRegex();
+
+    // Action/emote text surrounded by asterisks
+    [GeneratedRegex(@"^\*(.+)\*$", RegexOptions.Compiled)]
+    private static partial Regex EmoteRegex();
+
+    public Nwn1TextParser(Nwn1Config config, Dictionary<string, VoiceType>? voiceMap = null)
+    {
+        _config = config;
+        if (voiceMap != null)
+        {
+            foreach (var (name, type) in voiceMap)
+                _voiceMap[name] = type;
+        }
+    }
+
+    public TextEvent? Parse(string rawLine)
+    {
+        if (string.IsNullOrWhiteSpace(rawLine))
+            return null;
+
+        // Extract the content after the timestamp
+        var chatMatch = ChatLineRegex().Match(rawLine);
+        var content = chatMatch.Success ? chatMatch.Groups[1].Value.Trim() : rawLine.Trim();
+
+        if (string.IsNullOrWhiteSpace(content))
+            return null;
+
+        // Check ignored prefixes
+        foreach (var prefix in _config.IgnoredPrefixes)
+        {
+            if (content.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return null;
+        }
+
+        // Player choice
+        var playerMatch = PlayerChoiceRegex().Match(content);
+        if (playerMatch.Success)
+        {
+            if (!_config.ReadPlayerChoices)
+                return null;
+
+            return new TextEvent
+            {
+                Text = playerMatch.Groups[1].Value,
+                Type = TextEventType.Dialog,
+                SuggestedVoice = VoiceType.Protagonist
+            };
+        }
+
+        // DM narration
+        var dmMatch = DmNarrationRegex().Match(content);
+        if (dmMatch.Success)
+        {
+            return new TextEvent
+            {
+                Text = dmMatch.Groups[1].Value,
+                Type = TextEventType.Narration,
+                SuggestedVoice = VoiceType.Narrator
+            };
+        }
+
+        // Emote/action text
+        var emoteMatch = EmoteRegex().Match(content);
+        if (emoteMatch.Success)
+        {
+            return new TextEvent
+            {
+                Text = emoteMatch.Groups[1].Value,
+                Type = TextEventType.Bark,
+                SuggestedVoice = VoiceType.Narrator
+            };
+        }
+
+        // Speaker: dialog
+        var speakerMatch = SpeakerRegex().Match(content);
+        if (speakerMatch.Success)
+        {
+            var speaker = speakerMatch.Groups[1].Value.Trim();
+            var text = speakerMatch.Groups[2].Value.Trim();
+
+            return new TextEvent
+            {
+                Text = text,
+                Type = TextEventType.Dialog,
+                SuggestedVoice = GuessVoiceType(speaker)
+            };
+        }
+
+        // Unstructured text - treat as system/UI if configured
+        if (!_config.ReadSystemMessages)
+            return null;
+
+        return new TextEvent
+        {
+            Text = content,
+            Type = TextEventType.System,
+            SuggestedVoice = VoiceType.Narrator
+        };
+    }
+
+    private VoiceType GuessVoiceType(string speaker)
+    {
+        if (_voiceMap.TryGetValue(speaker, out var voiceType))
+            return voiceType;
+
+        return VoiceType.Male;
+    }
+}

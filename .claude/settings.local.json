@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet new:*)",
+      "Bash(dotnet add:*)",
+      "Bash(dotnet build:*)",
+      "Bash(dotnet run:*)",
+      "Bash(dotnet:*)",
+      "Bash(powershell:*)",
+      "WebFetch(domain:github.com)",
+      "Read(//c/Users/Drakonian/Documents/GameVoice/$USERPROFILE/.nuget/packages/pipersharp/1.0.6/lib/**)",
+      "Read(//c/Users/Drakonian/Documents/GameVoice/$USERPROFILE/.nuget/packages/pipersharp/1.0.6/**)",
+      "WebFetch(domain:raw.githubusercontent.com)"
+    ]
+  }
+}
