@@ -47,7 +47,7 @@ public partial class Nwn1TextParser
             "uk" => $"({en})|({uk})",
             _ => en
         };
-        return new Regex(pattern, RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        return new Regex(pattern, RegexOptions.IgnoreCase);
     }
 
     public Nwn1TextParser(Nwn1Config config, Dictionary<string, VoiceType>? voiceMap = null)

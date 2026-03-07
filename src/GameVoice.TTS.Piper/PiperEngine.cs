@@ -13,6 +13,7 @@ public class PiperEngine : ITtsEngine, IDisposable
     private WaveOutEvent? _waveOut;
     private string _currentModelKey = "";
     private readonly object _playLock = new();
+    private CancellationTokenSource? _inferCts;
     private bool _disposed;
 
     public string Name => "Piper";
@@ -62,19 +63,24 @@ public class PiperEngine : ITtsEngine, IDisposable
         lengthScale = Math.Clamp(lengthScale, 0.5, 2.0);
         _currentProvider.Configuration.SpeakingRate = (float)lengthScale;
 
+        // Cancel any previous inference, create new token
+        var cts = new CancellationTokenSource();
+        _inferCts = cts;
+        var provider = _currentProvider;
+        var volume = profile.Volume;
+
         // Run inference and play audio
         Task.Run(async () =>
         {
             try
             {
-                var wavBytes = await _currentProvider.InferAsync(text, AudioOutputType.Wav);
-                PlayWav(wavBytes, profile.Volume);
+                var wavBytes = await provider.InferAsync(text, AudioOutputType.Wav);
+                if (!cts.Token.IsCancellationRequested)
+                    PlayWav(wavBytes, volume);
             }
-            catch (Exception)
-            {
-                // Inference failed (piper process error, etc.)
-            }
-        });
+            catch (OperationCanceledException) { }
+            catch (Exception) { }
+        }, cts.Token);
     }
 
     private WaveFileReader? _currentReader;
@@ -82,6 +88,14 @@ public class PiperEngine : ITtsEngine, IDisposable
 
     public void Stop()
     {
+        // Cancel any running inference first
+        try { _inferCts?.Cancel(); } catch { }
+        _inferCts?.Dispose();
+        _inferCts = null;
+
+        // Kill any lingering piper.exe processes started by this provider
+        KillPiperProcesses();
+
         lock (_playLock)
         {
             if (_waveOut != null)
@@ -97,6 +111,19 @@ public class PiperEngine : ITtsEngine, IDisposable
             }
             CleanupAudioResources();
         }
+    }
+
+    private void KillPiperProcesses()
+    {
+        try
+        {
+            foreach (var proc in System.Diagnostics.Process.GetProcessesByName("piper"))
+            {
+                try { proc.Kill(); } catch { }
+                proc.Dispose();
+            }
+        }
+        catch { }
     }
 
     private void CleanupAudioResources()

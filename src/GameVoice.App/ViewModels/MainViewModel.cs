@@ -177,6 +177,8 @@ public class MainViewModel : BaseViewModel, IDisposable
         };
     }
 
+    private string[]? _cachedSapiVoices;
+
     private void RefreshVoices()
     {
         AvailableVoices.Clear();
@@ -184,8 +186,13 @@ public class MainViewModel : BaseViewModel, IDisposable
         {
             try
             {
-                using var sapi = new SapiEngine();
-                foreach (var v in sapi.GetVoices()) AvailableVoices.Add(v);
+                // Cache SAPI voices to avoid creating SpeechSynthesizer repeatedly
+                if (_cachedSapiVoices == null)
+                {
+                    using var sapi = new SapiEngine();
+                    _cachedSapiVoices = sapi.GetVoices();
+                }
+                foreach (var v in _cachedSapiVoices) AvailableVoices.Add(v);
             }
             catch { }
         }
@@ -332,7 +339,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         var voiceType = textEvent.SuggestedVoice ?? VoiceType.Narrator;
         _ttsManager?.Speak(textEvent.Text, voiceType);
 
-        Application.Current.Dispatcher.Invoke(() =>
+        Application.Current.Dispatcher.BeginInvoke(() =>
         {
             LastDialog = textEvent.Text;
             DialogLog.Insert(0, $"[{textEvent.Type}] {textEvent.Text}");
