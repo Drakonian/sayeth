@@ -127,6 +127,10 @@
                                     <Button Content="Install Piper" Command="{Binding InstallPiperCommand}" Padding="8,4" Margin="0,0,8,0"/>
                                     <Button Content="Download Model" Command="{Binding DownloadPiperModelCommand}" Padding="8,4"/>
                                 </StackPanel>
+                                <CheckBox Content="Use CUDA (GPU acceleration, requires NVIDIA GPU + CUDA toolkit)"
+                                          IsChecked="{Binding PiperUseCuda}" Margin="0,6,0,0"/>
+                                <TextBlock Text="Note: Piper runs neural inference and may use significant CPU/GPU resources during speech."
+                                           Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
                                 <TextBlock Text="{Binding PiperStatus}" Margin="0,4,0,0" Foreground="Gray"
                                            TextWrapping="Wrap"/>
                             </StackPanel>

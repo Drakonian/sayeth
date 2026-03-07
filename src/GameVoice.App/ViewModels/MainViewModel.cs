@@ -33,6 +33,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     private int _speechVolume = 100;
     private string _piperModel = "en_US-lessac-medium";
     private string _piperStatus = "";
+    private bool _piperUseCuda;
 
     // General Settings
     private string _selectedLanguage = "en";
@@ -93,6 +94,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         set => SetProperty(ref _piperModel, value?.TrimStart('✓', ' ') ?? "");
     }
     public string PiperStatus { get => _piperStatus; set => SetProperty(ref _piperStatus, value); }
+    public bool PiperUseCuda { get => _piperUseCuda; set => SetProperty(ref _piperUseCuda, value); }
     public ObservableCollection<string> PiperAvailableModels { get; } = new();
 
     public string SelectedLanguage
@@ -162,6 +164,8 @@ public class MainViewModel : BaseViewModel, IDisposable
 
         if (_config.AdapterSettings.TryGetValue("piperModel", out var pm) && pm is string pmStr)
             PiperModel = pmStr;
+        if (_config.AdapterSettings.TryGetValue("piperUseCuda", out var cuda) && cuda is bool cudaBool)
+            PiperUseCuda = cudaBool;
 
         LogFilePath = Nwn1Config.GetDefaultLogDirectory();
         LogEncoding = "auto";
@@ -295,7 +299,7 @@ public class MainViewModel : BaseViewModel, IDisposable
             if (!mgr.IsPiperInstalled())
                 throw new InvalidOperationException("Piper not installed. Click 'Install Piper' first.");
 
-            var piperEngine = new PiperEngine(mgr);
+            var piperEngine = new PiperEngine(mgr) { UseCuda = PiperUseCuda };
 
             // Load all unique models referenced by voice roles
             var modelKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -382,6 +386,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         _config.VoiceProfiles[VoiceType.Female] = new VoiceProfile { VoiceName = SelectedFemaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.VoiceProfiles[VoiceType.Narrator] = new VoiceProfile { VoiceName = SelectedNarratorVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.AdapterSettings["piperModel"] = PiperModel;
+        _config.AdapterSettings["piperUseCuda"] = PiperUseCuda;
 
         ConfigManager.Save(_config, _configPath);
         StatusText = "Config saved";
