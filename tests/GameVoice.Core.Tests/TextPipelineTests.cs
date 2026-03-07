@@ -83,4 +83,142 @@ public class TextPipelineTests
         var result = pipeline.Process("<color=#FF0000>Nasher</color>   says  hello");
         Assert.Equal("Nash-er says hello", result);
     }
+
+    // --- HtmlStripper edge cases ---
+
+    [Theory]
+    [InlineData("<br/>Line break", "Line break")]
+    [InlineData("<img src='test.png'/>Text", "Text")]
+    [InlineData("Text<", "Text<")]
+    [InlineData("<>Empty tag</>more", "<>Empty tagmore")]
+    [InlineData("&amp; &lt; &gt;", "&amp; &lt; &gt;")]  // doesn't decode entities
+    public void HtmlStripper_EdgeCases(string input, string expected)
+    {
+        var stripper = new HtmlStripper();
+        Assert.Equal(expected, stripper.Process(input));
+    }
+
+    [Fact]
+    public void HtmlStripper_ComplexNestedTags()
+    {
+        var stripper = new HtmlStripper();
+        var result = stripper.Process("<div class='dialog'><span style='color:red'><b>Bold text</b></span></div>");
+        Assert.Equal("Bold text", result);
+    }
+
+    // --- PhoneticReplacer edge cases ---
+
+    [Fact]
+    public void PhoneticReplacer_MultipleReplacementsInOneLine()
+    {
+        var replacer = new PhoneticReplacer(new Dictionary<string, string>
+        {
+            { @"\bNasher\b", "Nash-er" },
+            { @"\bAribeth\b", "Ah-ri-beth" },
+            { @"\bTyr\b", "Teer" }
+        });
+
+        var result = replacer.Process("Nasher and Aribeth pray to Tyr");
+        Assert.Equal("Nash-er and Ah-ri-beth pray to Teer", result);
+    }
+
+    [Fact]
+    public void PhoneticReplacer_DoesNotReplacePartialMatch()
+    {
+        var replacer = new PhoneticReplacer(new Dictionary<string, string>
+        {
+            { @"\bHelm\b", "Helm" }
+        });
+
+        // "Helmite" should not be affected by \bHelm\b because of word boundary
+        var result = replacer.Process("The Helmite priest");
+        Assert.Equal("The Helmite priest", result);
+    }
+
+    [Fact]
+    public void PhoneticReplacer_EmptyDictionary()
+    {
+        var replacer = new PhoneticReplacer(new Dictionary<string, string>());
+        Assert.Equal("Unchanged text", replacer.Process("Unchanged text"));
+    }
+
+    [Fact]
+    public void PhoneticReplacer_NullInput_ReturnsNull()
+    {
+        var replacer = new PhoneticReplacer(new Dictionary<string, string>
+        {
+            { @"\bTest\b", "Replaced" }
+        });
+        Assert.Null(replacer.Process(null!));
+    }
+
+    [Fact]
+    public void PhoneticReplacer_CyrillicText_Passthrough()
+    {
+        var replacer = new PhoneticReplacer(new Dictionary<string, string>
+        {
+            { @"\bNasher\b", "Nash-er" }
+        });
+
+        // Cyrillic text should pass through unmodified
+        Assert.Equal("Арибет: Добро пожаловать", replacer.Process("Арибет: Добро пожаловать"));
+    }
+
+    // --- WhitespaceNormalizer edge cases ---
+
+    [Theory]
+    [InlineData("\r\n\r\nWindows newlines\r\n", "Windows newlines")]
+    [InlineData("mixed\r\nnew\nlines", "mixed new lines")]
+    [InlineData("   ", "")]
+    [InlineData("single", "single")]
+    public void WhitespaceNormalizer_EdgeCases(string input, string expected)
+    {
+        var normalizer = new WhitespaceNormalizer();
+        Assert.Equal(expected, normalizer.Process(input));
+    }
+
+    // --- Pipeline ordering ---
+
+    [Fact]
+    public void TextPipeline_EmptyProcessors_PassesThrough()
+    {
+        var pipeline = new TextPipeline.TextPipeline();
+        Assert.Equal("Hello World", pipeline.Process("Hello World"));
+    }
+
+    [Fact]
+    public void TextPipeline_SingleProcessor()
+    {
+        var pipeline = new TextPipeline.TextPipeline(new HtmlStripper());
+        Assert.Equal("Hello", pipeline.Process("<b>Hello</b>"));
+    }
+
+    [Fact]
+    public void TextPipeline_NullInput_ReturnsNull()
+    {
+        var pipeline = new TextPipeline.TextPipeline(
+            new HtmlStripper(),
+            new WhitespaceNormalizer()
+        );
+        Assert.Null(pipeline.Process(null!));
+    }
+
+    [Fact]
+    public void TextPipeline_ProcessorOrder_Matters()
+    {
+        // PhoneticReplacer first, then HtmlStripper — the tag in replacement survives
+        var pipeline1 = new TextPipeline.TextPipeline(
+            new PhoneticReplacer(new Dictionary<string, string> { { @"\bX\b", "<replaced>" } }),
+            new HtmlStripper()
+        );
+        // The replacement "<replaced>" gets stripped by HtmlStripper
+        Assert.Equal("", pipeline1.Process("X"));
+
+        // HtmlStripper first, then PhoneticReplacer — replacement doesn't get stripped
+        var pipeline2 = new TextPipeline.TextPipeline(
+            new HtmlStripper(),
+            new PhoneticReplacer(new Dictionary<string, string> { { @"\bX\b", "<replaced>" } })
+        );
+        Assert.Equal("<replaced>", pipeline2.Process("X"));
+    }
 }

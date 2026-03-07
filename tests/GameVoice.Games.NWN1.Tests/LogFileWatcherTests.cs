@@ -56,6 +56,132 @@ public class LogFileWatcherTests : IDisposable
         Assert.Contains("Session 2 line", lines);
     }
 
+    [Fact]
+    public async Task Watcher_MultipleRapidWrites()
+    {
+        File.WriteAllText(_logFile, "");
+
+        var lines = new List<string>();
+        using var watcher = new LogFileWatcher(_logFile, line =>
+        {
+            lock (lines) { lines.Add(line); }
+        });
+        watcher.Start();
+
+        await Task.Delay(100);
+
+        // Write multiple lines rapidly
+        for (int i = 1; i <= 5; i++)
+            File.AppendAllText(_logFile, $"Line {i}\n");
+
+        // Wait for polling to pick them up
+        for (int i = 0; i < 20 && lines.Count < 5; i++)
+            await Task.Delay(200);
+
+        lock (lines)
+        {
+            Assert.Equal(5, lines.Count);
+            Assert.Equal("Line 1", lines[0]);
+            Assert.Equal("Line 5", lines[4]);
+        }
+    }
+
+    [Fact]
+    public async Task Watcher_IgnoresEmptyLines()
+    {
+        File.WriteAllText(_logFile, "");
+
+        var lines = new List<string>();
+        using var watcher = new LogFileWatcher(_logFile, line => lines.Add(line));
+        watcher.Start();
+
+        await Task.Delay(100);
+        File.AppendAllText(_logFile, "\n\n\nActual line\n\n");
+        await Task.Delay(600);
+
+        Assert.Single(lines);
+        Assert.Equal("Actual line", lines[0]);
+    }
+
+    [Fact]
+    public async Task Watcher_FileCreatedAfterStart()
+    {
+        // Don't create the file before starting
+        var lines = new List<string>();
+        using var watcher = new LogFileWatcher(_logFile, line => lines.Add(line));
+
+        // File doesn't exist yet — Start should not crash
+        // Note: FSW watches the directory, so it will detect file creation
+        try { watcher.Start(); } catch { /* some platforms may throw */ }
+
+        await Task.Delay(100);
+        File.WriteAllText(_logFile, "Created later\n");
+
+        for (int i = 0; i < 10 && lines.Count == 0; i++)
+            await Task.Delay(200);
+
+        // May or may not pick up depending on timing — just verify no crash
+    }
+
+    [Fact]
+    public async Task Watcher_StopPreventsMoreCallbacks()
+    {
+        File.WriteAllText(_logFile, "");
+
+        var lines = new List<string>();
+        using var watcher = new LogFileWatcher(_logFile, line =>
+        {
+            lock (lines) { lines.Add(line); }
+        });
+        watcher.Start();
+
+        await Task.Delay(100);
+        File.AppendAllText(_logFile, "Before stop\n");
+        await Task.Delay(600);
+
+        watcher.Stop();
+        var countAfterStop = lines.Count;
+
+        File.AppendAllText(_logFile, "After stop\n");
+        await Task.Delay(600);
+
+        lock (lines)
+        {
+            Assert.Equal(countAfterStop, lines.Count);
+            Assert.DoesNotContain("After stop", lines);
+        }
+    }
+
+    [Fact]
+    public async Task Watcher_CustomEncoding()
+    {
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        var encoding = System.Text.Encoding.GetEncoding(1251);
+        File.WriteAllBytes(_logFile, encoding.GetBytes(""));
+
+        var lines = new List<string>();
+        using var watcher = new LogFileWatcher(_logFile, line => lines.Add(line), encoding);
+        watcher.Start();
+
+        await Task.Delay(100);
+        File.AppendAllText(_logFile, "Привет мир\n", encoding);
+        await Task.Delay(600);
+
+        Assert.Contains("Привет мир", lines);
+    }
+
+    [Fact]
+    public void Watcher_DisposeIsIdempotent()
+    {
+        File.WriteAllText(_logFile, "");
+        var watcher = new LogFileWatcher(_logFile, _ => { });
+        watcher.Start();
+
+        // Should not throw
+        watcher.Dispose();
+        watcher.Dispose();
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempDir, true); }

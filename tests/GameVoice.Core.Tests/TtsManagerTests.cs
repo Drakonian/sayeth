@@ -78,4 +78,120 @@ public class TtsManagerTests
 
         Assert.Equal(1, engine.StopCount);
     }
+
+    [Fact]
+    public void Speak_MultipleVoiceProfiles_RoutesCorrectly()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
+
+        manager.SetVoiceProfile(VoiceType.Male, new VoiceProfile { VoiceName = "David" });
+        manager.SetVoiceProfile(VoiceType.Female, new VoiceProfile { VoiceName = "Zira" });
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "Mark" });
+
+        manager.Speak("Hello", VoiceType.Male);
+        manager.Speak("World", VoiceType.Female);
+        manager.Speak("Narration", VoiceType.Narrator);
+
+        Assert.Equal(3, engine.SpokenItems.Count);
+        Assert.Equal("David", engine.SpokenItems[0].Profile.VoiceName);
+        Assert.Equal("Zira", engine.SpokenItems[1].Profile.VoiceName);
+        Assert.Equal("Mark", engine.SpokenItems[2].Profile.VoiceName);
+    }
+
+    [Fact]
+    public void Speak_Protagonist_FallsBackToNarrator_WhenNotSet()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
+
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "Narrator" });
+
+        manager.Speak("My choice", VoiceType.Protagonist);
+
+        Assert.Equal("Narrator", engine.SpokenItems[0].Profile.VoiceName);
+    }
+
+    [Fact]
+    public void Speak_NoProfilesSet_UsesEmptyDefault()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
+
+        manager.Speak("Hello", VoiceType.Male);
+
+        Assert.Single(engine.SpokenItems);
+        Assert.Equal("", engine.SpokenItems[0].Profile.VoiceName);
+    }
+
+    [Fact]
+    public void GetVoiceProfile_ReturnsSetProfile()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine);
+
+        var profile = new VoiceProfile { VoiceName = "Test", Rate = 5, Volume = 80 };
+        manager.SetVoiceProfile(VoiceType.Male, profile);
+
+        var retrieved = manager.GetVoiceProfile(VoiceType.Male);
+        Assert.NotNull(retrieved);
+        Assert.Equal("Test", retrieved.VoiceName);
+        Assert.Equal(5, retrieved.Rate);
+        Assert.Equal(80, retrieved.Volume);
+    }
+
+    [Fact]
+    public void GetVoiceProfile_ReturnsNull_WhenNotSet()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine);
+
+        Assert.Null(manager.GetVoiceProfile(VoiceType.Female));
+    }
+
+    [Fact]
+    public void Speak_Interrupt_StopsMultipleTimes()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V" });
+
+        manager.Speak("Line 1");
+        manager.Speak("Line 2");
+        manager.Speak("Line 3");
+
+        Assert.Equal(3, engine.StopCount);
+        Assert.Equal(3, engine.SpokenItems.Count);
+    }
+
+    [Fact]
+    public void Speak_VoiceProfileRate_PassedToEngine()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
+
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V", Rate = 7, Volume = 50 });
+        manager.Speak("Test");
+
+        Assert.Equal(7, engine.SpokenItems[0].Profile.Rate);
+        Assert.Equal(50, engine.SpokenItems[0].Profile.Volume);
+    }
+
+    [Fact]
+    public void IsSpeaking_ReturnsFalse_Initially()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine);
+
+        Assert.False(manager.IsSpeaking);
+    }
+
+    [Fact]
+    public void IsSpeaking_ReturnsTrue_WhenEngineSpeaking()
+    {
+        var engine = new FakeEngine { IsSpeaking = true };
+        var manager = new TtsManager(engine);
+
+        Assert.True(manager.IsSpeaking);
+    }
 }
