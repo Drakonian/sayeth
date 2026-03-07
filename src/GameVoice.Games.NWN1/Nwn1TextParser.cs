@@ -29,6 +29,10 @@ public partial class Nwn1TextParser
     [GeneratedRegex(@"^\*(.+)\*$", RegexOptions.Compiled)]
     private static partial Regex EmoteRegex();
 
+    // Quoted speech segments within dialog text
+    [GeneratedRegex(@"""([^""]+)""", RegexOptions.Compiled)]
+    private static partial Regex QuotedSpeechRegex();
+
     // Combat/mechanical lines — built at runtime per language
     private readonly Regex _combatLineRegex;
 
@@ -129,12 +133,15 @@ public partial class Nwn1TextParser
         {
             var speaker = speakerMatch.Groups[1].Value.Trim();
             var text = speakerMatch.Groups[2].Value.Trim();
+            var voiceType = GuessVoiceType(speaker);
+            var segments = SplitSegments(text, voiceType);
 
             return new TextEvent
             {
                 Text = text,
                 Type = TextEventType.Dialog,
-                SuggestedVoice = GuessVoiceType(speaker)
+                SuggestedVoice = voiceType,
+                Segments = segments.Count > 1 ? segments : null
             };
         }
 
@@ -148,6 +155,46 @@ public partial class Nwn1TextParser
             Type = TextEventType.System,
             SuggestedVoice = VoiceType.Narrator
         };
+    }
+
+    /// <summary>
+    /// Splits dialog text into segments: quoted text uses the character voice,
+    /// unquoted text uses the narrator voice.
+    /// Example: "I know" she smiles "so what?" → 3 segments
+    /// </summary>
+    public static List<TextSegment> SplitSegments(string text, VoiceType characterVoice)
+    {
+        var segments = new List<TextSegment>();
+        var matches = QuotedSpeechRegex().Matches(text);
+
+        if (matches.Count == 0)
+            return [new TextSegment(text, characterVoice)];
+
+        int pos = 0;
+        foreach (Match match in matches)
+        {
+            // Unquoted text before this match → narrator
+            if (match.Index > pos)
+            {
+                var narration = text[pos..match.Index].Trim();
+                if (narration.Length > 0)
+                    segments.Add(new TextSegment(narration, VoiceType.Narrator));
+            }
+
+            // Quoted text → character voice
+            segments.Add(new TextSegment(match.Groups[1].Value, characterVoice));
+            pos = match.Index + match.Length;
+        }
+
+        // Trailing unquoted text → narrator
+        if (pos < text.Length)
+        {
+            var trailing = text[pos..].Trim();
+            if (trailing.Length > 0)
+                segments.Add(new TextSegment(trailing, VoiceType.Narrator));
+        }
+
+        return segments;
     }
 
     private VoiceType GuessVoiceType(string speaker)

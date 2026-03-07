@@ -367,8 +367,15 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private void OnTextEvent(ITextEvent textEvent)
     {
-        var voiceType = textEvent.SuggestedVoice ?? VoiceType.Narrator;
-        _ttsManager?.Speak(textEvent.Text, voiceType);
+        if (textEvent.Segments is { Count: > 1 })
+        {
+            _ttsManager?.SpeakSequence(textEvent.Segments);
+        }
+        else
+        {
+            var voiceType = textEvent.SuggestedVoice ?? VoiceType.Narrator;
+            _ttsManager?.Speak(textEvent.Text, voiceType);
+        }
 
         Application.Current.Dispatcher.BeginInvoke(() =>
         {

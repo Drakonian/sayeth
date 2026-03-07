@@ -1,3 +1,4 @@
+using GameVoice.Core.GameAdapter;
 using GameVoice.Core.TTS;
 
 namespace GameVoice.Core.Tests;
@@ -193,5 +194,61 @@ public class TtsManagerTests
         var manager = new TtsManager(engine);
 
         Assert.True(manager.IsSpeaking);
+    }
+
+    [Fact]
+    public void SpeakSequence_EnqueuesAllSegments()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine);
+
+        manager.SetVoiceProfile(VoiceType.Female, new VoiceProfile { VoiceName = "Zira" });
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "Mark" });
+
+        var segments = new List<TextSegment>
+        {
+            new("I know", VoiceType.Female),
+            new("she smiles", VoiceType.Narrator),
+            new("so what?", VoiceType.Female)
+        };
+
+        manager.SpeakSequence(segments);
+
+        // Give the queue processor a moment to run
+        Thread.Sleep(100);
+
+        Assert.Equal(3, engine.SpokenItems.Count);
+        Assert.Equal("I know", engine.SpokenItems[0].Text);
+        Assert.Equal("Zira", engine.SpokenItems[0].Profile.VoiceName);
+        Assert.Equal("she smiles", engine.SpokenItems[1].Text);
+        Assert.Equal("Mark", engine.SpokenItems[1].Profile.VoiceName);
+        Assert.Equal("so what?", engine.SpokenItems[2].Text);
+        Assert.Equal("Zira", engine.SpokenItems[2].Profile.VoiceName);
+    }
+
+    [Fact]
+    public void SpeakSequence_StopsCurrentSpeech()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine);
+
+        manager.SpeakSequence(new List<TextSegment>
+        {
+            new("Hello", VoiceType.Narrator)
+        });
+
+        Assert.True(engine.StopCount >= 1);
+    }
+
+    [Fact]
+    public void SpeakSequence_EmptyList_DoesNothing()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine);
+
+        manager.SpeakSequence(new List<TextSegment>());
+
+        Assert.Equal(0, engine.StopCount);
+        Assert.Empty(engine.SpokenItems);
     }
 }

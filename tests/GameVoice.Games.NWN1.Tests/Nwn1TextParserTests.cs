@@ -331,4 +331,111 @@ public class Nwn1TextParserTests
         var result = Parser.Parse("[Party] Player has joined.");
         Assert.Null(result);
     }
+
+    // --- Mixed dialog/narration segment parsing ---
+
+    [Fact]
+    public void SplitSegments_PureText_NoQuotes_SingleSegment()
+    {
+        var segments = Nwn1TextParser.SplitSegments("Hello adventurer", VoiceType.Male);
+
+        Assert.Single(segments);
+        Assert.Equal("Hello adventurer", segments[0].Text);
+        Assert.Equal(VoiceType.Male, segments[0].VoiceType);
+    }
+
+    [Fact]
+    public void SplitSegments_SingleQuoted_SingleSegment()
+    {
+        // Entire text is quoted — still returns one segment (no narration)
+        var segments = Nwn1TextParser.SplitSegments("\"I know the way\"", VoiceType.Female);
+
+        Assert.Single(segments);
+        Assert.Equal("I know the way", segments[0].Text);
+        Assert.Equal(VoiceType.Female, segments[0].VoiceType);
+    }
+
+    [Fact]
+    public void SplitSegments_MixedQuotedAndNarration()
+    {
+        // "I know" she smiles "so what?"
+        var segments = Nwn1TextParser.SplitSegments(
+            "\"I know\" she smiles \"so what?\"", VoiceType.Female);
+
+        Assert.Equal(3, segments.Count);
+
+        Assert.Equal("I know", segments[0].Text);
+        Assert.Equal(VoiceType.Female, segments[0].VoiceType);
+
+        Assert.Equal("she smiles", segments[1].Text);
+        Assert.Equal(VoiceType.Narrator, segments[1].VoiceType);
+
+        Assert.Equal("so what?", segments[2].Text);
+        Assert.Equal(VoiceType.Female, segments[2].VoiceType);
+    }
+
+    [Fact]
+    public void SplitSegments_NarrationBeforeAndAfterQuote()
+    {
+        // She looks at you "hello" and walks away
+        var segments = Nwn1TextParser.SplitSegments(
+            "She looks at you \"hello\" and walks away", VoiceType.Male);
+
+        Assert.Equal(3, segments.Count);
+
+        Assert.Equal("She looks at you", segments[0].Text);
+        Assert.Equal(VoiceType.Narrator, segments[0].VoiceType);
+
+        Assert.Equal("hello", segments[1].Text);
+        Assert.Equal(VoiceType.Male, segments[1].VoiceType);
+
+        Assert.Equal("and walks away", segments[2].Text);
+        Assert.Equal(VoiceType.Narrator, segments[2].VoiceType);
+    }
+
+    [Fact]
+    public void SplitSegments_MultipleQuotedNoNarration()
+    {
+        // "first" "second" — no narration between (just whitespace)
+        var segments = Nwn1TextParser.SplitSegments(
+            "\"first\" \"second\"", VoiceType.Male);
+
+        Assert.Equal(2, segments.Count);
+        Assert.Equal("first", segments[0].Text);
+        Assert.Equal("second", segments[1].Text);
+    }
+
+    [Fact]
+    public void Parse_MixedDialog_HasSegments()
+    {
+        var result = ParserWithVoiceMap.Parse(
+            "Aribeth: \"I know\" she smiles \"so what?\"");
+
+        Assert.NotNull(result);
+        Assert.NotNull(result.Segments);
+        Assert.Equal(3, result.Segments.Count);
+        Assert.Equal(VoiceType.Female, result.Segments[0].VoiceType);
+        Assert.Equal(VoiceType.Narrator, result.Segments[1].VoiceType);
+        Assert.Equal(VoiceType.Female, result.Segments[2].VoiceType);
+    }
+
+    [Fact]
+    public void Parse_PlainDialog_NoSegments()
+    {
+        // No quotes → no segments (null)
+        var result = Parser.Parse("Guard: Halt, who goes there?");
+
+        Assert.NotNull(result);
+        Assert.Null(result.Segments);
+    }
+
+    [Fact]
+    public void Parse_FullyQuotedDialog_NoSegments()
+    {
+        // Entire text is one quote → single segment, so Segments is null
+        var result = Parser.Parse("Guard: \"Halt, who goes there?\"");
+
+        Assert.NotNull(result);
+        Assert.Null(result.Segments);
+    }
 }

@@ -8,4 +8,5 @@ public record TextEvent : ITextEvent
     public TextEventType Type { get; init; } = TextEventType.Dialog;
     public VoiceType? SuggestedVoice { get; init; }
     public DateTime Timestamp { get; init; } = DateTime.UtcNow;
+    public IReadOnlyList<TextSegment>? Segments { get; init; }
 }

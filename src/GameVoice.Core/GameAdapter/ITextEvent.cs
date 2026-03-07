@@ -8,4 +8,5 @@ public interface ITextEvent
     TextEventType Type { get; }
     VoiceType? SuggestedVoice { get; }
     DateTime Timestamp { get; }
+    IReadOnlyList<TextSegment>? Segments { get; }
 }

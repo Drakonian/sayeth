@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using GameVoice.Core.GameAdapter;
 
 namespace GameVoice.Core.TTS;
 
@@ -50,6 +51,28 @@ public class TtsManager
             _queue.Enqueue((text, profile));
             ProcessQueue();
         }
+    }
+
+    /// <summary>
+    /// Speaks multiple segments sequentially as one logical utterance.
+    /// In interrupt mode, stops current speech first, then plays all segments in order.
+    /// </summary>
+    public void SpeakSequence(IReadOnlyList<GameAdapter.TextSegment> segments)
+    {
+        if (segments.Count == 0) return;
+
+        Clear();
+        _engine.Stop();
+
+        // Enqueue all segments and process them sequentially
+        foreach (var segment in segments)
+        {
+            var profile = _voiceProfiles.GetValueOrDefault(segment.VoiceType)
+                ?? _voiceProfiles.GetValueOrDefault(VoiceType.Narrator)
+                ?? new VoiceProfile { VoiceName = "" };
+            _queue.Enqueue((segment.Text, profile));
+        }
+        ProcessQueue();
     }
 
     public void Stop()
