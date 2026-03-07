@@ -1,115 +1,760 @@
 # GameVoice
 
-A local-first, game-agnostic Text-to-Speech engine for games. No cloud APIs, no subscriptions — everything runs on your machine.
+A local-first, game-agnostic Text-to-Speech engine for video games. Everything runs on your machine — no cloud APIs, no subscriptions, no internet required at runtime.
+
+GameVoice reads in-game dialog in real time and speaks it aloud using either Windows built-in voices (SAPI) or high-quality neural voices (Piper). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
+
+Currently supports **Neverwinter Nights: Enhanced Edition**, with a plugin architecture designed for adding more games.
+
+---
+
+## Table of Contents
+
+- [Features](#features)
+- [How It Works](#how-it-works)
+- [Project Structure](#project-structure)
+- [Requirements](#requirements)
+- [Building from Source](#building-from-source)
+- [Quick Start](#quick-start)
+- [Setting Up NWN1 EE](#setting-up-nwn1-ee)
+- [TTS Engines](#tts-engines)
+- [Language Support](#language-support)
+- [Voice Assignment](#voice-assignment)
+- [Text Pipeline](#text-pipeline)
+- [Phonetic Dictionaries](#phonetic-dictionaries)
+- [Combat Log Filtering](#combat-log-filtering)
+- [Configuration](#configuration)
+- [Console Host](#console-host)
+- [Architecture Deep Dive](#architecture-deep-dive)
+- [Adding a New Game](#adding-a-new-game)
+- [Adding a New TTS Engine](#adding-a-new-tts-engine)
+- [Testing](#testing)
+- [Tech Stack](#tech-stack)
+- [Known Limitations](#known-limitations)
+- [License](#license)
+
+---
 
 ## Features
 
-- **Multiple TTS engines** — Windows SAPI (built-in voices) and Piper (neural TTS with natural-sounding voices)
-- **Game adapter system** — plugin architecture for adding new games
-- **NWN1 EE support** — reads dialog from Neverwinter Nights: Enhanced Edition log files in real-time
-- **Voice assignment** — separate voices for male, female, narrator, and protagonist
-- **Combat filtering** — automatically skips attack rolls, damage, and other mechanical log lines
-- **Multi-language** — supports English, Ukrainian, Russian, German, French, Spanish, and 18 more languages
-- **Encoding auto-detection** — handles UTF-8 and Windows-1251 (Cyrillic) automatically
-- **Text pipeline** — HTML stripping, phonetic replacement (Faerun names), whitespace normalization
-- **Piper model browser** — browse and download neural TTS models from HuggingFace, filtered by language
-- **WPF settings UI** — configure everything from a tabbed interface
+- **Two TTS engines:**
+  - **Windows SAPI** — uses system-installed voices, zero setup, works out of the box
+  - **Piper Neural TTS** — natural-sounding neural voices, downloadable from HuggingFace, supports dozens of languages
+- **Real-time dialog reading** — monitors the game's log file and speaks new dialog lines as they appear
+- **Voice gender assignment** — separate voices for male NPCs, female NPCs, narrator, and the player character, with a character-to-gender mapping dictionary
+- **Combat log filtering** — automatically skips attack rolls, damage numbers, saving throws, skill checks, and other mechanical messages (English, Russian, Ukrainian patterns)
+- **Multi-language support** — 24 languages with automatic encoding detection (UTF-8, Windows-1251 for Cyrillic)
+- **Text processing pipeline** — strips HTML tags, normalizes whitespace, and applies phonetic pronunciation corrections for fantasy names
+- **Piper model browser** — browse, filter by language, and download neural TTS models directly from the app
+- **Speed and volume control** — adjustable speech speed (-10 to +10) and volume (0-100), works for both SAPI and Piper
+- **Interrupt mode** — new dialog immediately interrupts the current speech, so you never wait for stale lines to finish
+- **WPF settings UI** — tabbed interface for configuring everything: engine, voices, game settings, language, encoding
+- **Console host** — headless alternative for command-line usage
+- **Persistent configuration** — all settings saved to JSON, survives restarts
+- **Plugin architecture** — adding new games only requires implementing a single `IGameAdapter` interface
 
-## Architecture
+---
+
+## How It Works
 
 ```
-Game (NWN1 log file)
+Game (e.g. NWN1 log file)
   |
   v
-IGameAdapter --> ITextEvent
+IGameAdapter          Watches the game for new text (log file, memory, hooks)
   |
   v
-TextPipeline (strip tags -> phonetic replace -> normalize)
+ITextEvent            Structured event: text, type (Dialog/Narration/Bark), suggested voice
   |
   v
-TtsManager (interrupt mode, voice selection)
+TextPipeline          Chain of processors:
+  |                     1. HtmlStripper — removes <tags>
+  |                     2. PhoneticReplacer — fixes pronunciation ("Aribeth" -> "Ah-ri-beth")
+  |                     3. WhitespaceNormalizer — collapses whitespace, trims
+  v
+TtsManager            Routes to the correct voice profile, handles interrupt/queue logic
   |
   v
-ITtsEngine (SAPI / Piper)
+ITtsEngine            Speaks via SAPI or Piper
   |
   v
-Audio output
+Audio Output          Your speakers/headphones
 ```
 
-### Projects
+When a game produces dialog, the adapter parses it into a structured `ITextEvent` containing the text, the event type (dialog, narration, bark, system message), and a suggested voice type (male, female, narrator, protagonist). The text passes through the processing pipeline for cleanup and pronunciation fixes, then the TTS manager selects the appropriate voice profile and speaks it.
 
-| Project | Description |
-|---------|-------------|
-| `GameVoice.Core` | Interfaces, TextPipeline, Config, TtsManager |
-| `GameVoice.TTS.Sapi` | Windows SAPI provider |
-| `GameVoice.TTS.Piper` | Piper neural TTS provider |
-| `GameVoice.Games.NWN1` | Neverwinter Nights 1 EE adapter (log watcher + parser) |
-| `GameVoice.Host` | Standalone console app |
-| `GameVoice.App` | WPF configuration UI |
+---
+
+## Project Structure
+
+```
+GameVoice.sln
+|
+|-- src/
+|   |-- GameVoice.Core/              Core library (net8.0)
+|   |   |-- TTS/
+|   |   |   |-- ITtsEngine.cs        TTS provider interface
+|   |   |   |-- TtsManager.cs        Orchestrator: interrupt/queue, voice routing
+|   |   |   |-- VoiceProfile.cs      Voice settings: name, rate, volume, pitch
+|   |   |   |-- VoiceType.cs         Enum: Narrator, Female, Male, Protagonist
+|   |   |-- TextPipeline/
+|   |   |   |-- ITextProcessor.cs    Pipeline step interface
+|   |   |   |-- TextPipeline.cs      Chain of processors
+|   |   |   |-- HtmlStripper.cs      Compiled regex tag removal
+|   |   |   |-- PhoneticReplacer.cs  Regex-based pronunciation fixes (from JSON)
+|   |   |   |-- WhitespaceNormalizer.cs
+|   |   |-- GameAdapter/
+|   |   |   |-- IGameAdapter.cs      Game plugin interface
+|   |   |   |-- ITextEvent.cs        Text event interface
+|   |   |   |-- TextEvent.cs         Concrete implementation
+|   |   |   |-- TextEventType.cs     Enum: Dialog, Narration, Bark, Journal, System, UI
+|   |   |-- Config/
+|   |       |-- GameVoiceConfig.cs   Root config model
+|   |       |-- ConfigManager.cs     JSON load/save
+|   |
+|   |-- GameVoice.TTS.Sapi/          Windows SAPI provider (net8.0-windows)
+|   |   |-- SapiEngine.cs            System.Speech.Synthesis wrapper with SSML
+|   |
+|   |-- GameVoice.TTS.Piper/         Piper neural TTS provider (net8.0)
+|   |   |-- PiperEngine.cs           PiperSharp wrapper with NAudio playback
+|   |   |-- PiperModelManager.cs     Download/install Piper + voice models
+|   |
+|   |-- GameVoice.Games.NWN1/        NWN1 EE adapter (net8.0)
+|   |   |-- Nwn1Adapter.cs           IGameAdapter implementation
+|   |   |-- LogFileWatcher.cs        FileSystemWatcher + 500ms polling timer
+|   |   |-- Nwn1TextParser.cs        Log line parser with combat filtering
+|   |   |-- Nwn1Config.cs            NWN-specific settings
+|   |
+|   |-- GameVoice.Host/              Console app (net8.0-windows)
+|   |   |-- Program.cs               CLI entry point
+|   |
+|   |-- GameVoice.App/               WPF settings UI (net8.0-windows)
+|       |-- MainWindow.xaml           Tabbed UI: TTS Engine, Game Settings, Dialog Log
+|       |-- ViewModels/
+|           |-- MainViewModel.cs      Full MVVM ViewModel
+|           |-- BaseViewModel.cs      INotifyPropertyChanged base
+|           |-- RelayCommand.cs       RelayCommand + AsyncRelayCommand
+|
+|-- tests/
+|   |-- GameVoice.Core.Tests/        22 tests: TextPipeline, TtsManager, Config
+|   |-- GameVoice.Games.NWN1.Tests/  14 tests: TextParser, LogFileWatcher
+|
+|-- dictionaries/
+    |-- phonetic-common.json          Shared pronunciation fixes (extensible)
+    |-- phonetic-nwn1.json            28 Faerun name pronunciations
+    |-- voices-nwn1.json              40 character-to-gender mappings (English + Russian)
+```
+
+---
 
 ## Requirements
 
-- Windows 10/11
-- .NET 8 Runtime
-- For Piper: downloaded automatically via the app
+- **OS:** Windows 10 or Windows 11
+- **.NET:** .NET 8 Runtime (or SDK for building from source)
+- **For SAPI:** No additional setup — uses Windows built-in voices. Install language packs from Windows Settings for non-English voices.
+- **For Piper:** Downloaded automatically via the app (the Piper executable + voice models)
 
-## Getting Started
+---
 
-### Build
+## Building from Source
 
 ```bash
+git clone <repo-url>
+cd GameVoice
 dotnet build
 ```
 
-### Run the UI
+To run the WPF app:
 
 ```bash
 dotnet run --project src/GameVoice.App
 ```
 
-### Run tests
+To run the console host:
+
+```bash
+dotnet run --project src/GameVoice.Host
+```
+
+To run tests:
 
 ```bash
 dotnet test
 ```
 
-### NWN1 Setup
+To publish as a single-file executable:
 
-1. Enable chat logging in NWN1 EE: edit `settings.tml` and set `game.log.chat.all = true`
-2. Launch GameVoice, go to **Game Settings**
-3. Select your language
-4. Set the log folder if it differs from the default (`Documents/Neverwinter Nights/logs`)
-5. Go to **TTS Engine**, pick SAPI or Piper, select voices
-6. Click **Start**
+```bash
+dotnet publish src/GameVoice.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+```
 
-### Using Piper (Neural TTS)
+---
 
-1. Go to **TTS Engine** tab
-2. Select "Piper" as engine
-3. Click **Install Piper** (one-time download)
-4. Click **Browse** to see available models for your language
-5. Select a model and click **Download Model**
-6. Assign the model to voice slots
+## Quick Start
+
+1. Build and launch the WPF app (`dotnet run --project src/GameVoice.App`)
+2. Go to the **Game Settings** tab
+3. Select your **Language** (this auto-configures encoding and filters combat log patterns)
+4. Verify the **Log Folder** points to your NWN1 logs directory
+5. Go to the **TTS Engine** tab
+6. Choose **SAPI** (instant, uses system voices) or **Piper** (better quality, requires download)
+7. Select voices for Male, Female, and Narrator roles
+8. Adjust Speed and Volume sliders
+9. Click **Test Voice** to verify it works
+10. Click **Start** — GameVoice will begin reading dialog from NWN1 in real time
+11. Click **Save Config** to persist your settings
+
+---
+
+## Setting Up NWN1 EE
+
+Neverwinter Nights: Enhanced Edition must be configured to write chat/dialog to a log file.
+
+### Step 1: Enable Chat Logging
+
+Edit your NWN1 settings file:
+
+- **Location:** `Documents/Neverwinter Nights/settings.tml`
+- **Add or modify:** `game.log.chat.all = true`
+
+This tells NWN1 EE to write all dialog, chat, and system messages to `nwclientLog1.txt`.
+
+### Step 2: Log File Location
+
+By default, GameVoice looks for logs in:
+
+```
+Documents/Neverwinter Nights/logs/nwclientLog1.txt
+```
+
+If your installation is in a non-standard location, use the **Browse** button in Game Settings to point to the correct logs directory.
+
+### Step 3: How Log Monitoring Works
+
+GameVoice uses a dual monitoring strategy:
+
+1. **FileSystemWatcher** — provides instant notification when the log file changes
+2. **500ms polling timer** — reliable fallback because NWN1 buffers log writes and FileSystemWatcher doesn't always detect them immediately
+
+The watcher opens the log file with `FileShare.ReadWrite` so it doesn't interfere with NWN1 writing to it. On startup, it seeks to the end of the file so only new dialog is read (not the entire log history).
+
+When NWN1 starts a new game session, the log file may be truncated. The watcher detects this (file length < last read position) and resets automatically.
+
+### NWN1 Log Format
+
+The log file contains lines like:
+
+```
+[CHAT WINDOW TEXT] [Sat Mar  7 00:45:12] Aribeth: Welcome to Neverwinter, adventurer.
+[CHAT WINDOW TEXT] [Sat Mar  7 00:45:20] You chose: I'm here to help.
+[CHAT WINDOW TEXT] [Sat Mar  7 00:47:54] Eayle Smithdaughter attacks Aarin Gend : *hit* : (14 + 15 = 29)
+```
+
+The parser extracts the speaker name and dialog text, identifies the event type (dialog, player choice, DM narration, emote), and filters out combat/mechanical lines.
+
+---
+
+## TTS Engines
+
+### SAPI (Windows Speech API)
+
+The default engine. Uses voices installed on your Windows system.
+
+- **Pros:** Zero setup, low latency, reliable
+- **Cons:** Robotic-sounding, limited language support without installing language packs
+- **Common voices:** Microsoft David (male), Microsoft Zira (female), Microsoft Mark
+- **Adding languages:** Go to Windows Settings > Time & Language > Speech > Add voices
+
+The SAPI engine uses SSML (Speech Synthesis Markup Language) under the hood, applying `PromptStyle` for rate and volume control. Voice selection, rate (-10 to +10), and volume (0-100) are applied per-utterance.
+
+### Piper (Neural TTS)
+
+High-quality neural text-to-speech using [Piper](https://github.com/OHF-Voice/piper1-gpl/).
+
+- **Pros:** Natural-sounding, many languages and voices, free and open source
+- **Cons:** Requires download (~20MB for Piper + ~20-80MB per voice model), slightly higher latency
+
+#### Setting Up Piper
+
+1. In the **TTS Engine** tab, select "Piper" as the engine
+2. Click **Install Piper** — downloads and extracts the Piper executable (~20MB)
+3. Click **Browse** next to the Model field — fetches the full model list from HuggingFace, filtered by your selected language
+4. Select a model from the dropdown (e.g., `en_US-lessac-medium`)
+5. Click **Download Model** — downloads the voice model files
+
+Models are stored in `%AppData%/GameVoice/models/`. Installed models appear with a checkmark in the browser.
+
+#### Model Naming Convention
+
+Piper models follow the pattern: `{language}_{region}-{name}-{quality}`
+
+- `en_US-lessac-medium` — English (US), Lessac voice, medium quality
+- `en_GB-alba-medium` — English (UK), Alba voice
+- `ru_RU-irina-medium` — Russian, Irina voice
+- `uk_UA-ukrainian_tts-medium` — Ukrainian
+
+Quality levels: `low` (fastest), `medium` (balanced), `high` (best quality, slowest)
+
+#### Speed Control for Piper
+
+The speed slider maps to Piper's `--length_scale` parameter:
+
+| Speed slider | length_scale | Effect |
+|-------------|-------------|--------|
+| -10 | 1.5 | Very slow |
+| -5 | 1.25 | Slow |
+| 0 | 1.0 | Normal |
+| +5 | 0.75 | Fast |
+| +10 | 0.5 | Very fast |
+
+Volume is controlled via NAudio's `WaveOutEvent.Volume` (0.0 to 1.0).
+
+---
+
+## Language Support
+
+GameVoice supports 24 languages:
+
+English, Ukrainian, German, French, Spanish, Russian, Portuguese, Italian, Polish, Czech, Dutch, Swedish, Danish, Norwegian, Finnish, Hungarian, Romanian, Greek, Turkish, Arabic, Chinese, Japanese, Korean, Vietnamese
+
+The language setting (in Game Settings) affects three systems:
+
+### 1. Log File Encoding
+
+Different game localizations use different text encodings:
+
+| Language | Default Encoding |
+|----------|-----------------|
+| Russian, Ukrainian | Windows-1251 |
+| All others | UTF-8 |
+
+The encoding can be overridden manually. The `auto` option reads the first 4KB of the log file and checks if it's valid UTF-8; if not, it falls back to Windows-1251.
+
+### 2. Piper Model Filtering
+
+When you click **Browse** to fetch available Piper models, the list is filtered by your selected language. For example, selecting "Russian" shows only `ru_*` models instead of scrolling through hundreds.
+
+### 3. Combat Log Filtering
+
+Combat patterns are language-specific. English patterns (`attacks`, `damages`, `Saving Throw`) are always active. Selecting Russian or Ukrainian adds localized patterns (`атакует`, `наносит урон`, `Спасбросок` / `атакує`, `завдає шкод`, `Рятівний кидок`).
+
+---
+
+## Voice Assignment
+
+GameVoice routes dialog to different voices based on who is speaking:
+
+| Voice Type | Used For |
+|-----------|---------|
+| **Male** | Male NPCs (default for unknown speakers) |
+| **Female** | Female NPCs |
+| **Narrator** | DM narration, emotes, system messages |
+| **Protagonist** | Player character choices |
+
+### Character-to-Gender Mapping
+
+The file `dictionaries/voices-nwn1.json` maps known NPC names to their gender:
+
+```json
+{
+  "Aribeth": "Female",
+  "Lady Aribeth": "Female",
+  "Арибет": "Female",
+  "Nasher": "Male",
+  "Лорд Нашер": "Male",
+  "Sharwyn": "Female",
+  "Шарвин": "Female"
+}
+```
+
+The dictionary includes both English and Russian character names (40 entries total). Unknown speakers default to the Male voice. You can add your own character entries to this file.
+
+### Voice Profile Settings
+
+Each voice type has its own profile with:
+
+- **VoiceName** — the SAPI voice name or Piper model key
+- **Rate** — speech speed (-10 to +10)
+- **Volume** — speech volume (0 to 100)
+- **Pitch** — pitch adjustment (-10 to +10, SAPI only)
+
+In the current UI, rate and volume are shared across all voice profiles. Voice name is set independently per role.
+
+---
+
+## Text Pipeline
+
+Every text event passes through a chain of processors before reaching the TTS engine:
+
+### 1. HtmlStripper
+
+Removes HTML/rich text tags that some games embed in dialog text. Uses compiled regex for performance.
+
+- Input: `<b>Welcome</b> to <color=red>Neverwinter</color>`
+- Output: `Welcome to Neverwinter`
+
+### 2. PhoneticReplacer
+
+Applies regex-based pronunciation corrections from JSON dictionary files. Uses `GeneratedRegex` (.NET 8) for compiled, high-performance pattern matching.
+
+- Input: `Aribeth de Tylmarande stands before you`
+- Output: `Ah-ri-beth de Tylmarande stands before you`
+
+### 3. WhitespaceNormalizer
+
+Collapses multiple spaces, normalizes line breaks, and trims the result.
+
+- Input: `"  Welcome   to   Neverwinter.  \n\n  "`
+- Output: `Welcome to Neverwinter.`
+
+Processors run in order. You can add custom processors by implementing the `ITextProcessor` interface.
+
+---
+
+## Phonetic Dictionaries
+
+Phonetic dictionaries are JSON files mapping regex patterns to pronunciation-friendly replacements.
+
+### `dictionaries/phonetic-nwn1.json`
+
+28 Faerun-specific name pronunciations:
+
+```json
+{
+  "\\bAribeth\\b": "Ah-ri-beth",
+  "\\bNasher\\b": "Nash-er",
+  "\\bTyr\\b": "Teer",
+  "\\bMystra\\b": "Mis-trah",
+  "\\bMaugrim\\b": "Maw-grim",
+  "\\bFaerun\\b": "Fay-roon",
+  "\\bFaerûn\\b": "Fay-roon",
+  "\\bValsharess\\b": "Val-sha-ress",
+  "\\bKlauth\\b": "Klowth"
+}
+```
+
+Patterns use `\b` word boundaries so "Aribeth" is replaced but "Aribethian" is not.
+
+### `dictionaries/phonetic-common.json`
+
+Shared pronunciation fixes for terms common across multiple games. Currently empty — ready for your custom entries.
+
+### Adding Custom Pronunciations
+
+Edit the JSON files directly. Format: `"regex_pattern": "replacement_text"`. Changes take effect the next time you click Start.
+
+---
+
+## Combat Log Filtering
+
+NWN1 logs combat mechanics alongside dialog. GameVoice filters these out so you only hear actual speech.
+
+### Filtered Patterns (English)
+
+- Attack rolls: `Eayle Smithdaughter attacks Aarin Gend : *hit* : (14 + 15 = 29)`
+- Damage: `Eayle Smithdaughter damages Aarin Gend: 0 (0 Physical)`
+- Initiative: `Initiative Roll : 9 : (10 - 1 = 9)`
+- Saving throws, skill checks, spell casts, immunity/resistance messages
+- Dice math: any line containing `: (digit + digit = digit)`
+- System messages: `You cannot damage your target with your currently equipped weapon!`
+
+### Filtered Patterns (Russian)
+
+When language is set to Russian, additional patterns are filtered: `атакует ... *попадание*/*промах*`, `наносит урон`, `Бросок инициативы`, `Спасбросок`, `Проверка навыка`, `Заклинание`, and similar.
+
+### Filtered Patterns (Ukrainian)
+
+When language is set to Ukrainian: `атакує ... *влучення*/*промах*`, `завдає шкод`, `Кидок ініціативи`, `Рятівний кидок`, `Перевірка навички`, `Закляття`, and similar.
+
+### Other Filtered Content
+
+- Lines starting with `[Server]` or `[Error]` (configurable via `IgnoredPrefixes`)
+- System/UI messages (unless "Read system messages" is checked)
+- Player choices (unless "Read player choices" is checked)
+
+---
 
 ## Configuration
 
-Settings are saved to `%AppData%/GameVoice/config.json`. Piper models are stored in `%AppData%/GameVoice/models/`.
+Settings are stored at `%AppData%/GameVoice/config.json`.
 
-### Phonetic Dictionaries
+### Example Config
 
-Custom pronunciation files are in the `dictionaries/` folder:
+```json
+{
+  "language": "en",
+  "ttsEngine": "SAPI",
+  "defaultSpeakMode": "Interrupt",
+  "voiceProfiles": {
+    "Male": { "voiceName": "Microsoft David Desktop", "rate": 0, "volume": 100, "pitch": 0 },
+    "Female": { "voiceName": "Microsoft Zira Desktop", "rate": 0, "volume": 100, "pitch": 0 },
+    "Narrator": { "voiceName": "Microsoft David Desktop", "rate": 0, "volume": 100, "pitch": 0 }
+  },
+  "adapterSettings": {
+    "piperModel": "en_US-lessac-medium"
+  }
+}
+```
 
-- `phonetic-nwn1.json` — Faerun name pronunciations (Aribeth, Nasher, etc.)
-- `voices-nwn1.json` — character name to gender mapping for voice assignment
+### Storage Locations
+
+| Item | Location |
+|------|----------|
+| Config file | `%AppData%/GameVoice/config.json` |
+| Piper executable | `%AppData%/GameVoice/piper/piper.exe` |
+| Piper voice models | `%AppData%/GameVoice/models/{model-key}/` |
+| Phonetic dictionaries | `{app-dir}/dictionaries/` |
+
+---
+
+## Console Host
+
+For headless/CLI usage, the console host provides the same functionality without a GUI:
+
+```bash
+dotnet run --project src/GameVoice.Host
+```
+
+With Piper:
+
+```bash
+dotnet run --project src/GameVoice.Host -- --piper
+```
+
+### Console Controls
+
+| Key | Action |
+|-----|--------|
+| `Q` | Quit |
+| `S` | Stop current speech |
+
+The console host prints each dialog event as it's detected:
+
+```
+GameVoice - NWN1 TTS Companion
+TTS Engine: SAPI (3 voices)
+Voices: Microsoft David Desktop, Microsoft Zira Desktop, Microsoft Mark
+Male voice: Microsoft David Desktop
+Female voice: Microsoft Zira Desktop
+Loaded phonetic dictionary: dictionaries/phonetic-nwn1.json
+Loaded voice map: 40 characters
+Watching: C:\Users\...\Documents\Neverwinter Nights\logs\nwclientLog1.txt
+
+Listening for NWN1 dialog... Press Q to quit, S to stop speech.
+
+[Dialog] Welcome to Neverwinter, adventurer.
+[Dialog] I am Aribeth de Tylmarande.
+```
+
+---
+
+## Architecture Deep Dive
+
+### Core Interfaces
+
+#### ITtsEngine
+
+```csharp
+public interface ITtsEngine
+{
+    string Name { get; }
+    bool IsAvailable { get; }
+    string[] GetVoices();
+    void Speak(string text, VoiceProfile profile);
+    void Stop();
+    bool IsSpeaking { get; }
+}
+```
+
+Implemented by `SapiEngine` and `PiperEngine`. Each engine handles its own audio output.
+
+#### IGameAdapter
+
+```csharp
+public interface IGameAdapter
+{
+    string GameName { get; }
+    bool CanAttach();
+    void Start(Action<ITextEvent> onText);
+    void Stop();
+}
+```
+
+Implemented by `Nwn1Adapter`. The adapter calls `onText` for each parsed dialog event. `CanAttach()` checks if the game process (`nwmain`) is running.
+
+#### ITextEvent
+
+```csharp
+public interface ITextEvent
+{
+    string Text { get; }
+    TextEventType Type { get; }         // Dialog, Narration, Bark, Journal, System, UI
+    VoiceType? SuggestedVoice { get; }  // Male, Female, Narrator, Protagonist
+    DateTime Timestamp { get; }
+}
+```
+
+### TtsManager
+
+The orchestrator sits between game events and the TTS engine. It supports two modes:
+
+- **Interrupt** (default): New text immediately stops the current speech and starts the new one. Best for games where you click through dialog.
+- **Queue**: Text is queued and played sequentially. Useful if you want to hear everything.
+
+Voice routing: the manager looks up the voice profile for the event's `SuggestedVoice`. If no profile is set for that type, it falls back to `Narrator`, then to a default empty profile.
+
+### NWN1 Adapter Pipeline
+
+```
+LogFileWatcher (FSW + polling timer)
+  |
+  | raw log line
+  v
+Nwn1TextParser
+  |
+  | 1. Strip [CHAT WINDOW TEXT] [timestamp] prefix
+  | 2. Check ignored prefixes ([Server], [Error])
+  | 3. Check combat regex (attacks, damages, rolls)
+  | 4. Match player choice ("You chose: ...")
+  | 5. Match DM narration ("[DM] ...")
+  | 6. Match emote ("*action*")
+  | 7. Match speaker dialog ("Speaker: text")
+  | 8. Fall through to system message (if enabled)
+  v
+TextPipeline (HtmlStripper -> PhoneticReplacer -> WhitespaceNormalizer)
+  |
+  v
+Callback -> TtsManager -> ITtsEngine -> Audio
+```
+
+### Encoding Auto-Detection
+
+The adapter reads the first 4KB of the log file and attempts to decode it as UTF-8. If decoding fails (invalid byte sequences), it falls back to Windows-1251. This allows English games (UTF-8) and Russian games (Windows-1251) to work without manual configuration.
+
+---
+
+## Adding a New Game
+
+To add support for a new game:
+
+1. Create a new project: `dotnet new classlib -n GameVoice.Games.YourGame`
+2. Reference `GameVoice.Core`
+3. Implement `IGameAdapter`:
+
+```csharp
+public class YourGameAdapter : IGameAdapter, IDisposable
+{
+    public string GameName => "Your Game";
+
+    public bool CanAttach()
+    {
+        // Check if the game is running (e.g., Process.GetProcessesByName)
+        return true;
+    }
+
+    public void Start(Action<ITextEvent> onText)
+    {
+        // Start monitoring for dialog (log file, memory, hooks, etc.)
+        // Call onText(new TextEvent { ... }) for each dialog line
+    }
+
+    public void Stop()
+    {
+        // Stop monitoring
+    }
+
+    public void Dispose() => Stop();
+}
+```
+
+4. Add phonetic dictionary: `dictionaries/phonetic-yourgame.json`
+5. Add voice map: `dictionaries/voices-yourgame.json`
+
+The adapter is responsible for producing `ITextEvent` objects. Everything downstream (text pipeline, TTS engine, voice routing) works automatically.
+
+---
+
+## Adding a New TTS Engine
+
+1. Create a new project: `dotnet new classlib -n GameVoice.TTS.YourEngine`
+2. Reference `GameVoice.Core`
+3. Implement `ITtsEngine`:
+
+```csharp
+public class YourEngine : ITtsEngine, IDisposable
+{
+    public string Name => "YourEngine";
+    public bool IsAvailable => true; // Check if the engine is usable
+    public bool IsSpeaking => /* check playback state */;
+
+    public string[] GetVoices()
+    {
+        // Return available voice names
+    }
+
+    public void Speak(string text, VoiceProfile profile)
+    {
+        // Play the text using profile.VoiceName, profile.Rate, profile.Volume
+    }
+
+    public void Stop()
+    {
+        // Cancel current playback
+    }
+
+    public void Dispose() => Stop();
+}
+```
+
+The `Speak` method should be non-blocking (start playback and return). The `IsSpeaking` property should reflect whether audio is currently playing.
+
+---
+
+## Testing
+
+The project has 36 tests across two test projects:
+
+```bash
+dotnet test
+```
+
+### GameVoice.Core.Tests (22 tests)
+
+- **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, empty/null input handling
+- **TtsManagerTests** — voice profile routing, fallback logic, speak mode behavior
+- **ConfigTests** — JSON serialization round-trip, default values, missing file handling
+
+### GameVoice.Games.NWN1.Tests (14 tests)
+
+- **Nwn1TextParserTests** — speaker dialog parsing, player choices, DM narration, emotes, ignored prefixes, system messages, voice map gender detection, Cyrillic text
+- **LogFileWatcherTests** — new line detection, file truncation/recreation, encoding handling
+
+---
 
 ## Tech Stack
 
-- .NET 8 (C#)
-- WPF (settings UI)
-- System.Speech (SAPI)
-- PiperSharp + NAudio (neural TTS)
-- System.Text.Json (config)
-- xUnit (36 tests)
+| Technology | Purpose |
+|-----------|---------|
+| .NET 8 (C#) | Runtime and language |
+| WPF | Settings UI (MVVM pattern) |
+| System.Speech | Windows SAPI TTS |
+| PiperSharp | Piper neural TTS wrapper |
+| NAudio | Audio playback for Piper (WaveOutEvent) |
+| System.Text.Json | Configuration serialization |
+| GeneratedRegex | Compiled regex for text processing (zero-allocation) |
+| xUnit | Test framework |
+
+---
+
+## Known Limitations
+
+- **Windows only** — SAPI requires Windows. Piper core is cross-platform, but the app targets `net8.0-windows`.
+- **NWN1 only** — currently only Neverwinter Nights: Enhanced Edition is supported. The architecture supports adding more games via new adapter projects.
+- **SAPI skips foreign text silently** — if you play in Russian but only have English SAPI voices, the engine silently skips Cyrillic text. Install Russian voice packs from Windows Settings, or use Piper with a Russian model.
+- **Piper latency** — neural inference takes ~200-500ms per utterance depending on text length and model quality. SAPI is near-instant.
+- **No hotkey support yet** — global hotkeys for stop/pause are planned but not implemented.
+
+---
 
 ## License
 
