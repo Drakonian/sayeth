@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using GameVoice.Core.TTS;
 using NAudio.Wave;
 using PiperSharp;
@@ -66,15 +68,24 @@ public class PiperEngine : ITtsEngine, IDisposable
         // Cancel any previous inference, create new token
         var cts = new CancellationTokenSource();
         _inferCts = cts;
-        var provider = _currentProvider;
         var volume = profile.Volume;
+        var piperExe = _modelManager.PiperExePath;
+        var modelDir = _currentProvider.Configuration.Model.ModelLocation
+            ?? throw new InvalidOperationException("Model location not set");
 
-        // Run inference and play audio
+        // Find the .onnx model file and config in the model directory
+        var onnxFile = Directory.GetFiles(modelDir, "*.onnx").FirstOrDefault()
+            ?? throw new FileNotFoundException("No .onnx model file found in " + modelDir);
+        var configFile = Path.Combine(modelDir, Path.GetFileName(onnxFile) + ".json");
+        if (!File.Exists(configFile))
+            configFile = Path.Combine(modelDir, "model.json");
+
+        // Run inference and play audio — invoke piper.exe directly with UTF-8 encoding
         Task.Run(async () =>
         {
             try
             {
-                var wavBytes = await provider.InferAsync(text, AudioOutputType.Wav);
+                var wavBytes = await InferUtf8Async(piperExe, onnxFile, configFile, text, (float)lengthScale, cts.Token);
                 if (!cts.Token.IsCancellationRequested)
                     PlayWav(wavBytes, volume);
             }
@@ -111,6 +122,62 @@ public class PiperEngine : ITtsEngine, IDisposable
             }
             CleanupAudioResources();
         }
+    }
+
+    private static async Task<byte[]> InferUtf8Async(string piperExe, string modelPath, string configPath, string text, float lengthScale, CancellationToken ct)
+    {
+        var args = $"--model \"{modelPath}\" --config \"{configPath}\" --output-raw --length_scale {lengthScale.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+        var psi = new ProcessStartInfo
+        {
+            FileName = piperExe,
+            Arguments = args,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = Encoding.UTF8,
+            WorkingDirectory = Path.GetDirectoryName(piperExe) ?? ""
+        };
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start piper.exe");
+
+        // Write text as UTF-8 and close stdin
+        await proc.StandardInput.WriteLineAsync(text);
+        proc.StandardInput.Close();
+
+        // Read raw audio output
+        using var ms = new MemoryStream();
+        await proc.StandardOutput.BaseStream.CopyToAsync(ms, ct);
+        await proc.WaitForExitAsync(ct);
+
+        // Build WAV from raw PCM (piper outputs 16-bit mono 22050Hz)
+        return BuildWav(ms.ToArray(), 22050, 16, 1);
+    }
+
+    private static byte[] BuildWav(byte[] pcmData, int sampleRate, int bitsPerSample, int channels)
+    {
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms);
+        int byteRate = sampleRate * channels * bitsPerSample / 8;
+        int blockAlign = channels * bitsPerSample / 8;
+
+        bw.Write("RIFF"u8);
+        bw.Write(36 + pcmData.Length);
+        bw.Write("WAVE"u8);
+        bw.Write("fmt "u8);
+        bw.Write(16); // chunk size
+        bw.Write((short)1); // PCM
+        bw.Write((short)channels);
+        bw.Write(sampleRate);
+        bw.Write(byteRate);
+        bw.Write((short)blockAlign);
+        bw.Write((short)bitsPerSample);
+        bw.Write("data"u8);
+        bw.Write(pcmData.Length);
+        bw.Write(pcmData);
+
+        return ms.ToArray();
     }
 
     private void KillPiperProcesses()

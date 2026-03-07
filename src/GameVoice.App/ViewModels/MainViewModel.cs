@@ -202,15 +202,27 @@ public class MainViewModel : BaseViewModel, IDisposable
             foreach (var m in mgr.GetInstalledModels()) AvailableVoices.Add(m);
         }
 
-        if (string.IsNullOrEmpty(SelectedMaleVoice) && AvailableVoices.Count > 0)
+        if (AvailableVoices.Count > 0 && (string.IsNullOrEmpty(SelectedMaleVoice)
+            || !AvailableVoices.Contains(SelectedMaleVoice)))
         {
-            var male = AvailableVoices.FirstOrDefault(v => v.Contains("David", StringComparison.OrdinalIgnoreCase))
-                ?? AvailableVoices.First();
-            var female = AvailableVoices.FirstOrDefault(v => v.Contains("Zira", StringComparison.OrdinalIgnoreCase))
-                ?? AvailableVoices.First();
-            SelectedMaleVoice = male;
-            SelectedFemaleVoice = female;
-            SelectedNarratorVoice = male;
+            if (SelectedEngine == "SAPI")
+            {
+                var male = AvailableVoices.FirstOrDefault(v => v.Contains("David", StringComparison.OrdinalIgnoreCase))
+                    ?? AvailableVoices.First();
+                var female = AvailableVoices.FirstOrDefault(v => v.Contains("Zira", StringComparison.OrdinalIgnoreCase))
+                    ?? AvailableVoices.First();
+                SelectedMaleVoice = male;
+                SelectedFemaleVoice = female;
+                SelectedNarratorVoice = male;
+            }
+            else
+            {
+                // For Piper, default all roles to the first installed model
+                var first = AvailableVoices.First();
+                SelectedMaleVoice = first;
+                SelectedFemaleVoice = first;
+                SelectedNarratorVoice = first;
+            }
         }
     }
 
@@ -284,8 +296,23 @@ public class MainViewModel : BaseViewModel, IDisposable
                 throw new InvalidOperationException("Piper not installed. Click 'Install Piper' first.");
 
             var piperEngine = new PiperEngine(mgr);
-            var model = mgr.LoadModel(PiperModel).GetAwaiter().GetResult();
-            piperEngine.SetModel(PiperModel, model);
+
+            // Load all unique models referenced by voice roles
+            var modelKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(SelectedMaleVoice)) modelKeys.Add(SelectedMaleVoice);
+            if (!string.IsNullOrEmpty(SelectedFemaleVoice)) modelKeys.Add(SelectedFemaleVoice);
+            if (!string.IsNullOrEmpty(SelectedNarratorVoice)) modelKeys.Add(SelectedNarratorVoice);
+
+            // Fallback to PiperModel if no voices selected
+            if (modelKeys.Count == 0 && !string.IsNullOrEmpty(PiperModel))
+                modelKeys.Add(PiperModel);
+
+            foreach (var key in modelKeys)
+            {
+                var model = mgr.LoadModel(key).GetAwaiter().GetResult();
+                piperEngine.SetModel(key, model);
+            }
+
             _engine = piperEngine;
             _engineDisposable = piperEngine;
         }
