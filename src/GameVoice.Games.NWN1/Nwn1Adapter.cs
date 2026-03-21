@@ -87,7 +87,16 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
             var processed = _textPipeline.Process(textEvent.Text);
             if (string.IsNullOrWhiteSpace(processed)) return;
 
-            textEvent = textEvent with { Text = processed };
+            var processedSegments = textEvent.Segments?
+                .Select(s => new TextSegment(_textPipeline.Process(s.Text), s.VoiceType))
+                .Where(s => !string.IsNullOrWhiteSpace(s.Text))
+                .ToList();
+
+            textEvent = textEvent with
+            {
+                Text = processed,
+                Segments = processedSegments is { Count: > 1 } ? processedSegments : null
+            };
         }
 
         _onText?.Invoke(textEvent);

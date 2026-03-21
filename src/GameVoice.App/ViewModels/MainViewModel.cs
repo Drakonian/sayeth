@@ -162,10 +162,10 @@ public class MainViewModel : BaseViewModel, IDisposable
         if (_config.VoiceProfiles.TryGetValue(VoiceType.Female, out var fp)) SelectedFemaleVoice = fp.VoiceName;
         if (_config.VoiceProfiles.TryGetValue(VoiceType.Narrator, out var nrp)) SelectedNarratorVoice = nrp.VoiceName;
 
-        if (_config.AdapterSettings.TryGetValue("piperModel", out var pm) && pm is string pmStr)
-            PiperModel = pmStr;
-        if (_config.AdapterSettings.TryGetValue("piperUseCuda", out var cuda) && cuda is bool cudaBool)
-            PiperUseCuda = cudaBool;
+        if (_config.AdapterSettings.TryGetValue("piperModel", out var pm))
+            PiperModel = pm;
+        if (_config.AdapterSettings.TryGetValue("piperUseCuda", out var cuda))
+            PiperUseCuda = string.Equals(cuda, "true", StringComparison.OrdinalIgnoreCase);
 
         LogFilePath = Nwn1Config.GetDefaultLogDirectory();
         LogEncoding = "auto";
@@ -299,7 +299,12 @@ public class MainViewModel : BaseViewModel, IDisposable
             if (!mgr.IsPiperInstalled())
                 throw new InvalidOperationException("Piper not installed. Click 'Install Piper' first.");
 
-            var piperEngine = new PiperEngine(mgr) { UseCuda = PiperUseCuda };
+            var piperEngine = new PiperEngine(mgr)
+            {
+                UseCuda = PiperUseCuda,
+                OnError = ex => Application.Current.Dispatcher.BeginInvoke(() =>
+                    StatusText = $"Piper error: {ex.Message}")
+            };
 
             // Load all unique models referenced by voice roles
             var modelKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -393,7 +398,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         _config.VoiceProfiles[VoiceType.Female] = new VoiceProfile { VoiceName = SelectedFemaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.VoiceProfiles[VoiceType.Narrator] = new VoiceProfile { VoiceName = SelectedNarratorVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.AdapterSettings["piperModel"] = PiperModel;
-        _config.AdapterSettings["piperUseCuda"] = PiperUseCuda;
+        _config.AdapterSettings["piperUseCuda"] = PiperUseCuda.ToString();
 
         ConfigManager.Save(_config, _configPath);
         StatusText = "Config saved";

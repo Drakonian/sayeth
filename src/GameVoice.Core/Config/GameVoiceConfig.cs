@@ -10,5 +10,5 @@ public class GameVoiceConfig
     public Dictionary<VoiceType, VoiceProfile> VoiceProfiles { get; set; } = new();
     public string? GameAdapterName { get; set; }
     public Dictionary<string, string> PhoneticReplacements { get; set; } = new();
-    public Dictionary<string, object?> AdapterSettings { get; set; } = new();
+    public Dictionary<string, string> AdapterSettings { get; set; } = new();
 }

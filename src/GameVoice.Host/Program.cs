@@ -34,8 +34,8 @@ if (usePiper)
     Console.WriteLine("OK");
 
     // Default model — can be overridden in config
-    var modelKey = config.AdapterSettings.TryGetValue("piperModel", out var mk) && mk is string mkStr
-        ? mkStr : "en_US-lessac-medium";
+    var modelKey = config.AdapterSettings.TryGetValue("piperModel", out var mk) && !string.IsNullOrEmpty(mk)
+        ? mk : "en_US-lessac-medium";
 
     Console.Write($"Loading model '{modelKey}'... ");
     var model = await modelManager.EnsureModel(modelKey);
@@ -45,8 +45,8 @@ if (usePiper)
     piperEngine.SetModel(modelKey, model);
 
     // Load a second model for female voice if configured
-    var femaleModelKey = config.AdapterSettings.TryGetValue("piperFemaleModel", out var fmk) && fmk is string fmkStr
-        ? fmkStr : null;
+    var femaleModelKey = config.AdapterSettings.TryGetValue("piperFemaleModel", out var fmk) && !string.IsNullOrEmpty(fmk)
+        ? fmk : null;
     if (femaleModelKey != null)
     {
         Console.Write($"Loading female model '{femaleModelKey}'... ");
@@ -144,9 +144,16 @@ if (!File.Exists(configPath))
 // Start listening
 adapter.Start(textEvent =>
 {
-    var voiceType = textEvent.SuggestedVoice ?? VoiceType.Narrator;
     Console.WriteLine($"[{textEvent.Type}] {textEvent.Text}");
-    manager.Speak(textEvent.Text, voiceType);
+    if (textEvent.Segments is { Count: > 1 })
+    {
+        manager.SpeakSequence(textEvent.Segments);
+    }
+    else
+    {
+        var voiceType = textEvent.SuggestedVoice ?? VoiceType.Narrator;
+        manager.Speak(textEvent.Text, voiceType);
+    }
 });
 
 Console.WriteLine();

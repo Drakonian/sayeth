@@ -16,12 +16,15 @@ public class PiperEngine : ITtsEngine, IDisposable
     private string _currentModelKey = "";
     private readonly object _playLock = new();
     private CancellationTokenSource? _inferCts;
+    private Process? _activeProcess;
+    private readonly object _processLock = new();
     private bool _disposed;
 
     public string Name => "Piper";
     public bool IsAvailable => _modelManager.IsPiperInstalled();
     public bool IsSpeaking => _waveOut?.PlaybackState == PlaybackState.Playing;
     public bool UseCuda { get; set; }
+    public Action<Exception>? OnError { get; set; }
 
     public PiperEngine(PiperModelManager modelManager)
     {
@@ -86,12 +89,12 @@ public class PiperEngine : ITtsEngine, IDisposable
         {
             try
             {
-                var wavBytes = await InferUtf8Async(piperExe, onnxFile, configFile, text, (float)lengthScale, UseCuda, cts.Token);
+                var wavBytes = await InferUtf8Async(piperExe, onnxFile, configFile, text, (float)lengthScale, UseCuda, cts.Token, RegisterProcess);
                 if (!cts.Token.IsCancellationRequested)
                     PlayWav(wavBytes, volume);
             }
             catch (OperationCanceledException) { }
-            catch (Exception) { }
+            catch (Exception ex) { OnError?.Invoke(ex); }
         }, cts.Token);
     }
 
@@ -105,8 +108,8 @@ public class PiperEngine : ITtsEngine, IDisposable
         _inferCts?.Dispose();
         _inferCts = null;
 
-        // Kill any lingering piper.exe processes started by this provider
-        KillPiperProcesses();
+        // Kill the piper.exe process we spawned (if still running)
+        KillActiveProcess();
 
         lock (_playLock)
         {
@@ -125,7 +128,7 @@ public class PiperEngine : ITtsEngine, IDisposable
         }
     }
 
-    private static async Task<byte[]> InferUtf8Async(string piperExe, string modelPath, string configPath, string text, float lengthScale, bool useCuda, CancellationToken ct)
+    private static async Task<byte[]> InferUtf8Async(string piperExe, string modelPath, string configPath, string text, float lengthScale, bool useCuda, CancellationToken ct, Action<Process?>? onProcessStarted = null)
     {
         var args = $"--model \"{modelPath}\" --config \"{configPath}\" --output-raw --length_scale {lengthScale.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
         if (useCuda)
@@ -144,6 +147,7 @@ public class PiperEngine : ITtsEngine, IDisposable
         };
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start piper.exe");
+        onProcessStarted?.Invoke(proc);
 
         // Write text as UTF-8 and close stdin
         await proc.StandardInput.WriteLineAsync(text);
@@ -153,6 +157,7 @@ public class PiperEngine : ITtsEngine, IDisposable
         using var ms = new MemoryStream();
         await proc.StandardOutput.BaseStream.CopyToAsync(ms, ct);
         await proc.WaitForExitAsync(ct);
+        onProcessStarted?.Invoke(null); // clear reference after process exits
 
         // Build WAV from raw PCM (piper outputs 16-bit mono 22050Hz)
         return BuildWav(ms.ToArray(), 22050, 16, 1);
@@ -183,17 +188,24 @@ public class PiperEngine : ITtsEngine, IDisposable
         return ms.ToArray();
     }
 
-    private void KillPiperProcesses()
+    private void RegisterProcess(Process? proc)
     {
-        try
+        lock (_processLock)
         {
-            foreach (var proc in System.Diagnostics.Process.GetProcessesByName("piper"))
+            _activeProcess = proc;
+        }
+    }
+
+    private void KillActiveProcess()
+    {
+        lock (_processLock)
+        {
+            if (_activeProcess != null)
             {
-                try { proc.Kill(); } catch { }
-                proc.Dispose();
+                try { if (!_activeProcess.HasExited) _activeProcess.Kill(); } catch { }
+                _activeProcess = null;
             }
         }
-        catch { }
     }
 
     private void CleanupAudioResources()
