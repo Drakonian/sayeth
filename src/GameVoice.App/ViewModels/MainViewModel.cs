@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -109,7 +110,15 @@ public class MainViewModel : BaseViewModel, IDisposable
         set => SetProperty(ref _piperModel, value != null && value.StartsWith("✓ ") ? value[2..] : value ?? "");
     }
     public string PiperStatus { get => _piperStatus; set => SetProperty(ref _piperStatus, value); }
-    public bool PiperUseCuda { get => _piperUseCuda; set => SetProperty(ref _piperUseCuda, value); }
+    public bool PiperUseCuda
+    {
+        get => _piperUseCuda;
+        set
+        {
+            if (SetProperty(ref _piperUseCuda, value) && value)
+                CheckCudaAvailability();
+        }
+    }
     public ObservableCollection<string> PiperAvailableModels { get; } = new();
 
     public string SelectedLanguage
@@ -522,6 +531,85 @@ public class MainViewModel : BaseViewModel, IDisposable
         {
             PiperStatus = $"Error: {ex.Message}";
         }
+    }
+
+    private void CheckCudaAvailability()
+    {
+        Task.Run(() =>
+        {
+            var hasGpu = false;
+            var gpuName = "";
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "nvidia-smi",
+                    Arguments = "--query-gpu=name,driver_version --format=csv,noheader,nounits",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                using var proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    gpuName = proc.StandardOutput.ReadToEnd().Trim();
+                    proc.WaitForExit(3000);
+                    hasGpu = proc.ExitCode == 0 && !string.IsNullOrEmpty(gpuName);
+                }
+            }
+            catch { /* nvidia-smi not found — no NVIDIA driver */ }
+
+            // Check for CUDA toolkit by looking for nvcc or cudart DLL
+            var hasCudaToolkit = false;
+            var cudaVersion = "";
+
+            // Check CUDA_PATH env var (set by toolkit installer)
+            var cudaPath = Environment.GetEnvironmentVariable("CUDA_PATH");
+            if (!string.IsNullOrEmpty(cudaPath) && Directory.Exists(cudaPath))
+            {
+                hasCudaToolkit = true;
+                // Try to get version from the path (e.g. "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.4")
+                var dirName = Path.GetFileName(cudaPath);
+                if (dirName.StartsWith("v"))
+                    cudaVersion = dirName[1..];
+            }
+
+            // Fallback: check for cudart64_*.dll on PATH
+            if (!hasCudaToolkit)
+            {
+                var pathDirs = Environment.GetEnvironmentVariable("PATH")?.Split(';') ?? [];
+                foreach (var dir in pathDirs)
+                {
+                    try
+                    {
+                        if (Directory.Exists(dir) && Directory.GetFiles(dir, "cudart64_*.dll").Length > 0)
+                        {
+                            hasCudaToolkit = true;
+                            break;
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            Application.Current.Dispatcher.BeginInvoke(() =>
+            {
+                if (!hasGpu)
+                {
+                    PiperStatus = "Warning: No NVIDIA GPU detected. CUDA will not work.";
+                }
+                else if (!hasCudaToolkit)
+                {
+                    PiperStatus = $"GPU: {gpuName}. Warning: CUDA toolkit not found — install from developer.nvidia.com/cuda-toolkit";
+                }
+                else
+                {
+                    var ver = !string.IsNullOrEmpty(cudaVersion) ? $" v{cudaVersion}" : "";
+                    PiperStatus = $"GPU: {gpuName}. CUDA toolkit{ver} found.";
+                }
+            });
+        });
     }
 
     private void BrowseLogPath()
