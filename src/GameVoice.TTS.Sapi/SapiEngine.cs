@@ -10,14 +10,8 @@ public class SapiEngine : ITtsEngine, IDisposable
 
     public string Name => "SAPI";
 
-    public bool IsAvailable
-    {
-        get
-        {
-            try { return _synth.GetInstalledVoices().Count > 0; }
-            catch { return false; }
-        }
-    }
+    public bool IsAvailable => GetVoices().Length > 0;
+    public Action<Exception>? OnError { get; set; }
 
     public bool IsSpeaking => _synth.State == SynthesizerState.Speaking;
 
@@ -42,7 +36,7 @@ public class SapiEngine : ITtsEngine, IDisposable
         if (!string.IsNullOrEmpty(profile.VoiceName))
         {
             try { _synth.SelectVoice(profile.VoiceName); }
-            catch { /* fall back to default voice */ }
+            catch (Exception ex) { OnError?.Invoke(new InvalidOperationException($"Voice '{profile.VoiceName}' not found, using default", ex)); }
         }
 
         _synth.Rate = Math.Clamp(profile.Rate, -10, 10);

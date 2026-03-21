@@ -4,7 +4,7 @@ namespace GameVoice.Core.TextPipeline;
 
 public partial class WhitespaceNormalizer : ITextProcessor
 {
-    [GeneratedRegex(@"\s+", RegexOptions.Compiled)]
+    [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespaceRegex();
 
     public string Process(string input)

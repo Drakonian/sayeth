@@ -4,7 +4,7 @@ namespace GameVoice.Core.TextPipeline;
 
 public partial class HtmlStripper : ITextProcessor
 {
-    [GeneratedRegex(@"<[^>]+>", RegexOptions.Compiled)]
+    [GeneratedRegex(@"<[^>]+>")]
     private static partial Regex HtmlTagRegex();
 
     public string Process(string input)

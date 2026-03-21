@@ -10,27 +10,27 @@ public partial class Nwn1TextParser
     private readonly Dictionary<string, VoiceType> _voiceMap = new(StringComparer.OrdinalIgnoreCase);
 
     // [CHAT WINDOW TEXT] [Sun 03/06/2026 12:00:00] Aribeth: Welcome to Neverwinter.
-    [GeneratedRegex(@"^\[CHAT WINDOW TEXT\]\s*\[[^\]]+\]\s*(.+)$", RegexOptions.Compiled)]
+    [GeneratedRegex(@"^\[CHAT WINDOW TEXT\]\s*\[[^\]]+\]\s*(.+)$")]
     private static partial Regex ChatLineRegex();
 
     // Speaker: Text
-    [GeneratedRegex(@"^(.+?):\s+(.+)$", RegexOptions.Compiled)]
+    [GeneratedRegex(@"^(.+?):\s+(.+)$")]
     private static partial Regex SpeakerRegex();
 
     // Player choice: "You chose: I'm here to help."
-    [GeneratedRegex(@"^You chose:\s*(.+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^You chose:\s*(.+)$", RegexOptions.IgnoreCase)]
     private static partial Regex PlayerChoiceRegex();
 
     // DM narration: [DM] or lines starting with *
-    [GeneratedRegex(@"^\[DM\]\s*(.+)$", RegexOptions.Compiled)]
+    [GeneratedRegex(@"^\[DM\]\s*(.+)$")]
     private static partial Regex DmNarrationRegex();
 
     // Action/emote text surrounded by asterisks
-    [GeneratedRegex(@"^\*(.+)\*$", RegexOptions.Compiled)]
+    [GeneratedRegex(@"^\*(.+)\*$")]
     private static partial Regex EmoteRegex();
 
     // Quoted speech segments within dialog text
-    [GeneratedRegex(@"""([^""]+)""", RegexOptions.Compiled)]
+    [GeneratedRegex(@"""([^""]+)""")]
     private static partial Regex QuotedSpeechRegex();
 
     // Combat/mechanical lines — built at runtime per language

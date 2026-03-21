@@ -327,7 +327,11 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
         else
         {
-            var sapiEngine = new SapiEngine();
+            var sapiEngine = new SapiEngine
+            {
+                OnError = ex => Application.Current.Dispatcher.BeginInvoke(() =>
+                    StatusText = $"SAPI: {ex.Message}")
+            };
             _engine = sapiEngine;
             _engineDisposable = sapiEngine;
         }
@@ -410,7 +414,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         {
             PiperStatus = "Downloading Piper... please wait";
             var mgr = new PiperModelManager(_configDir);
-            await Task.Run(() => mgr.EnsurePiperInstalled().GetAwaiter().GetResult());
+            await Task.Run(async () => await mgr.EnsurePiperInstalled());
             PiperStatus = "Piper installed!";
         }
         catch (Exception ex)
@@ -425,7 +429,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         {
             PiperStatus = $"Downloading model '{PiperModel}'... please wait";
             var mgr = new PiperModelManager(_configDir);
-            await Task.Run(() => mgr.EnsureModel(PiperModel).GetAwaiter().GetResult());
+            await Task.Run(async () => await mgr.EnsureModel(PiperModel));
             PiperStatus = $"Model '{PiperModel}' ready!";
             RefreshVoices();
         }
@@ -441,7 +445,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         {
             PiperStatus = "Fetching model list from HuggingFace...";
             var mgr = new PiperModelManager(_configDir);
-            var models = await Task.Run(() => mgr.GetAvailableModels().GetAwaiter().GetResult());
+            var models = await Task.Run(async () => await mgr.GetAvailableModels());
             var installed = new HashSet<string>(mgr.GetInstalledModels());
 
             // Map language code to Piper prefix (e.g. "en" -> "en_", "ru" -> "ru_")
