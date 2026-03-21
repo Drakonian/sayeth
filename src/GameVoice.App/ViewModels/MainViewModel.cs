@@ -62,6 +62,9 @@ public class MainViewModel : BaseViewModel, IDisposable
         StopCommand = new RelayCommand(Stop, () => IsRunning);
         StopSpeechCommand = new RelayCommand(StopSpeech);
         TestVoiceCommand = new AsyncRelayCommand(TestVoiceAsync);
+        TestMaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Male));
+        TestFemaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Female));
+        TestNarratorVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Narrator));
         SaveCommand = new RelayCommand(SaveConfig);
         InstallPiperCommand = new AsyncRelayCommand(InstallPiper);
         DownloadPiperModelCommand = new AsyncRelayCommand(DownloadPiperModel);
@@ -78,8 +81,20 @@ public class MainViewModel : BaseViewModel, IDisposable
     public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
     public string LastDialog { get => _lastDialog; set => SetProperty(ref _lastDialog, value); }
 
-    public string SelectedEngine { get => _selectedEngine; set { if (SetProperty(ref _selectedEngine, value)) RefreshVoices(); } }
+    public string SelectedEngine
+    {
+        get => _selectedEngine;
+        set
+        {
+            if (SetProperty(ref _selectedEngine, value))
+            {
+                OnPropertyChanged(nameof(IsPiperEngine));
+                RefreshVoices();
+            }
+        }
+    }
     public string[] EngineOptions => ["SAPI", "Piper"];
+    public bool IsPiperEngine => SelectedEngine == "Piper";
 
     public ObservableCollection<string> AvailableVoices { get; } = new();
     public string SelectedMaleVoice { get => _selectedMaleVoice; set => SetProperty(ref _selectedMaleVoice, value); }
@@ -142,6 +157,9 @@ public class MainViewModel : BaseViewModel, IDisposable
     public ICommand StopCommand { get; }
     public ICommand StopSpeechCommand { get; }
     public ICommand TestVoiceCommand { get; }
+    public ICommand TestMaleVoiceCommand { get; }
+    public ICommand TestFemaleVoiceCommand { get; }
+    public ICommand TestNarratorVoiceCommand { get; }
     public ICommand SaveCommand { get; }
     public ICommand InstallPiperCommand { get; }
     public ICommand DownloadPiperModelCommand { get; }
@@ -271,22 +289,47 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private async Task TestVoiceAsync()
     {
-        if (_ttsManager == null)
+        try
         {
-            try
-            {
-                StatusText = "Initializing engine...";
-                await Task.Run(() => InitEngine());
-                _ttsManager!.Speak("Hello from GameVoice!", VoiceType.Narrator);
-                StatusText = "Playing test...";
-            }
-            catch (Exception ex)
-            {
-                StatusText = $"Test failed: {ex.Message}";
-            }
-            return;
+            await EnsureEngineReady();
+            _ttsManager!.Speak("Hello from GameVoice!", VoiceType.Narrator);
+            StatusText = "Playing test...";
         }
-        _ttsManager.Speak("Hello from GameVoice!", VoiceType.Narrator);
+        catch (Exception ex)
+        {
+            StatusText = $"Test failed: {ex.Message}";
+        }
+    }
+
+    private async Task TestVoiceForRole(VoiceType role)
+    {
+        var label = role switch { VoiceType.Male => "Male", VoiceType.Female => "Female", _ => "Narrator" };
+        try
+        {
+            await EnsureEngineReady();
+            StatusText = $"Testing {label} voice...";
+            _ttsManager!.Speak($"This is the {label} voice.", role);
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Test failed: {ex.Message}";
+        }
+    }
+
+    private async Task EnsureEngineReady()
+    {
+        if (_ttsManager == null || SelectedEngine == "Piper")
+        {
+            // Piper needs full reinit to load any new model keys
+            // SAPI first init also goes here
+            StatusText = "Initializing engine...";
+            await Task.Run(() => InitEngine());
+        }
+        else
+        {
+            // SAPI with existing engine — just refresh profiles (cheap)
+            ApplyVoiceProfiles();
+        }
     }
 
     private void InitEngine()
@@ -337,14 +380,20 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
 
         _ttsManager = new TtsManager(_engine) { Mode = SpeakMode.Interrupt };
+        ApplyVoiceProfiles();
+    }
 
-        var profile = new VoiceProfile { VoiceName = SelectedMaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
-        _ttsManager.SetVoiceProfile(VoiceType.Male, profile);
+    private void ApplyVoiceProfiles()
+    {
+        if (_ttsManager == null) return;
+
+        var maleProfile = new VoiceProfile { VoiceName = SelectedMaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
+        _ttsManager.SetVoiceProfile(VoiceType.Male, maleProfile);
         _ttsManager.SetVoiceProfile(VoiceType.Female,
             new VoiceProfile { VoiceName = SelectedFemaleVoice, Rate = SpeechRate, Volume = SpeechVolume });
         _ttsManager.SetVoiceProfile(VoiceType.Narrator,
             new VoiceProfile { VoiceName = SelectedNarratorVoice, Rate = SpeechRate, Volume = SpeechVolume });
-        _ttsManager.SetVoiceProfile(VoiceType.Protagonist, profile);
+        _ttsManager.SetVoiceProfile(VoiceType.Protagonist, maleProfile);
     }
 
     private void InitAdapter()
