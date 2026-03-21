@@ -1,8 +1,8 @@
-# GameVoice
+# HearMe
 
 A local-first, game-agnostic Text-to-Speech engine for video games. Everything runs on your machine — no cloud APIs, no subscriptions, no internet required at runtime.
 
-GameVoice reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
+HearMe reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
 
 Currently supports **Neverwinter Nights: Enhanced Edition**, with a plugin architecture designed for adding more games.
 
@@ -43,7 +43,7 @@ Currently supports **Neverwinter Nights: Enhanced Edition**, with a plugin archi
   - **Kokoro Neural TTS** — premium quality (#1 on HuggingFace TTS Arena), 54 built-in voices, 9 languages, auto-downloads on first use
 - **Real-time dialog reading** — monitors the game's log file and speaks new dialog lines as they appear
 - **Voice gender assignment** — separate voices for male NPCs, female NPCs, narrator, and the player character, with a character-to-gender mapping dictionary
-- **Combat log filtering** — automatically skips attack rolls, damage numbers, saving throws, skill checks, and other mechanical messages (English, Ukrainian, Russian patterns)
+- **Combat log filtering** — automatically skips attack rolls, damage numbers, saving throws, skill checks, and other mechanical messages (English, Ukrainian)
 - **Multi-language support** — 24 languages with automatic encoding detection (UTF-8, Windows-1251 for Cyrillic)
 - **Text processing pipeline** — strips HTML tags, normalizes whitespace, and applies phonetic pronunciation corrections for fantasy names
 - **Piper model browser** — browse, filter by language, and download neural TTS models directly from the app
@@ -89,10 +89,10 @@ When a game produces dialog, the adapter parses it into a structured `ITextEvent
 ## Project Structure
 
 ```
-GameVoice.sln
+HearMe.sln
 |
 |-- src/
-|   |-- GameVoice.Core/              Core library (net8.0)
+|   |-- HearMe.Core/              Core library (net8.0)
 |   |   |-- TTS/
 |   |   |   |-- ITtsEngine.cs        TTS provider interface
 |   |   |   |-- TtsManager.cs        Orchestrator: interrupt/queue, voice routing
@@ -110,29 +110,29 @@ GameVoice.sln
 |   |   |   |-- TextEvent.cs         Concrete implementation
 |   |   |   |-- TextEventType.cs     Enum: Dialog, Narration, Bark, Journal, System, UI
 |   |   |-- Config/
-|   |       |-- GameVoiceConfig.cs   Root config model
+|   |       |-- HearMeConfig.cs   Root config model
 |   |       |-- ConfigManager.cs     JSON load/save
 |   |
-|   |-- GameVoice.TTS.Sapi/          Windows SAPI provider (net8.0-windows)
+|   |-- HearMe.TTS.Sapi/          Windows SAPI provider (net8.0-windows)
 |   |   |-- SapiEngine.cs            System.Speech.Synthesis wrapper with SSML
 |   |
-|   |-- GameVoice.TTS.Piper/         Piper neural TTS provider (net8.0)
+|   |-- HearMe.TTS.Piper/         Piper neural TTS provider (net8.0)
 |   |   |-- PiperEngine.cs           PiperSharp wrapper with NAudio playback
 |   |   |-- PiperModelManager.cs     Download/install Piper + voice models
 |   |
-|   |-- GameVoice.TTS.Kokoro/        Kokoro neural TTS provider (net8.0)
+|   |-- HearMe.TTS.Kokoro/        Kokoro neural TTS provider (net8.0)
 |   |   |-- KokoroEngine.cs          KokoroSharp wrapper with built-in playback
 |   |
-|   |-- GameVoice.Games.NWN1/        NWN1 EE adapter (net8.0)
+|   |-- HearMe.Games.NWN1/        NWN1 EE adapter (net8.0)
 |   |   |-- Nwn1Adapter.cs           IGameAdapter implementation
 |   |   |-- LogFileWatcher.cs        FileSystemWatcher + 500ms polling timer
 |   |   |-- Nwn1TextParser.cs        Log line parser with combat filtering
 |   |   |-- Nwn1Config.cs            NWN-specific settings
 |   |
-|   |-- GameVoice.Host/              Console app (net8.0-windows)
+|   |-- HearMe.Host/              Console app (net8.0-windows)
 |   |   |-- Program.cs               CLI entry point
 |   |
-|   |-- GameVoice.App/               WPF settings UI (net8.0-windows)
+|   |-- HearMe.App/               WPF settings UI (net8.0-windows)
 |       |-- MainWindow.xaml           Tabbed UI: TTS Engine, Game Settings, Dialog Log
 |       |-- ViewModels/
 |           |-- MainViewModel.cs      Full MVVM ViewModel
@@ -140,8 +140,8 @@ GameVoice.sln
 |           |-- RelayCommand.cs       RelayCommand + AsyncRelayCommand
 |
 |-- tests/
-|   |-- GameVoice.Core.Tests/        22 tests: TextPipeline, TtsManager, Config
-|   |-- GameVoice.Games.NWN1.Tests/  14 tests: TextParser, LogFileWatcher
+|   |-- HearMe.Core.Tests/        22 tests: TextPipeline, TtsManager, Config
+|   |-- HearMe.Games.NWN1.Tests/  14 tests: TextParser, LogFileWatcher
 |
 |-- dictionaries/
     |-- phonetic-common.json          Shared pronunciation fixes (extensible)
@@ -166,7 +166,7 @@ GameVoice.sln
 
 **SAPI:** Install additional language packs from Windows Settings > Time & Language > Speech.
 
-**Piper:** Requires the Piper executable and at least one voice model. Both are downloaded through the app UI. Models stored at `%AppData%/GameVoice/models/`. Piper runs as a separate process (`piper.exe`) — CPU only.
+**Piper:** Requires the Piper executable and at least one voice model. Both are downloaded through the app UI. Models stored at `%AppData%/HearMe/models/`. Piper runs as a separate process (`piper.exe`) — CPU only.
 
 **Kokoro:** The 320MB ONNX model downloads automatically on first use. Includes 54 built-in voices (no separate model downloads). Uses [KokoroSharp](https://github.com/Lyrcaxis/KokoroSharp) for inference. Runs on CPU.
 
@@ -176,20 +176,20 @@ GameVoice.sln
 
 ```bash
 git clone <repo-url>
-cd GameVoice
+cd HearMe
 dotnet build
 ```
 
 To run the WPF app:
 
 ```bash
-dotnet run --project src/GameVoice.App
+dotnet run --project src/HearMe.App
 ```
 
 To run the console host:
 
 ```bash
-dotnet run --project src/GameVoice.Host
+dotnet run --project src/HearMe.Host
 ```
 
 To run tests:
@@ -201,14 +201,14 @@ dotnet test
 To publish as a single-file executable:
 
 ```bash
-dotnet publish src/GameVoice.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+dotnet publish src/HearMe.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 ```
 
 ---
 
 ## Quick Start
 
-1. Build and launch the WPF app (`dotnet run --project src/GameVoice.App`)
+1. Build and launch the WPF app (`dotnet run --project src/HearMe.App`)
 2. Go to the **Game Settings** tab
 3. Select your **Language** (this auto-configures encoding and filters combat log patterns)
 4. Verify the **Log Folder** points to your NWN1 logs directory
@@ -217,7 +217,7 @@ dotnet publish src/GameVoice.App -c Release -r win-x64 --self-contained -p:Publi
 7. Select voices for Male, Female, and Narrator roles
 8. Adjust Speed and Volume sliders
 9. Click **Test Voice** to verify it works
-10. Click **Start** — GameVoice will begin reading dialog from NWN1 in real time
+10. Click **Start** — HearMe will begin reading dialog from NWN1 in real time
 11. Click **Save Config** to persist your settings
 
 ---
@@ -237,7 +237,7 @@ This tells NWN1 EE to write all dialog, chat, and system messages to `nwclientLo
 
 ### Step 2: Log File Location
 
-By default, GameVoice looks for logs in:
+By default, HearMe looks for logs in:
 
 ```
 Documents/Neverwinter Nights/logs/nwclientLog1.txt
@@ -247,7 +247,7 @@ If your installation is in a non-standard location, use the **Browse** button in
 
 ### Step 3: How Log Monitoring Works
 
-GameVoice uses a dual monitoring strategy:
+HearMe uses a dual monitoring strategy:
 
 1. **FileSystemWatcher** — provides instant notification when the log file changes
 2. **500ms polling timer** — reliable fallback because NWN1 buffers log writes and FileSystemWatcher doesn't always detect them immediately
@@ -298,7 +298,7 @@ High-quality neural text-to-speech using [Piper](https://github.com/OHF-Voice/pi
 4. Select a model from the dropdown (e.g., `en_US-lessac-medium`)
 5. Click **Download Model** — downloads the voice model files
 
-Models are stored in `%AppData%/GameVoice/models/`. Installed models appear with a checkmark in the browser.
+Models are stored in `%AppData%/HearMe/models/`. Installed models appear with a checkmark in the browser.
 
 #### Model Naming Convention
 
@@ -307,7 +307,6 @@ Piper models follow the pattern: `{language}_{region}-{name}-{quality}`
 - `en_US-lessac-medium` — English (US), Lessac voice, medium quality
 - `en_GB-alba-medium` — English (UK), Alba voice
 - `uk_UA-ukrainian_tts-medium` — Ukrainian
-- `ru_RU-irina-medium` — Russian, Irina voice
 
 Quality levels: `low` (fastest), `medium` (balanced), `high` (best quality, slowest)
 
@@ -330,7 +329,7 @@ Volume is controlled via NAudio's `WaveOutEvent.Volume` (0.0 to 1.0).
 The highest quality engine, using [Kokoro 82M](https://github.com/hexgrad/kokoro) via [KokoroSharp](https://github.com/Lyrcaxis/KokoroSharp).
 
 - **Pros:** Best voice quality (ranked #1 on HuggingFace TTS Arena), 54 built-in voices, no separate model downloads, fast inference
-- **Cons:** Fewer languages than Piper (9 vs 30+), no Ukrainian/Russian yet, 320MB model download on first use
+- **Cons:** Fewer languages than Piper (9 vs 30+), no Ukrainian/Others yet, 320MB model download on first use
 
 #### Setting Up Kokoro
 
@@ -362,7 +361,7 @@ Popular voices: `af_heart`, `af_bella`, `am_adam`, `am_michael`, `bf_emma`, `bm_
 
 ## Language Support
 
-GameVoice supports 24 languages:
+HearMe supports 24 languages:
 
 English, Ukrainian, German, French, Spanish, Russian, Portuguese, Italian, Polish, Czech, Dutch, Swedish, Danish, Norwegian, Finnish, Hungarian, Romanian, Greek, Turkish, Arabic, Chinese, Japanese, Korean, Vietnamese
 
@@ -374,7 +373,7 @@ Different game localizations use different text encodings:
 
 | Language | Default Encoding |
 |----------|-----------------|
-| Ukrainian, Russian | Windows-1251 |
+| Ukrainian, other Cyrillic | Windows-1251 |
 | All others | UTF-8 |
 
 The encoding can be overridden manually. The `auto` option reads the first 4KB of the log file and checks if it's valid UTF-8; if not, it falls back to Windows-1251.
@@ -391,7 +390,7 @@ Combat patterns are language-specific. English patterns (`attacks`, `damages`, `
 
 ## Voice Assignment
 
-GameVoice routes dialog to different voices based on who is speaking:
+HearMe routes dialog to different voices based on who is speaking:
 
 | Voice Type | Used For |
 |-----------|---------|
@@ -416,7 +415,7 @@ The file `dictionaries/voices-nwn1.json` maps known NPC names to their gender:
 }
 ```
 
-The dictionary includes both English and Russian character names (40 entries total). Unknown speakers default to the Male voice. You can add your own character entries to this file.
+The dictionary includes all languages character names (40 entries total). Unknown speakers default to the Male voice. You can add your own character entries to this file.
 
 ### Voice Profile Settings
 
@@ -496,7 +495,7 @@ Edit the JSON files directly. Format: `"regex_pattern": "replacement_text"`. Cha
 
 ## Combat Log Filtering
 
-NWN1 logs combat mechanics alongside dialog. GameVoice filters these out so you only hear actual speech.
+NWN1 logs combat mechanics alongside dialog. HearMe filters these out so you only hear actual speech.
 
 ### Filtered Patterns (English)
 
@@ -507,13 +506,6 @@ NWN1 logs combat mechanics alongside dialog. GameVoice filters these out so you 
 - Dice math: any line containing `: (digit + digit = digit)`
 - System messages: `You cannot damage your target with your currently equipped weapon!`
 
-### Filtered Patterns (Russian)
-
-When language is set to Russian, additional patterns are filtered: `атакует ... *попадание*/*промах*`, `наносит урон`, `Бросок инициативы`, `Спасбросок`, `Проверка навыка`, `Заклинание`, and similar.
-
-### Filtered Patterns (Ukrainian)
-
-When language is set to Ukrainian: `атакує ... *влучення*/*промах*`, `завдає шкод`, `Кидок ініціативи`, `Рятівний кидок`, `Перевірка навички`, `Закляття`, and similar.
 
 ### Other Filtered Content
 
@@ -525,7 +517,7 @@ When language is set to Ukrainian: `атакує ... *влучення*/*про�
 
 ## Configuration
 
-Settings are stored at `%AppData%/GameVoice/config.json`.
+Settings are stored at `%AppData%/HearMe/config.json`.
 
 ### Example Config
 
@@ -549,9 +541,9 @@ Settings are stored at `%AppData%/GameVoice/config.json`.
 
 | Item | Location |
 |------|----------|
-| Config file | `%AppData%/GameVoice/config.json` |
-| Piper executable | `%AppData%/GameVoice/piper/piper.exe` |
-| Piper voice models | `%AppData%/GameVoice/models/{model-key}/` |
+| Config file | `%AppData%/HearMe/config.json` |
+| Piper executable | `%AppData%/HearMe/piper/piper.exe` |
+| Piper voice models | `%AppData%/HearMe/models/{model-key}/` |
 | Kokoro ONNX model | `{app-dir}/kokoro.onnx` (auto-downloaded) |
 | Kokoro voices | `{app-dir}/voices/` (bundled with NuGet) |
 | Phonetic dictionaries | `{app-dir}/dictionaries/` |
@@ -563,13 +555,13 @@ Settings are stored at `%AppData%/GameVoice/config.json`.
 For headless/CLI usage, the console host provides the same functionality without a GUI:
 
 ```bash
-dotnet run --project src/GameVoice.Host
+dotnet run --project src/HearMe.Host
 ```
 
 With Piper:
 
 ```bash
-dotnet run --project src/GameVoice.Host -- --piper
+dotnet run --project src/HearMe.Host -- --piper
 ```
 
 ### Console Controls
@@ -582,7 +574,7 @@ dotnet run --project src/GameVoice.Host -- --piper
 The console host prints each dialog event as it's detected:
 
 ```
-GameVoice - NWN1 TTS Companion
+HearMe - NWN1 TTS Companion
 TTS Engine: SAPI (3 voices)
 Voices: Microsoft David Desktop, Microsoft Zira Desktop, Microsoft Mark
 Male voice: Microsoft David Desktop
@@ -680,7 +672,7 @@ Callback -> TtsManager -> ITtsEngine -> Audio
 
 ### Encoding Auto-Detection
 
-The adapter reads the first 4KB of the log file and attempts to decode it as UTF-8. If decoding fails (invalid byte sequences), it falls back to Windows-1251. This allows English games (UTF-8) and Russian games (Windows-1251) to work without manual configuration.
+The adapter reads the first 4KB of the log file and attempts to decode it as UTF-8. If decoding fails (invalid byte sequences), it falls back to Windows-1251. This allows English games (UTF-8) and Cyrillic games (Windows-1251) to work without manual configuration.
 
 ---
 
@@ -688,8 +680,8 @@ The adapter reads the first 4KB of the log file and attempts to decode it as UTF
 
 To add support for a new game:
 
-1. Create a new project: `dotnet new classlib -n GameVoice.Games.YourGame`
-2. Reference `GameVoice.Core`
+1. Create a new project: `dotnet new classlib -n HearMe.Games.YourGame`
+2. Reference `HearMe.Core`
 3. Implement `IGameAdapter`:
 
 ```csharp
@@ -727,8 +719,8 @@ The adapter is responsible for producing `ITextEvent` objects. Everything downst
 
 ## Adding a New TTS Engine
 
-1. Create a new project: `dotnet new classlib -n GameVoice.TTS.YourEngine`
-2. Reference `GameVoice.Core`
+1. Create a new project: `dotnet new classlib -n HearMe.TTS.YourEngine`
+2. Reference `HearMe.Core`
 3. Implement `ITtsEngine`:
 
 ```csharp
@@ -769,14 +761,14 @@ The project has 171 tests across two test projects:
 dotnet test
 ```
 
-### GameVoice.Core.Tests (83 tests)
+### HearMe.Core.Tests (83 tests)
 
 - **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, FromJsonFile, edge cases
 - **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, concurrent access
 - **ConfigTests** — JSON round-trip, default values, legacy config migration, corrupt JSON handling
 - **PiperEngineTests** — error callback, stop safety, process management
 
-### GameVoice.Games.NWN1.Tests (88 tests)
+### HearMe.Games.NWN1.Tests (88 tests)
 
 - **Nwn1TextParserTests** — speaker dialog, player choices, DM narration, emotes, combat filtering (EN/UK/RU), voice map, mixed dialog/narration segments
 - **LogFileWatcherTests** — new line detection, file truncation, encoding handling
@@ -812,7 +804,7 @@ dotnet test
 
 ## License
 
-GameVoice is open source. Third-party licenses are in the `LICENSES/` directory:
+HearMe is open source. Third-party licenses are in the `LICENSES/` directory:
 
 | Component | License |
 |-----------|---------|

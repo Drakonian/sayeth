@@ -1,4 +1,4 @@
-# GameVoice - Universal Game TTS Engine
+# HearMe - Universal Game TTS Engine
 
 ## Vision
 A local-first, game-agnostic Text-to-Speech system that works as both a standalone companion app (for non-Unity games like NWN1) and as an embeddable library (for Unity games via Harmony modding). No external APIs, no cloud, no subscriptions.
@@ -8,10 +8,10 @@ A local-first, game-agnostic Text-to-Speech system that works as both a standalo
 ## Architecture
 
 ```
-GameVoice.sln
+HearMe.sln
 |
 |-- src/
-|   |-- GameVoice.Core/              # Game-agnostic core library
+|   |-- HearMe.Core/              # Game-agnostic core library
 |   |   |-- TTS/
 |   |   |   |-- ITtsEngine.cs        # TTS provider abstraction
 |   |   |   |-- TtsManager.cs        # Orchestrator: queue, interrupt, delay
@@ -28,41 +28,41 @@ GameVoice.sln
 |   |   |   |-- ITextEvent.cs        # Represents a text event (dialog, bark, book, etc.)
 |   |   |   |-- TextEventType.cs     # Enum: Dialog, Narration, UI, Bark, Journal, etc.
 |   |   |-- Config/
-|   |   |   |-- GameVoiceConfig.cs   # Unified settings model
+|   |   |   |-- HearMeConfig.cs   # Unified settings model
 |   |   |   |-- ConfigManager.cs     # Load/save JSON config
 |   |   |-- PhoneticDictionary.cs    # Shared pronunciation dictionary (JSON, regex)
 |   |
-|   |-- GameVoice.TTS.Sapi/          # Windows SAPI provider
+|   |-- HearMe.TTS.Sapi/          # Windows SAPI provider
 |   |   |-- SapiEngine.cs            # System.Speech.Synthesis wrapper
 |   |   |-- SsmlBuilder.cs           # SSML generation for voice/pitch/rate
 |   |
-|   |-- GameVoice.TTS.Piper/         # Piper neural TTS provider (cross-platform)
+|   |-- HearMe.TTS.Piper/         # Piper neural TTS provider (cross-platform)
 |   |   |-- PiperEngine.cs           # PiperSharp wrapper
 |   |   |-- PiperModelManager.cs     # Download/manage voice models
 |   |
-|   |-- GameVoice.TTS.Apple/         # macOS 'say' command provider
+|   |-- HearMe.TTS.Apple/         # macOS 'say' command provider
 |   |   |-- AppleEngine.cs           # Process-based, sanitized input
 |   |
-|   |-- GameVoice.Host/              # Standalone console/tray app
+|   |-- HearMe.Host/              # Standalone console/tray app
 |   |   |-- Program.cs               # Entry point, DI setup
 |   |   |-- GameDetector.cs          # Auto-detect running game
 |   |   |-- AdapterLoader.cs         # Load game adapter (plugin DLLs)
 |   |
-|   |-- GameVoice.Games.NWN1/        # Neverwinter Nights 1 EE adapter
+|   |-- HearMe.Games.NWN1/        # Neverwinter Nights 1 EE adapter
 |   |   |-- Nwn1Adapter.cs           # Implements IGameAdapter
 |   |   |-- LogFileWatcher.cs        # FileSystemWatcher on nwclientLog*.txt
 |   |   |-- Nwn1TextParser.cs        # Parse NWN log format into TextEvents
 |   |   |-- Nwn1Config.cs            # NWN-specific settings (log path, filters)
 |   |
-|   |-- GameVoice.Games.Unity/       # Base library for Unity game adapters
+|   |-- HearMe.Games.Unity/       # Base library for Unity game adapters
 |   |   |-- UnityAdapterBase.cs      # Common Harmony patching utilities
 |   |   |-- UnityButtonFactory.cs    # Reusable UI button injection
 |   |   |-- UnityTextHook.cs         # Generic TextMeshPro/UGUI text hooks
 |   |
 |-- tests/
-|   |-- GameVoice.Core.Tests/
-|   |-- GameVoice.TTS.Sapi.Tests/
-|   |-- GameVoice.Games.NWN1.Tests/
+|   |-- HearMe.Core.Tests/
+|   |-- HearMe.TTS.Sapi.Tests/
+|   |-- HearMe.Games.NWN1.Tests/
 |
 |-- docs/
 |   |-- adding-a-game.md             # Guide for creating new game adapters
@@ -159,12 +159,12 @@ NWN1 EE writes all dialog/chat to log files when `game.log.chat.all = true` in `
 
 ## Unity Game Adapter Strategy
 
-For future Unity games (like the Pathfinder mod), the `GameVoice.Games.Unity` base provides:
+For future Unity games (like the Pathfinder mod), the `HearMe.Games.Unity` base provides:
 
 - Reusable Harmony patch helpers
 - Button injection into UI
 - TextMeshPro hover/click hooks
-- The game-specific mod references `GameVoice.Core` + `GameVoice.Games.Unity` and only needs to define its own patches targeting game-specific classes
+- The game-specific mod references `HearMe.Core` + `HearMe.Games.Unity` and only needs to define its own patches targeting game-specific classes
 
 ---
 
@@ -172,23 +172,23 @@ For future Unity games (like the Pathfinder mod), the `GameVoice.Games.Unity` ba
 
 ### Phase 1 - Foundation
 - [ ] Solution structure and project scaffolding
-- [ ] `GameVoice.Core`: ITtsEngine, IGameAdapter, ITextEvent, TextPipeline, Config
-- [ ] `GameVoice.TTS.Sapi`: Windows SAPI provider with SSML
+- [ ] `HearMe.Core`: ITtsEngine, IGameAdapter, ITextEvent, TextPipeline, Config
+- [ ] `HearMe.TTS.Sapi`: Windows SAPI provider with SSML
 - [ ] Unit tests for core + text pipeline
 
 ### Phase 2 - NWN1 Adapter
-- [ ] `GameVoice.Games.NWN1`: Log watcher, text parser
+- [ ] `HearMe.Games.NWN1`: Log watcher, text parser
 - [ ] NWN1 phonetic dictionary (Faerun names)
-- [ ] `GameVoice.Host`: Console app that ties it all together
+- [ ] `HearMe.Host`: Console app that ties it all together
 - [ ] End-to-end testing with NWN1 EE
 
 ### Phase 3 - Enhanced TTS
-- [ ] `GameVoice.TTS.Piper`: Neural TTS for better voice quality
-- [ ] `GameVoice.TTS.Apple`: macOS support
+- [ ] `HearMe.TTS.Piper`: Neural TTS for better voice quality
+- [ ] `HearMe.TTS.Apple`: macOS support
 - [ ] Voice model management (download, select)
 
 ### Phase 4 - Unity Game Support
-- [ ] `GameVoice.Games.Unity`: Base adapter for Unity/Harmony games
+- [ ] `HearMe.Games.Unity`: Base adapter for Unity/Harmony games
 - [ ] Port Pathfinder WotR as proof-of-concept Unity adapter
 - [ ] Documentation: "How to add a new game"
 
@@ -249,38 +249,38 @@ Reviewed the PathfinderTextToSpeechMod codebase. These are anti-patterns to avoi
 ## Scaffolding Commands (Phase 1)
 
 ```bash
-cd C:\Users\Drakonian\Documents\GameVoice
+cd C:\Users\Drakonian\Documents\HearMe
 
 # Solution
-dotnet new sln -n GameVoice
+dotnet new sln -n HearMe
 
 # Core library
-dotnet new classlib -n GameVoice.Core -o src/GameVoice.Core -f net8.0
-dotnet sln add src/GameVoice.Core
+dotnet new classlib -n HearMe.Core -o src/HearMe.Core -f net8.0
+dotnet sln add src/HearMe.Core
 
 # SAPI TTS provider
-dotnet new classlib -n GameVoice.TTS.Sapi -o src/GameVoice.TTS.Sapi -f net8.0
-dotnet sln add src/GameVoice.TTS.Sapi
+dotnet new classlib -n HearMe.TTS.Sapi -o src/HearMe.TTS.Sapi -f net8.0
+dotnet sln add src/HearMe.TTS.Sapi
 
 # NWN1 adapter
-dotnet new classlib -n GameVoice.Games.NWN1 -o src/GameVoice.Games.NWN1 -f net8.0
-dotnet sln add src/GameVoice.Games.NWN1
+dotnet new classlib -n HearMe.Games.NWN1 -o src/HearMe.Games.NWN1 -f net8.0
+dotnet sln add src/HearMe.Games.NWN1
 
 # Host app
-dotnet new console -n GameVoice.Host -o src/GameVoice.Host -f net8.0
-dotnet sln add src/GameVoice.Host
+dotnet new console -n HearMe.Host -o src/HearMe.Host -f net8.0
+dotnet sln add src/HearMe.Host
 
 # Tests
-dotnet new xunit -n GameVoice.Core.Tests -o tests/GameVoice.Core.Tests -f net8.0
-dotnet sln add tests/GameVoice.Core.Tests
+dotnet new xunit -n HearMe.Core.Tests -o tests/HearMe.Core.Tests -f net8.0
+dotnet sln add tests/HearMe.Core.Tests
 
 # References
-dotnet add src/GameVoice.TTS.Sapi reference src/GameVoice.Core
-dotnet add src/GameVoice.Games.NWN1 reference src/GameVoice.Core
-dotnet add src/GameVoice.Host reference src/GameVoice.Core
-dotnet add src/GameVoice.Host reference src/GameVoice.TTS.Sapi
-dotnet add src/GameVoice.Host reference src/GameVoice.Games.NWN1
-dotnet add tests/GameVoice.Core.Tests reference src/GameVoice.Core
+dotnet add src/HearMe.TTS.Sapi reference src/HearMe.Core
+dotnet add src/HearMe.Games.NWN1 reference src/HearMe.Core
+dotnet add src/HearMe.Host reference src/HearMe.Core
+dotnet add src/HearMe.Host reference src/HearMe.TTS.Sapi
+dotnet add src/HearMe.Host reference src/HearMe.Games.NWN1
+dotnet add tests/HearMe.Core.Tests reference src/HearMe.Core
 ```
 
 ---
@@ -289,9 +289,9 @@ dotnet add tests/GameVoice.Core.Tests reference src/GameVoice.Core
 
 ### Step 1: Scaffold solution (use commands above)
 
-### Step 2: GameVoice.Core interfaces
+### Step 2: HearMe.Core interfaces
 ```
-src/GameVoice.Core/
+src/HearMe.Core/
   TTS/
     ITtsEngine.cs          # Speak, Stop, IsSpeaking, GetVoices
     TtsManager.cs          # Queue management, interrupt mode, voice selection
@@ -308,11 +308,11 @@ src/GameVoice.Core/
     ITextEvent.cs          # Text, Type, SuggestedVoice, Timestamp
     TextEventType.cs       # Enum: Dialog, Narration, Bark, Journal, System, UI
   Config/
-    GameVoiceConfig.cs     # Root config: TTS settings, adapter settings
+    HearMeConfig.cs     # Root config: TTS settings, adapter settings
     ConfigManager.cs       # Load/save from JSON file
 ```
 
-### Step 3: GameVoice.TTS.Sapi
+### Step 3: HearMe.TTS.Sapi
 - Wrap `System.Speech.Synthesis.SpeechSynthesizer`
 - Build SSML from VoiceProfile (voice name, rate, pitch, volume)
 - Implement proper `Stop()` via `SpeechSynthesizer.SpeakAsyncCancelAll()`
@@ -324,4 +324,4 @@ src/GameVoice.Core/
 - Config serialization round-trip tests
 
 ### Step 5: Verify it speaks
-- Minimal Program.cs that loads config, initializes SAPI, speaks "Hello from GameVoice"
+- Minimal Program.cs that loads config, initializes SAPI, speaks "Hello from HearMe"

@@ -11,7 +11,7 @@
 ```bash
 # Clone and build
 git clone <repo-url>
-cd GameVoice
+cd HearMe
 dotnet restore
 dotnet build
 ```
@@ -22,13 +22,13 @@ Build output goes to `bin/Debug/net8.0/` (or `net8.0-windows/` for Windows-speci
 
 ```bash
 # WPF app (main UI)
-dotnet run --project src/GameVoice.App
+dotnet run --project src/HearMe.App
 
 # Console host (headless, CLI)
-dotnet run --project src/GameVoice.Host
+dotnet run --project src/HearMe.Host
 
 # Console host with Piper engine
-dotnet run --project src/GameVoice.Host -- --piper
+dotnet run --project src/HearMe.Host -- --piper
 ```
 
 ## Tests
@@ -41,8 +41,8 @@ dotnet test
 dotnet test -v normal
 
 # Run specific test project
-dotnet test tests/GameVoice.Core.Tests
-dotnet test tests/GameVoice.Games.NWN1.Tests
+dotnet test tests/HearMe.Core.Tests
+dotnet test tests/HearMe.Games.NWN1.Tests
 
 # Run a single test by name
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
@@ -54,36 +54,36 @@ dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 
 ```bash
 # Single-file self-contained executable
-dotnet publish src/GameVoice.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+dotnet publish src/HearMe.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 
 # Framework-dependent (smaller, requires .NET 8 runtime on target machine)
-dotnet publish src/GameVoice.App -c Release -r win-x64
+dotnet publish src/HearMe.App -c Release -r win-x64
 
 # Console host
-dotnet publish src/GameVoice.Host -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+dotnet publish src/HearMe.Host -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 ```
 
-Published output: `src/GameVoice.App/bin/Release/net8.0-windows/win-x64/publish/`
+Published output: `src/HearMe.App/bin/Release/net8.0-windows/win-x64/publish/`
 
 ---
 
 ## Solution Structure
 
 ```
-GameVoice.sln
+HearMe.sln
 |
 |-- src/
-|   |-- GameVoice.Core              net8.0            Core library (interfaces, pipeline, config)
-|   |-- GameVoice.TTS.Sapi          net8.0-windows    Windows SAPI TTS provider
-|   |-- GameVoice.TTS.Piper         net8.0            Piper neural TTS provider
-|   |-- GameVoice.TTS.Kokoro        net8.0            Kokoro neural TTS provider
-|   |-- GameVoice.Games.NWN1        net8.0            Neverwinter Nights 1 EE adapter
-|   |-- GameVoice.Host              net8.0-windows    Console host app
-|   |-- GameVoice.App               net8.0-windows    WPF settings UI app
+|   |-- HearMe.Core              net8.0            Core library (interfaces, pipeline, config)
+|   |-- HearMe.TTS.Sapi          net8.0-windows    Windows SAPI TTS provider
+|   |-- HearMe.TTS.Piper         net8.0            Piper neural TTS provider
+|   |-- HearMe.TTS.Kokoro        net8.0            Kokoro neural TTS provider
+|   |-- HearMe.Games.NWN1        net8.0            Neverwinter Nights 1 EE adapter
+|   |-- HearMe.Host              net8.0-windows    Console host app
+|   |-- HearMe.App               net8.0-windows    WPF settings UI app
 |
 |-- tests/
-|   |-- GameVoice.Core.Tests        net8.0            83 tests (pipeline, TtsManager, config, PiperEngine)
-|   |-- GameVoice.Games.NWN1.Tests  net8.0            88 tests (parser, watcher, combat filter, segments, adapter)
+|   |-- HearMe.Core.Tests        net8.0            83 tests (pipeline, TtsManager, config, PiperEngine)
+|   |-- HearMe.Games.NWN1.Tests  net8.0            88 tests (parser, watcher, combat filter, segments, adapter)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
@@ -117,19 +117,19 @@ GameVoice.sln
 |---------|---------|
 | System.Text.Json | Config serialization (no Newtonsoft) |
 | System.Text.RegularExpressions | GeneratedRegex for compiled patterns |
-| WPF (WindowsDesktopApp SDK) | UI framework for GameVoice.App |
+| WPF (WindowsDesktopApp SDK) | UI framework for HearMe.App |
 
 ## Target Frameworks
 
 | Project | TFM | Why |
 |---------|-----|-----|
-| GameVoice.Core | `net8.0` | Pure library, no platform deps |
-| GameVoice.TTS.Sapi | `net8.0-windows` | System.Speech requires Windows |
-| GameVoice.TTS.Piper | `net8.0` | Cross-platform (runs piper.exe) |
-| GameVoice.TTS.Kokoro | `net8.0` | Cross-platform (ONNX Runtime) |
-| GameVoice.Games.NWN1 | `net8.0` | Pure library, file I/O only |
-| GameVoice.Host | `net8.0-windows` | References SAPI (Windows) |
-| GameVoice.App | `net8.0-windows` | WPF requires Windows |
+| HearMe.Core | `net8.0` | Pure library, no platform deps |
+| HearMe.TTS.Sapi | `net8.0-windows` | System.Speech requires Windows |
+| HearMe.TTS.Piper | `net8.0` | Cross-platform (runs piper.exe) |
+| HearMe.TTS.Kokoro | `net8.0` | Cross-platform (ONNX Runtime) |
+| HearMe.Games.NWN1 | `net8.0` | Pure library, file I/O only |
+| HearMe.Host | `net8.0-windows` | References SAPI (Windows) |
+| HearMe.App | `net8.0-windows` | WPF requires Windows |
 
 ---
 
@@ -137,7 +137,7 @@ GameVoice.sln
 
 ### Piper Engine
 
-Piper runs as an external process (`piper.exe`). GameVoice invokes it directly (bypassing PiperSharp's `InferAsync`) to control stdin encoding:
+Piper runs as an external process (`piper.exe`). HearMe invokes it directly (bypassing PiperSharp's `InferAsync`) to control stdin encoding:
 
 ```
 piper.exe --model "model.onnx" --config "model.onnx.json" --output-raw --length_scale 1.0
@@ -145,7 +145,7 @@ piper.exe --model "model.onnx" --config "model.onnx.json" --output-raw --length_
 
 - **Input:** text via stdin (UTF-8 encoded)
 - **Output:** raw PCM on stdout (16-bit, mono, 22050 Hz)
-- GameVoice wraps the raw PCM into a WAV header before playback via NAudio
+- HearMe wraps the raw PCM into a WAV header before playback via NAudio
 - Speed control: `--length_scale` (0.5 = 2x fast, 2.0 = 2x slow)
 
 ### SAPI Engine
@@ -175,9 +175,9 @@ Dialog lines with quoted speech are split into segments:
 ### Configuration
 
 - Format: JSON via `System.Text.Json`
-- Location: `%AppData%/GameVoice/config.json`
-- Piper models: `%AppData%/GameVoice/models/`
-- Piper executable: `%AppData%/GameVoice/piper/piper.exe`
+- Location: `%AppData%/HearMe/config.json`
+- Piper models: `%AppData%/HearMe/models/`
+- Piper executable: `%AppData%/HearMe/piper/piper.exe`
 
 ### WPF App Architecture
 
@@ -192,7 +192,7 @@ Dialog lines with quoted speech are split into segments:
 
 | Problem | Cause | Fix |
 |---------|-------|-----|
-| Build fails with locked DLL | GameVoice.App is still running | Close the app, then rebuild |
+| Build fails with locked DLL | HearMe.App is still running | Close the app, then rebuild |
 | Encoding 1251 not available | Missing CodePages provider | Call `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)` |
 | Piper sounds wrong for Russian | stdin encoding mismatch | Already fixed: uses `StandardInputEncoding = Encoding.UTF8` |
 | SAPI voices missing | Language pack not installed | Windows Settings > Time & Language > Speech > Add voices |

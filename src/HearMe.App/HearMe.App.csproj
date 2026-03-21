@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\HearMe.Core\HearMe.Core.csproj" />
+    <ProjectReference Include="..\HearMe.TTS.Sapi\HearMe.TTS.Sapi.csproj" />
+    <ProjectReference Include="..\HearMe.TTS.Piper\HearMe.TTS.Piper.csproj" />
+    <ProjectReference Include="..\HearMe.Games.NWN1\HearMe.Games.NWN1.csproj" />
+    <ProjectReference Include="..\HearMe.TTS.Kokoro\HearMe.TTS.Kokoro.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\dictionaries\**\*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="dictionaries" />
+  </ItemGroup>
+
+</Project>
