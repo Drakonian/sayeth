@@ -38,3 +38,8 @@ x86/
 *.trx
 *.coverage
 *.coveragexml
+
+## TTS Models (large files, downloaded at runtime)
+*.onnx
+voices/
+espeak/

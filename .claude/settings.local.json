@@ -11,7 +11,10 @@
       "Read(//c/Users/Drakonian/Documents/GameVoice/$USERPROFILE/.nuget/packages/pipersharp/1.0.6/lib/**)",
       "Read(//c/Users/Drakonian/Documents/GameVoice/$USERPROFILE/.nuget/packages/pipersharp/1.0.6/**)",
       "WebFetch(domain:raw.githubusercontent.com)",
-      "Bash(\"/c/Users/Drakonian/AppData/Roaming/GameVoice/piper/piper.exe\":*)"
+      "Bash(\"/c/Users/Drakonian/AppData/Roaming/GameVoice/piper/piper.exe\":*)",
+      "WebSearch",
+      "WebFetch(domain:www.nuget.org)",
+      "Bash(gh api:*)"
     ]
   }
 }

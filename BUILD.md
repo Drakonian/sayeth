@@ -143,7 +143,6 @@ piper.exe --model "model.onnx" --config "model.onnx.json" --output-raw --length_
 - **Input:** text via stdin (UTF-8 encoded)
 - **Output:** raw PCM on stdout (16-bit, mono, 22050 Hz)
 - GameVoice wraps the raw PCM into a WAV header before playback via NAudio
-- `--cuda` flag enables GPU acceleration (requires CUDA-compatible GPU + libraries)
 - Speed control: `--length_scale` (0.5 = 2x fast, 2.0 = 2x slow)
 
 ### SAPI Engine

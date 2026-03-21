@@ -5,6 +5,7 @@
     <ProjectReference Include="..\GameVoice.TTS.Sapi\GameVoice.TTS.Sapi.csproj" />
     <ProjectReference Include="..\GameVoice.Games.NWN1\GameVoice.Games.NWN1.csproj" />
     <ProjectReference Include="..\GameVoice.TTS.Piper\GameVoice.TTS.Piper.csproj" />
+    <ProjectReference Include="..\GameVoice.TTS.Kokoro\GameVoice.TTS.Kokoro.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -29,6 +29,7 @@ if (usePiper)
     var modelManager = new PiperModelManager(configDir);
 
     Console.WriteLine("TTS Engine: Piper (neural)");
+
     Console.Write("Checking Piper installation... ");
     await modelManager.EnsurePiperInstalled();
     Console.WriteLine("OK");

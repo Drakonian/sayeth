@@ -24,7 +24,6 @@ public class PiperEngine : ITtsEngine, IDisposable
     public string Name => "Piper";
     public bool IsAvailable => _modelManager.IsPiperInstalled();
     public bool IsSpeaking => _waveOut?.PlaybackState == PlaybackState.Playing;
-    public bool UseCuda { get; set; }
     public Action<Exception>? OnError { get; set; }
 
     public PiperEngine(PiperModelManager modelManager)
@@ -97,7 +96,7 @@ public class PiperEngine : ITtsEngine, IDisposable
         {
             try
             {
-                var wavBytes = await InferUtf8Async(piperExe, onnxFile, configFile, text, (float)lengthScale, UseCuda, cts.Token, RegisterProcess);
+                var wavBytes = await InferUtf8Async(piperExe, onnxFile, configFile, text, (float)lengthScale, cts.Token, RegisterProcess);
                 if (!cts.Token.IsCancellationRequested)
                     PlayWav(wavBytes, volume);
             }
@@ -139,11 +138,9 @@ public class PiperEngine : ITtsEngine, IDisposable
         }
     }
 
-    private static async Task<byte[]> InferUtf8Async(string piperExe, string modelPath, string configPath, string text, float lengthScale, bool useCuda, CancellationToken ct, Action<Process?>? onProcessStarted = null)
+    private static async Task<byte[]> InferUtf8Async(string piperExe, string modelPath, string configPath, string text, float lengthScale, CancellationToken ct, Action<Process?>? onProcessStarted = null)
     {
         var args = $"--model \"{modelPath}\" --config \"{configPath}\" --output-raw --length_scale {lengthScale.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
-        if (useCuda)
-            args += " --cuda";
         var psi = new ProcessStartInfo
         {
             FileName = piperExe,

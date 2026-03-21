@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -9,6 +8,7 @@ using GameVoice.Core.GameAdapter;
 using GameVoice.Core.TextPipeline;
 using GameVoice.Core.TTS;
 using GameVoice.Games.NWN1;
+using GameVoice.TTS.Kokoro;
 using GameVoice.TTS.Piper;
 using GameVoice.TTS.Sapi;
 
@@ -34,7 +34,6 @@ public class MainViewModel : BaseViewModel, IDisposable
     private int _speechVolume = 100;
     private string _piperModel = "en_US-lessac-medium";
     private string _piperStatus = "";
-    private bool _piperUseCuda;
 
     // General Settings
     private string _selectedLanguage = "en";
@@ -90,12 +89,14 @@ public class MainViewModel : BaseViewModel, IDisposable
             if (SetProperty(ref _selectedEngine, value))
             {
                 OnPropertyChanged(nameof(IsPiperEngine));
+                OnPropertyChanged(nameof(IsKokoroEngine));
                 RefreshVoices();
             }
         }
     }
-    public string[] EngineOptions => ["SAPI", "Piper"];
+    public string[] EngineOptions => ["SAPI", "Piper", "Kokoro"];
     public bool IsPiperEngine => SelectedEngine == "Piper";
+    public bool IsKokoroEngine => SelectedEngine == "Kokoro";
 
     public ObservableCollection<string> AvailableVoices { get; } = new();
     public string SelectedMaleVoice { get => _selectedMaleVoice; set => SetProperty(ref _selectedMaleVoice, value); }
@@ -110,15 +111,6 @@ public class MainViewModel : BaseViewModel, IDisposable
         set => SetProperty(ref _piperModel, value != null && value.StartsWith("✓ ") ? value[2..] : value ?? "");
     }
     public string PiperStatus { get => _piperStatus; set => SetProperty(ref _piperStatus, value); }
-    public bool PiperUseCuda
-    {
-        get => _piperUseCuda;
-        set
-        {
-            if (SetProperty(ref _piperUseCuda, value) && value)
-                CheckCudaAvailability();
-        }
-    }
     public ObservableCollection<string> PiperAvailableModels { get; } = new();
 
     public string SelectedLanguage
@@ -191,8 +183,6 @@ public class MainViewModel : BaseViewModel, IDisposable
 
         if (_config.AdapterSettings.TryGetValue("piperModel", out var pm))
             PiperModel = pm;
-        if (_config.AdapterSettings.TryGetValue("piperUseCuda", out var cuda))
-            PiperUseCuda = string.Equals(cuda, "true", StringComparison.OrdinalIgnoreCase);
 
         LogFilePath = Nwn1Config.GetDefaultLogDirectory();
         LogEncoding = "auto";
@@ -227,10 +217,26 @@ public class MainViewModel : BaseViewModel, IDisposable
             }
             catch { }
         }
-        else
+        else if (SelectedEngine == "Piper")
         {
             var mgr = new PiperModelManager(_configDir);
             foreach (var m in mgr.GetInstalledModels()) AvailableVoices.Add(m);
+        }
+        else if (SelectedEngine == "Kokoro")
+        {
+            try
+            {
+                foreach (var v in KokoroSharp.KokoroVoiceManager.Voices)
+                    AvailableVoices.Add(v.Name);
+            }
+            catch { }
+            // If voices not loaded yet, add known defaults
+            if (AvailableVoices.Count == 0)
+            {
+                foreach (var v in new[] { "af_heart", "af_bella", "af_nova", "am_adam", "am_michael",
+                    "bf_emma", "bm_george", "am_fenrir", "af_sarah", "am_puck" })
+                    AvailableVoices.Add(v);
+            }
         }
 
         if (AvailableVoices.Count > 0 && (string.IsNullOrEmpty(SelectedMaleVoice)
@@ -242,6 +248,15 @@ public class MainViewModel : BaseViewModel, IDisposable
                     ?? AvailableVoices.First();
                 var female = AvailableVoices.FirstOrDefault(v => v.Contains("Zira", StringComparison.OrdinalIgnoreCase))
                     ?? AvailableVoices.First();
+                SelectedMaleVoice = male;
+                SelectedFemaleVoice = female;
+                SelectedNarratorVoice = male;
+            }
+            else if (SelectedEngine == "Kokoro")
+            {
+                // Kokoro naming: am_ = American male, af_ = American female
+                var male = AvailableVoices.FirstOrDefault(v => v.StartsWith("am_")) ?? AvailableVoices.First();
+                var female = AvailableVoices.FirstOrDefault(v => v.StartsWith("af_")) ?? AvailableVoices.First();
                 SelectedMaleVoice = male;
                 SelectedFemaleVoice = female;
                 SelectedNarratorVoice = male;
@@ -327,10 +342,9 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private async Task EnsureEngineReady()
     {
-        if (_ttsManager == null || SelectedEngine == "Piper")
+        if (_ttsManager == null || SelectedEngine == "Piper" || SelectedEngine == "Kokoro")
         {
-            // Piper needs full reinit to load any new model keys
-            // SAPI first init also goes here
+            // Piper/Kokoro need full reinit; SAPI first init also goes here
             StatusText = "Initializing engine...";
             await Task.Run(() => InitEngine());
         }
@@ -353,7 +367,6 @@ public class MainViewModel : BaseViewModel, IDisposable
 
             var piperEngine = new PiperEngine(mgr)
             {
-                UseCuda = PiperUseCuda,
                 OnError = ex => Application.Current.Dispatcher.BeginInvoke(() =>
                     StatusText = $"Piper error: {ex.Message}")
             };
@@ -376,6 +389,19 @@ public class MainViewModel : BaseViewModel, IDisposable
 
             _engine = piperEngine;
             _engineDisposable = piperEngine;
+        }
+        else if (SelectedEngine == "Kokoro")
+        {
+            var kokoroEngine = new KokoroEngine
+            {
+                OnError = ex => Application.Current.Dispatcher.BeginInvoke(() =>
+                    StatusText = $"Kokoro error: {ex.Message}"),
+                OnProgress = msg => Application.Current.Dispatcher.BeginInvoke(() =>
+                    StatusText = msg)
+            };
+            kokoroEngine.EnsureModelLoaded().GetAwaiter().GetResult();
+            _engine = kokoroEngine;
+            _engineDisposable = kokoroEngine;
         }
         else
         {
@@ -460,7 +486,6 @@ public class MainViewModel : BaseViewModel, IDisposable
         _config.VoiceProfiles[VoiceType.Female] = new VoiceProfile { VoiceName = SelectedFemaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.VoiceProfiles[VoiceType.Narrator] = new VoiceProfile { VoiceName = SelectedNarratorVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.AdapterSettings["piperModel"] = PiperModel;
-        _config.AdapterSettings["piperUseCuda"] = PiperUseCuda.ToString();
 
         ConfigManager.Save(_config, _configPath);
         StatusText = "Config saved";
@@ -533,84 +558,6 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
     }
 
-    private void CheckCudaAvailability()
-    {
-        Task.Run(() =>
-        {
-            var hasGpu = false;
-            var gpuName = "";
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "nvidia-smi",
-                    Arguments = "--query-gpu=name,driver_version --format=csv,noheader,nounits",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-                using var proc = Process.Start(psi);
-                if (proc != null)
-                {
-                    gpuName = proc.StandardOutput.ReadToEnd().Trim();
-                    proc.WaitForExit(3000);
-                    hasGpu = proc.ExitCode == 0 && !string.IsNullOrEmpty(gpuName);
-                }
-            }
-            catch { /* nvidia-smi not found — no NVIDIA driver */ }
-
-            // Check for CUDA toolkit by looking for nvcc or cudart DLL
-            var hasCudaToolkit = false;
-            var cudaVersion = "";
-
-            // Check CUDA_PATH env var (set by toolkit installer)
-            var cudaPath = Environment.GetEnvironmentVariable("CUDA_PATH");
-            if (!string.IsNullOrEmpty(cudaPath) && Directory.Exists(cudaPath))
-            {
-                hasCudaToolkit = true;
-                // Try to get version from the path (e.g. "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.4")
-                var dirName = Path.GetFileName(cudaPath);
-                if (dirName.StartsWith("v"))
-                    cudaVersion = dirName[1..];
-            }
-
-            // Fallback: check for cudart64_*.dll on PATH
-            if (!hasCudaToolkit)
-            {
-                var pathDirs = Environment.GetEnvironmentVariable("PATH")?.Split(';') ?? [];
-                foreach (var dir in pathDirs)
-                {
-                    try
-                    {
-                        if (Directory.Exists(dir) && Directory.GetFiles(dir, "cudart64_*.dll").Length > 0)
-                        {
-                            hasCudaToolkit = true;
-                            break;
-                        }
-                    }
-                    catch { }
-                }
-            }
-
-            Application.Current.Dispatcher.BeginInvoke(() =>
-            {
-                if (!hasGpu)
-                {
-                    PiperStatus = "Warning: No NVIDIA GPU detected. CUDA will not work.";
-                }
-                else if (!hasCudaToolkit)
-                {
-                    PiperStatus = $"GPU: {gpuName}. Warning: CUDA toolkit not found — install from developer.nvidia.com/cuda-toolkit";
-                }
-                else
-                {
-                    var ver = !string.IsNullOrEmpty(cudaVersion) ? $" v{cudaVersion}" : "";
-                    PiperStatus = $"GPU: {gpuName}. CUDA toolkit{ver} found.";
-                }
-            });
-        });
-    }
 
     private void BrowseLogPath()
     {

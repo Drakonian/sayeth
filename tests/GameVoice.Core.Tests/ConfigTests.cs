@@ -167,7 +167,7 @@ public class ConfigTests
     {
         var config = new GameVoiceConfig();
         config.AdapterSettings["piperModel"] = "en_US-lessac-medium";
-        config.AdapterSettings["piperUseCuda"] = "True";
+        config.AdapterSettings["customKey"] = "customValue";
 
         var path = Path.Combine(Path.GetTempPath(), $"gamevoice_test_{Guid.NewGuid()}.json");
         try
@@ -176,7 +176,7 @@ public class ConfigTests
             var loaded = ConfigManager.Load(path);
 
             Assert.Equal("en_US-lessac-medium", loaded.AdapterSettings["piperModel"]);
-            Assert.Equal("True", loaded.AdapterSettings["piperUseCuda"]);
+            Assert.Equal("customValue", loaded.AdapterSettings["customKey"]);
         }
         finally
         {
@@ -193,7 +193,7 @@ public class ConfigTests
             "ttsEngine": "Piper",
             "adapterSettings": {
                 "piperModel": "en_US-lessac-medium",
-                "piperUseCuda": false,
+                "legacyBool": false,
                 "someNumber": 42
             }
         }
@@ -205,7 +205,7 @@ public class ConfigTests
             var loaded = ConfigManager.Load(path);
 
             Assert.Equal("en_US-lessac-medium", loaded.AdapterSettings["piperModel"]);
-            Assert.Equal("False", loaded.AdapterSettings["piperUseCuda"]);
+            Assert.Equal("False", loaded.AdapterSettings["legacyBool"]);
             Assert.Equal("42", loaded.AdapterSettings["someNumber"]);
         }
         finally
