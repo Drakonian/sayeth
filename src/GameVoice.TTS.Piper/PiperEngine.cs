@@ -15,6 +15,7 @@ public class PiperEngine : ITtsEngine, IDisposable
     private WaveOutEvent? _waveOut;
     private string _currentModelKey = "";
     private readonly object _playLock = new();
+    private readonly object _ctsLock = new();
     private CancellationTokenSource? _inferCts;
     private Process? _activeProcess;
     private readonly object _processLock = new();
@@ -40,12 +41,15 @@ public class PiperEngine : ITtsEngine, IDisposable
     {
         _loadedModels[modelKey] = model;
         _currentModelKey = modelKey;
+        var oldProvider = _currentProvider;
         _currentProvider = new PiperProvider(new PiperConfiguration
         {
             ExecutableLocation = _modelManager.PiperExePath,
             WorkingDirectory = _modelManager.PiperWorkingDir,
             Model = model
         });
+        if (oldProvider is IDisposable d)
+            try { d.Dispose(); } catch { }
     }
 
     public void Speak(string text, VoiceProfile profile)
@@ -70,8 +74,12 @@ public class PiperEngine : ITtsEngine, IDisposable
         _currentProvider.Configuration.SpeakingRate = (float)lengthScale;
 
         // Cancel any previous inference, create new token
-        var cts = new CancellationTokenSource();
-        _inferCts = cts;
+        CancellationTokenSource cts;
+        lock (_ctsLock)
+        {
+            cts = new CancellationTokenSource();
+            _inferCts = cts;
+        }
         var volume = profile.Volume;
         var piperExe = _modelManager.PiperExePath;
         var modelDir = _currentProvider.Configuration.Model.ModelLocation
@@ -104,9 +112,12 @@ public class PiperEngine : ITtsEngine, IDisposable
     public void Stop()
     {
         // Cancel any running inference first
-        try { _inferCts?.Cancel(); } catch { }
-        _inferCts?.Dispose();
-        _inferCts = null;
+        lock (_ctsLock)
+        {
+            try { _inferCts?.Cancel(); } catch { }
+            _inferCts?.Dispose();
+            _inferCts = null;
+        }
 
         // Kill the piper.exe process we spawned (if still running)
         KillActiveProcess();

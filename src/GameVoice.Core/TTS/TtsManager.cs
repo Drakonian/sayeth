@@ -13,7 +13,7 @@ public class TtsManager
 {
     private readonly ITtsEngine _engine;
     private readonly ConcurrentQueue<(string Text, VoiceProfile Profile)> _queue = new();
-    private readonly Dictionary<VoiceType, VoiceProfile> _voiceProfiles = new();
+    private readonly ConcurrentDictionary<VoiceType, VoiceProfile> _voiceProfiles = new();
     private readonly object _lock = new();
     private bool _processing;
 
@@ -31,14 +31,12 @@ public class TtsManager
 
     public VoiceProfile? GetVoiceProfile(VoiceType type)
     {
-        return _voiceProfiles.GetValueOrDefault(type);
+        return _voiceProfiles.TryGetValue(type, out var p) ? p : null;
     }
 
     public void Speak(string text, VoiceType voiceType = VoiceType.Narrator)
     {
-        var profile = _voiceProfiles.GetValueOrDefault(voiceType)
-            ?? _voiceProfiles.GetValueOrDefault(VoiceType.Narrator)
-            ?? new VoiceProfile { VoiceName = "" };
+        var profile = ResolveProfile(voiceType);
 
         if (Mode == SpeakMode.Interrupt)
         {
@@ -67,12 +65,18 @@ public class TtsManager
         // Enqueue all segments and process them sequentially
         foreach (var segment in segments)
         {
-            var profile = _voiceProfiles.GetValueOrDefault(segment.VoiceType)
-                ?? _voiceProfiles.GetValueOrDefault(VoiceType.Narrator)
-                ?? new VoiceProfile { VoiceName = "" };
-            _queue.Enqueue((segment.Text, profile));
+            _queue.Enqueue((segment.Text, ResolveProfile(segment.VoiceType)));
         }
         ProcessQueue();
+    }
+
+    private VoiceProfile ResolveProfile(VoiceType voiceType)
+    {
+        if (_voiceProfiles.TryGetValue(voiceType, out var profile))
+            return profile;
+        if (_voiceProfiles.TryGetValue(VoiceType.Narrator, out var narrator))
+            return narrator;
+        return new VoiceProfile { VoiceName = "" };
     }
 
     public void Stop()
