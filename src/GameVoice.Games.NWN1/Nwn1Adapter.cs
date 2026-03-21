@@ -16,6 +16,11 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
     private Action<ITextEvent>? _onText;
     private bool _disposed;
 
+    static Nwn1Adapter()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    }
+
     public Action<string>? OnRawLine { get; set; }
     public string GameName => "Neverwinter Nights: Enhanced Edition";
 
@@ -62,7 +67,6 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
         if (dir != null && !Directory.Exists(dir))
             Directory.CreateDirectory(dir);
 
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var encoding = DetectEncoding(logPath);
         _watcher = new LogFileWatcher(logPath, OnNewLogLine, encoding);
         _watcher.Start();
@@ -131,7 +135,7 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
         return Encoding.UTF8;
     }
 
-    private static bool IsValidUtf8(ReadOnlySpan<byte> bytes)
+    internal static bool IsValidUtf8(ReadOnlySpan<byte> bytes)
     {
         // Pure ASCII is valid UTF-8, so English logs return true (UTF-8)
         // Windows-1251 Cyrillic (0xC0-0xFF) forms invalid UTF-8 sequences

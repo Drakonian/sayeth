@@ -91,7 +91,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public string PiperModel
     {
         get => _piperModel;
-        set => SetProperty(ref _piperModel, value?.TrimStart('✓', ' ') ?? "");
+        set => SetProperty(ref _piperModel, value != null && value.StartsWith("✓ ") ? value[2..] : value ?? "");
     }
     public string PiperStatus { get => _piperStatus; set => SetProperty(ref _piperStatus, value); }
     public bool PiperUseCuda { get => _piperUseCuda; set => SetProperty(ref _piperUseCuda, value); }

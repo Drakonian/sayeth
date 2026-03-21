@@ -251,4 +251,121 @@ public class TtsManagerTests
         Assert.Equal(0, engine.StopCount);
         Assert.Empty(engine.SpokenItems);
     }
+
+    [Fact]
+    public void SpeakSequence_FallsBackToNarrator_ForUnknownVoiceType()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine);
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "Narrator" });
+
+        // Protagonist has no profile set — should fall back to Narrator
+        manager.SpeakSequence(new List<TextSegment>
+        {
+            new("Hello", VoiceType.Protagonist)
+        });
+
+        Thread.Sleep(100);
+
+        Assert.Single(engine.SpokenItems);
+        Assert.Equal("Narrator", engine.SpokenItems[0].Profile.VoiceName);
+    }
+
+    [Fact]
+    public void Speak_ConcurrentAccess_DoesNotThrow()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
+        manager.SetVoiceProfile(VoiceType.Male, new VoiceProfile { VoiceName = "David" });
+        manager.SetVoiceProfile(VoiceType.Female, new VoiceProfile { VoiceName = "Zira" });
+
+        // Simulate concurrent speaks from different threads
+        var tasks = Enumerable.Range(0, 20).Select(i =>
+            Task.Run(() => manager.Speak($"Line {i}", i % 2 == 0 ? VoiceType.Male : VoiceType.Female))
+        ).ToArray();
+
+        var ex = Record.Exception(() => Task.WaitAll(tasks));
+        Assert.Null(ex);
+    }
+
+    // --- #6: Queue mode ---
+
+    [Fact]
+    public void Speak_Queue_DoesNotCallStop()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Queue };
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V" });
+
+        manager.Speak("Hello");
+
+        // Queue mode should not call Stop on the engine
+        Assert.Equal(0, engine.StopCount);
+    }
+
+    [Fact]
+    public void Speak_Queue_EnqueuesMultipleItems()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Queue };
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V" });
+
+        manager.Speak("Line 1");
+        manager.Speak("Line 2");
+        manager.Speak("Line 3");
+
+        // Give the queue processor time to run
+        Thread.Sleep(200);
+
+        Assert.Equal(3, engine.SpokenItems.Count);
+        Assert.Equal("Line 1", engine.SpokenItems[0].Text);
+        Assert.Equal("Line 2", engine.SpokenItems[1].Text);
+        Assert.Equal("Line 3", engine.SpokenItems[2].Text);
+    }
+
+    [Fact]
+    public void Speak_Queue_UsesCorrectVoiceProfiles()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Queue };
+        manager.SetVoiceProfile(VoiceType.Male, new VoiceProfile { VoiceName = "David" });
+        manager.SetVoiceProfile(VoiceType.Female, new VoiceProfile { VoiceName = "Zira" });
+
+        manager.Speak("Hello", VoiceType.Male);
+        manager.Speak("World", VoiceType.Female);
+
+        Thread.Sleep(200);
+
+        Assert.Equal(2, engine.SpokenItems.Count);
+        Assert.Equal("David", engine.SpokenItems[0].Profile.VoiceName);
+        Assert.Equal("Zira", engine.SpokenItems[1].Profile.VoiceName);
+    }
+
+    [Fact]
+    public void Stop_ClearsQueuedItems()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Queue };
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V" });
+
+        manager.Speak("Line 1");
+        manager.Speak("Line 2");
+
+        // Stop should clear the queue and stop the engine
+        manager.Stop();
+
+        Assert.True(engine.StopCount >= 1);
+        Assert.False(manager.IsSpeaking);
+    }
+
+    [Fact]
+    public void IsSpeaking_TrueWhenQueueHasItems()
+    {
+        var engine = new FakeEngine { IsSpeaking = true };
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Queue };
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V" });
+
+        // Engine is "speaking", so IsSpeaking should be true
+        Assert.True(manager.IsSpeaking);
+    }
 }

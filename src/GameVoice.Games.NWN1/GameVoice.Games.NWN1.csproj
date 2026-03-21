@@ -14,4 +14,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="GameVoice.Games.NWN1.Tests" />
+  </ItemGroup>
+
 </Project>

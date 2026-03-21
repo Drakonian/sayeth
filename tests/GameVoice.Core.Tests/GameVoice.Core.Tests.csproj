@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GameVoice.Core\GameVoice.Core.csproj" />
+    <ProjectReference Include="..\..\src\GameVoice.TTS.Piper\GameVoice.TTS.Piper.csproj" />
   </ItemGroup>
 
 </Project>

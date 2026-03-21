@@ -161,4 +161,178 @@ public class ConfigTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void ConfigManager_RoundTrip_AdapterSettings_ValuesPreserved()
+    {
+        var config = new GameVoiceConfig();
+        config.AdapterSettings["piperModel"] = "en_US-lessac-medium";
+        config.AdapterSettings["piperUseCuda"] = "True";
+
+        var path = Path.Combine(Path.GetTempPath(), $"gamevoice_test_{Guid.NewGuid()}.json");
+        try
+        {
+            ConfigManager.Save(config, path);
+            var loaded = ConfigManager.Load(path);
+
+            Assert.Equal("en_US-lessac-medium", loaded.AdapterSettings["piperModel"]);
+            Assert.Equal("True", loaded.AdapterSettings["piperUseCuda"]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ConfigManager_Load_LegacyBoolInAdapterSettings()
+    {
+        // Simulates an old config.json that had object? values (bool, not string)
+        var json = """
+        {
+            "ttsEngine": "Piper",
+            "adapterSettings": {
+                "piperModel": "en_US-lessac-medium",
+                "piperUseCuda": false,
+                "someNumber": 42
+            }
+        }
+        """;
+        var path = Path.Combine(Path.GetTempPath(), $"gamevoice_test_{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(path, json);
+            var loaded = ConfigManager.Load(path);
+
+            Assert.Equal("en_US-lessac-medium", loaded.AdapterSettings["piperModel"]);
+            Assert.Equal("False", loaded.AdapterSettings["piperUseCuda"]);
+            Assert.Equal("42", loaded.AdapterSettings["someNumber"]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ConfigManager_RoundTrip_VoiceProfile_NoPitchLoss()
+    {
+        // VoiceProfile no longer has Type property — ensure Pitch still round-trips
+        var config = new GameVoiceConfig
+        {
+            VoiceProfiles = new Dictionary<VoiceType, VoiceProfile>
+            {
+                [VoiceType.Male] = new VoiceProfile { VoiceName = "David", Rate = 3, Volume = 80, Pitch = 5 }
+            }
+        };
+
+        var path = Path.Combine(Path.GetTempPath(), $"gamevoice_test_{Guid.NewGuid()}.json");
+        try
+        {
+            ConfigManager.Save(config, path);
+            var loaded = ConfigManager.Load(path);
+
+            var profile = loaded.VoiceProfiles[VoiceType.Male];
+            Assert.Equal("David", profile.VoiceName);
+            Assert.Equal(3, profile.Rate);
+            Assert.Equal(80, profile.Volume);
+            Assert.Equal(5, profile.Pitch);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // --- #5: Corrupt / invalid JSON config ---
+
+    [Fact]
+    public void ConfigManager_Load_CorruptJson_Throws()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"gamevoice_test_{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(path, "this is not json {{{");
+            Assert.ThrowsAny<System.Text.Json.JsonException>(() => ConfigManager.Load(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ConfigManager_Load_EmptyFile_Throws()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"gamevoice_test_{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(path, "");
+            Assert.ThrowsAny<System.Text.Json.JsonException>(() => ConfigManager.Load(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ConfigManager_Load_NullJson_ReturnsDefault()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"gamevoice_test_{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(path, "null");
+            var config = ConfigManager.Load(path);
+            // "null" deserializes to null, fallback returns new GameVoiceConfig
+            Assert.NotNull(config);
+            Assert.Equal("SAPI", config.TtsEngine);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ConfigManager_Load_PartialJson_LoadsAvailableFields()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"gamevoice_test_{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(path, """{ "ttsEngine": "Piper" }""");
+            var config = ConfigManager.Load(path);
+
+            Assert.Equal("Piper", config.TtsEngine);
+            // Other fields should have defaults
+            Assert.Equal("en", config.Language);
+            Assert.Equal(SpeakMode.Interrupt, config.DefaultSpeakMode);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ConfigManager_Load_UnknownFields_Ignored()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"gamevoice_test_{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(path, """
+            {
+                "ttsEngine": "SAPI",
+                "unknownField": "should be ignored",
+                "anotherUnknown": 42
+            }
+            """);
+            var config = ConfigManager.Load(path);
+            Assert.Equal("SAPI", config.TtsEngine);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

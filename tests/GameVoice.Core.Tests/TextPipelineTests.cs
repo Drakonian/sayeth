@@ -221,4 +221,67 @@ public class TextPipelineTests
         );
         Assert.Equal("<replaced>", pipeline2.Process("X"));
     }
+
+    // --- #4: PhoneticReplacer.FromJsonFile ---
+
+    [Fact]
+    public void PhoneticReplacer_FromJsonFile_LoadsAndApplies()
+    {
+        var jsonFile = Path.Combine(Path.GetTempPath(), $"gv_phonetic_{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(jsonFile, """
+            {
+                "\\bNasher\\b": "Nash-er",
+                "\\bTyr\\b": "Teer"
+            }
+            """);
+
+            var replacer = PhoneticReplacer.FromJsonFile(jsonFile);
+
+            Assert.Equal("Nash-er prays to Teer", replacer.Process("Nasher prays to Tyr"));
+        }
+        finally
+        {
+            File.Delete(jsonFile);
+        }
+    }
+
+    [Fact]
+    public void PhoneticReplacer_FromJsonFile_EmptyDict()
+    {
+        var jsonFile = Path.Combine(Path.GetTempPath(), $"gv_phonetic_{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(jsonFile, "{}");
+            var replacer = PhoneticReplacer.FromJsonFile(jsonFile);
+            Assert.Equal("Unchanged", replacer.Process("Unchanged"));
+        }
+        finally
+        {
+            File.Delete(jsonFile);
+        }
+    }
+
+    [Fact]
+    public void PhoneticReplacer_FromJsonFile_MissingFile_Throws()
+    {
+        Assert.ThrowsAny<Exception>(() =>
+            PhoneticReplacer.FromJsonFile("nonexistent_file.json"));
+    }
+
+    [Fact]
+    public void PhoneticReplacer_FromJsonFile_InvalidJson_Throws()
+    {
+        var jsonFile = Path.Combine(Path.GetTempPath(), $"gv_phonetic_{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(jsonFile, "not valid json {{{");
+            Assert.ThrowsAny<Exception>(() => PhoneticReplacer.FromJsonFile(jsonFile));
+        }
+        finally
+        {
+            File.Delete(jsonFile);
+        }
+    }
 }
