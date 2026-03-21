@@ -2,7 +2,7 @@
 
 A local-first, game-agnostic Text-to-Speech engine for video games. Everything runs on your machine — no cloud APIs, no subscriptions, no internet required at runtime.
 
-GameVoice reads in-game dialog in real time and speaks it aloud using either Windows built-in voices (SAPI) or high-quality neural voices (Piper). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
+GameVoice reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
 
 Currently supports **Neverwinter Nights: Enhanced Edition**, with a plugin architecture designed for adding more games.
 
@@ -37,12 +37,13 @@ Currently supports **Neverwinter Nights: Enhanced Edition**, with a plugin archi
 
 ## Features
 
-- **Two TTS engines:**
+- **Three TTS engines:**
   - **Windows SAPI** — uses system-installed voices, zero setup, works out of the box
-  - **Piper Neural TTS** — natural-sounding neural voices, downloadable from HuggingFace, supports dozens of languages
+  - **Piper Neural TTS** — natural-sounding neural voices, downloadable from HuggingFace, 30+ languages
+  - **Kokoro Neural TTS** — premium quality (#1 on HuggingFace TTS Arena), 54 built-in voices, 9 languages, auto-downloads on first use
 - **Real-time dialog reading** — monitors the game's log file and speaks new dialog lines as they appear
 - **Voice gender assignment** — separate voices for male NPCs, female NPCs, narrator, and the player character, with a character-to-gender mapping dictionary
-- **Combat log filtering** — automatically skips attack rolls, damage numbers, saving throws, skill checks, and other mechanical messages (English, Russian, Ukrainian patterns)
+- **Combat log filtering** — automatically skips attack rolls, damage numbers, saving throws, skill checks, and other mechanical messages (English, Ukrainian, Russian patterns)
 - **Multi-language support** — 24 languages with automatic encoding detection (UTF-8, Windows-1251 for Cyrillic)
 - **Text processing pipeline** — strips HTML tags, normalizes whitespace, and applies phonetic pronunciation corrections for fantasy names
 - **Piper model browser** — browse, filter by language, and download neural TTS models directly from the app
@@ -119,6 +120,9 @@ GameVoice.sln
 |   |   |-- PiperEngine.cs           PiperSharp wrapper with NAudio playback
 |   |   |-- PiperModelManager.cs     Download/install Piper + voice models
 |   |
+|   |-- GameVoice.TTS.Kokoro/        Kokoro neural TTS provider (net8.0)
+|   |   |-- KokoroEngine.cs          KokoroSharp wrapper with built-in playback
+|   |
 |   |-- GameVoice.Games.NWN1/        NWN1 EE adapter (net8.0)
 |   |   |-- Nwn1Adapter.cs           IGameAdapter implementation
 |   |   |-- LogFileWatcher.cs        FileSystemWatcher + 500ms polling timer
@@ -142,7 +146,7 @@ GameVoice.sln
 |-- dictionaries/
     |-- phonetic-common.json          Shared pronunciation fixes (extensible)
     |-- phonetic-nwn1.json            28 Faerun name pronunciations
-    |-- voices-nwn1.json              40 character-to-gender mappings (English + Russian)
+    |-- voices-nwn1.json              40 character-to-gender mappings (English + Other languages)
 ```
 
 ---
@@ -151,8 +155,20 @@ GameVoice.sln
 
 - **OS:** Windows 10 or Windows 11
 - **.NET:** .NET 8 Runtime (or SDK for building from source)
-- **For SAPI:** No additional setup — uses Windows built-in voices. Install language packs from Windows Settings for non-English voices.
-- **For Piper:** Downloaded automatically via the app (the Piper executable + voice models)
+
+### Per-Engine Requirements
+
+| Engine | Setup | Download Size | Languages | Quality |
+|--------|-------|--------------|-----------|---------|
+| **SAPI** | None (uses Windows voices) | 0 | Depends on installed voice packs | Basic (robotic) |
+| **Piper** | Click "Install Piper" + download a model | ~20MB + 20-80MB per model | 30+ languages | Good (neural) |
+| **Kokoro** | None (auto-downloads on first use) | ~320MB model (one-time) | 9 languages (EN, JP, ZH, ES, FR, IT, PT, HI) | Excellent (neural, #1 on HuggingFace) |
+
+**SAPI:** Install additional language packs from Windows Settings > Time & Language > Speech.
+
+**Piper:** Requires the Piper executable and at least one voice model. Both are downloaded through the app UI. Models stored at `%AppData%/GameVoice/models/`. Piper runs as a separate process (`piper.exe`) — CPU only.
+
+**Kokoro:** The 320MB ONNX model downloads automatically on first use. Includes 54 built-in voices (no separate model downloads). Uses [KokoroSharp](https://github.com/Lyrcaxis/KokoroSharp) for inference. Runs on CPU.
 
 ---
 
@@ -197,7 +213,7 @@ dotnet publish src/GameVoice.App -c Release -r win-x64 --self-contained -p:Publi
 3. Select your **Language** (this auto-configures encoding and filters combat log patterns)
 4. Verify the **Log Folder** points to your NWN1 logs directory
 5. Go to the **TTS Engine** tab
-6. Choose **SAPI** (instant, uses system voices) or **Piper** (better quality, requires download)
+6. Choose **SAPI** (instant, uses system voices), **Piper** (good quality, 30+ languages), or **Kokoro** (best quality, auto-downloads)
 7. Select voices for Male, Female, and Narrator roles
 8. Adjust Speed and Volume sliders
 9. Click **Test Voice** to verify it works
@@ -290,8 +306,8 @@ Piper models follow the pattern: `{language}_{region}-{name}-{quality}`
 
 - `en_US-lessac-medium` — English (US), Lessac voice, medium quality
 - `en_GB-alba-medium` — English (UK), Alba voice
-- `ru_RU-irina-medium` — Russian, Irina voice
 - `uk_UA-ukrainian_tts-medium` — Ukrainian
+- `ru_RU-irina-medium` — Russian, Irina voice
 
 Quality levels: `low` (fastest), `medium` (balanced), `high` (best quality, slowest)
 
@@ -309,6 +325,39 @@ The speed slider maps to Piper's `--length_scale` parameter:
 
 Volume is controlled via NAudio's `WaveOutEvent.Volume` (0.0 to 1.0).
 
+### Kokoro (Premium Neural TTS)
+
+The highest quality engine, using [Kokoro 82M](https://github.com/hexgrad/kokoro) via [KokoroSharp](https://github.com/Lyrcaxis/KokoroSharp).
+
+- **Pros:** Best voice quality (ranked #1 on HuggingFace TTS Arena), 54 built-in voices, no separate model downloads, fast inference
+- **Cons:** Fewer languages than Piper (9 vs 30+), no Ukrainian/Russian yet, 320MB model download on first use
+
+#### Setting Up Kokoro
+
+1. In the **TTS Engine** tab, select "Kokoro" as the engine
+2. Select voices for Male, Female, and Narrator from the dropdown
+3. Click a play button to test — the model downloads automatically on first use (~320MB)
+
+#### Kokoro Voice Naming
+
+Voices follow the pattern: `{lang}{gender}_{name}`
+
+| Prefix | Meaning |
+|--------|---------|
+| `af_` | American English, Female |
+| `am_` | American English, Male |
+| `bf_` | British English, Female |
+| `bm_` | British English, Male |
+| `jf_`, `jm_` | Japanese |
+| `zf_`, `zm_` | Mandarin Chinese |
+| `ef_`, `em_` | Spanish |
+| `ff_` | French |
+| `hf_`, `hm_` | Hindi |
+| `if_`, `im_` | Italian |
+| `pf_`, `pm_` | Brazilian Portuguese |
+
+Popular voices: `af_heart`, `af_bella`, `am_adam`, `am_michael`, `bf_emma`, `bm_george`.
+
 ---
 
 ## Language Support
@@ -325,14 +374,14 @@ Different game localizations use different text encodings:
 
 | Language | Default Encoding |
 |----------|-----------------|
-| Russian, Ukrainian | Windows-1251 |
+| Ukrainian, Russian | Windows-1251 |
 | All others | UTF-8 |
 
 The encoding can be overridden manually. The `auto` option reads the first 4KB of the log file and checks if it's valid UTF-8; if not, it falls back to Windows-1251.
 
 ### 2. Piper Model Filtering
 
-When you click **Browse** to fetch available Piper models, the list is filtered by your selected language. For example, selecting "Russian" shows only `ru_*` models instead of scrolling through hundreds.
+When you click **Browse** to fetch available Piper models, the list is filtered by your selected language. For example, selecting "Ukranian" shows only `uk_*` models instead of scrolling through hundreds.
 
 ### 3. Combat Log Filtering
 
@@ -503,6 +552,8 @@ Settings are stored at `%AppData%/GameVoice/config.json`.
 | Config file | `%AppData%/GameVoice/config.json` |
 | Piper executable | `%AppData%/GameVoice/piper/piper.exe` |
 | Piper voice models | `%AppData%/GameVoice/models/{model-key}/` |
+| Kokoro ONNX model | `{app-dir}/kokoro.onnx` (auto-downloaded) |
+| Kokoro voices | `{app-dir}/voices/` (bundled with NuGet) |
 | Phonetic dictionaries | `{app-dir}/dictionaries/` |
 
 ---
@@ -566,7 +617,7 @@ public interface ITtsEngine
 }
 ```
 
-Implemented by `SapiEngine` and `PiperEngine`. Each engine handles its own audio output.
+Implemented by `SapiEngine`, `PiperEngine`, and `KokoroEngine`. Each engine handles its own audio output.
 
 #### IGameAdapter
 
@@ -712,22 +763,24 @@ The `Speak` method should be non-blocking (start playback and return). The `IsSp
 
 ## Testing
 
-The project has 36 tests across two test projects:
+The project has 171 tests across two test projects:
 
 ```bash
 dotnet test
 ```
 
-### GameVoice.Core.Tests (22 tests)
+### GameVoice.Core.Tests (83 tests)
 
-- **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, empty/null input handling
-- **TtsManagerTests** — voice profile routing, fallback logic, speak mode behavior
-- **ConfigTests** — JSON serialization round-trip, default values, missing file handling
+- **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, FromJsonFile, edge cases
+- **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, concurrent access
+- **ConfigTests** — JSON round-trip, default values, legacy config migration, corrupt JSON handling
+- **PiperEngineTests** — error callback, stop safety, process management
 
-### GameVoice.Games.NWN1.Tests (14 tests)
+### GameVoice.Games.NWN1.Tests (88 tests)
 
-- **Nwn1TextParserTests** — speaker dialog parsing, player choices, DM narration, emotes, ignored prefixes, system messages, voice map gender detection, Cyrillic text
-- **LogFileWatcherTests** — new line detection, file truncation/recreation, encoding handling
+- **Nwn1TextParserTests** — speaker dialog, player choices, DM narration, emotes, combat filtering (EN/UK/RU), voice map, mixed dialog/narration segments
+- **LogFileWatcherTests** — new line detection, file truncation, encoding handling
+- **Nwn1AdapterTests** — pipeline processing of segments, encoding detection, voice map loading, config defaults
 
 ---
 
@@ -739,6 +792,7 @@ dotnet test
 | WPF | Settings UI (MVVM pattern) |
 | System.Speech | Windows SAPI TTS |
 | PiperSharp | Piper neural TTS wrapper |
+| KokoroSharp | Kokoro neural TTS wrapper (ONNX-based) |
 | NAudio | Audio playback for Piper (WaveOutEvent) |
 | System.Text.Json | Configuration serialization |
 | GeneratedRegex | Compiled regex for text processing (zero-allocation) |
@@ -750,7 +804,7 @@ dotnet test
 
 - **Windows only** — SAPI requires Windows. Piper core is cross-platform, but the app targets `net8.0-windows`.
 - **NWN1 only** — currently only Neverwinter Nights: Enhanced Edition is supported. The architecture supports adding more games via new adapter projects.
-- **SAPI skips foreign text silently** — if you play in Russian but only have English SAPI voices, the engine silently skips Cyrillic text. Install Russian voice packs from Windows Settings, or use Piper with a Russian model.
+- **SAPI skips foreign text silently** — if you play in Ukranian but only have English SAPI voices, the engine silently skips Cyrillic text. Install Ukranian voice packs from Windows Settings, or use Piper with a Ukranian model.
 - **Piper latency** — neural inference takes ~200-500ms per utterance depending on text length and model quality. SAPI is near-instant.
 - **No hotkey support yet** — global hotkeys for stop/pause are planned but not implemented.
 
@@ -758,4 +812,11 @@ dotnet test
 
 ## License
 
-TBD
+GameVoice is open source. Third-party licenses are in the `LICENSES/` directory:
+
+| Component | License |
+|-----------|---------|
+| Kokoro TTS model | Apache 2.0 |
+| KokoroSharp | MIT |
+| Piper TTS | MIT |
+| PiperSharp | MIT |

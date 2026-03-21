@@ -48,7 +48,7 @@ dotnet test tests/GameVoice.Games.NWN1.Tests
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 ```
 
-**Test counts:** 125 total (59 Core + 66 NWN1)
+**Test counts:** 171 total (83 Core + 88 NWN1)
 
 ## Publish
 
@@ -76,13 +76,14 @@ GameVoice.sln
 |   |-- GameVoice.Core              net8.0            Core library (interfaces, pipeline, config)
 |   |-- GameVoice.TTS.Sapi          net8.0-windows    Windows SAPI TTS provider
 |   |-- GameVoice.TTS.Piper         net8.0            Piper neural TTS provider
+|   |-- GameVoice.TTS.Kokoro        net8.0            Kokoro neural TTS provider
 |   |-- GameVoice.Games.NWN1        net8.0            Neverwinter Nights 1 EE adapter
 |   |-- GameVoice.Host              net8.0-windows    Console host app
 |   |-- GameVoice.App               net8.0-windows    WPF settings UI app
 |
 |-- tests/
-|   |-- GameVoice.Core.Tests        net8.0            59 tests (pipeline, TtsManager, config)
-|   |-- GameVoice.Games.NWN1.Tests  net8.0            66 tests (parser, watcher, combat filter, segments)
+|   |-- GameVoice.Core.Tests        net8.0            83 tests (pipeline, TtsManager, config, PiperEngine)
+|   |-- GameVoice.Games.NWN1.Tests  net8.0            88 tests (parser, watcher, combat filter, segments, adapter)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
@@ -98,6 +99,7 @@ GameVoice.sln
 |---------|---------|---------|---------|
 | System.Speech | 10.0.3 | TTS.Sapi | Windows SAPI voice synthesis |
 | PiperSharp | 1.0.6 | TTS.Piper | Piper neural TTS .NET wrapper |
+| KokoroSharp.CPU | 0.6.6 | TTS.Kokoro | Kokoro neural TTS (ONNX inference + playback) |
 | System.Text.Encoding.CodePages | 10.0.3 | Games.NWN1 | Windows-1251 encoding for Cyrillic log files |
 
 ### Test
@@ -124,6 +126,7 @@ GameVoice.sln
 | GameVoice.Core | `net8.0` | Pure library, no platform deps |
 | GameVoice.TTS.Sapi | `net8.0-windows` | System.Speech requires Windows |
 | GameVoice.TTS.Piper | `net8.0` | Cross-platform (runs piper.exe) |
+| GameVoice.TTS.Kokoro | `net8.0` | Cross-platform (ONNX Runtime) |
 | GameVoice.Games.NWN1 | `net8.0` | Pure library, file I/O only |
 | GameVoice.Host | `net8.0-windows` | References SAPI (Windows) |
 | GameVoice.App | `net8.0-windows` | WPF requires Windows |
