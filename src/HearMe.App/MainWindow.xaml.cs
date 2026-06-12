@@ -11,7 +11,10 @@ public partial class MainWindow : Window
         Closing += (_, _) =>
         {
             if (DataContext is MainViewModel vm)
+            {
+                vm.SaveConfig();
                 vm.Dispose();
+            }
         };
     }
 }

@@ -235,7 +235,7 @@ dotnet publish src/HearMe.App -c Release -r win-x64 --self-contained -p:PublishS
 6. Choose **SAPI** (instant, uses system voices), **Piper** (good quality, 30+ languages), **Kokoro** (best quality, auto-downloads), or **Supertonic** (fast neural, 31 languages incl. Ukrainian, auto-downloads)
 7. Select voices for Male, Female, and Narrator roles
 8. Adjust Speed and Volume sliders
-9. Click **Test Voice** to verify it works
+9. Click the **▶** button next to a voice to verify it works
 10. Click **Start** — HearMe will begin reading dialog from NWN1 in real time
 11. Click **Save Config** to persist your settings
 

@@ -66,7 +66,6 @@ public class MainViewModel : BaseViewModel, IDisposable
         StartCommand = new AsyncRelayCommand(StartAsync, () => !IsRunning);
         StopCommand = new RelayCommand(Stop, () => IsRunning);
         StopSpeechCommand = new RelayCommand(StopSpeech);
-        TestVoiceCommand = new AsyncRelayCommand(TestVoiceAsync);
         TestMaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Male));
         TestFemaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Female));
         TestNarratorVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Narrator));
@@ -85,6 +84,8 @@ public class MainViewModel : BaseViewModel, IDisposable
     // Properties
     public bool IsRunning { get => _isRunning; set { SetProperty(ref _isRunning, value); OnPropertyChanged(nameof(IsStopped)); } }
     public bool IsStopped => !_isRunning;
+    private bool _isBusy;
+    public bool IsBusy { get => _isBusy; set => SetProperty(ref _isBusy, value); }
     public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
     public string LastDialog { get => _lastDialog; set => SetProperty(ref _lastDialog, value); }
 
@@ -180,7 +181,6 @@ public class MainViewModel : BaseViewModel, IDisposable
     public ICommand StartCommand { get; }
     public ICommand StopCommand { get; }
     public ICommand StopSpeechCommand { get; }
-    public ICommand TestVoiceCommand { get; }
     public ICommand TestMaleVoiceCommand { get; }
     public ICommand TestFemaleVoiceCommand { get; }
     public ICommand TestNarratorVoiceCommand { get; }
@@ -352,6 +352,7 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private async Task StartAsync()
     {
+        IsBusy = true;
         try
         {
             SaveConfig();
@@ -367,6 +368,10 @@ public class MainViewModel : BaseViewModel, IDisposable
         catch (Exception ex)
         {
             StatusText = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 
@@ -390,23 +395,10 @@ public class MainViewModel : BaseViewModel, IDisposable
         catch (Exception ex) { StatusText = $"Stop failed: {ex.Message}"; }
     }
 
-    private async Task TestVoiceAsync()
-    {
-        try
-        {
-            await EnsureEngineReady();
-            _ttsManager!.Speak("Hello from HearMe!", VoiceType.Narrator);
-            StatusText = "Playing test...";
-        }
-        catch (Exception ex)
-        {
-            StatusText = $"Test failed: {ex.Message}";
-        }
-    }
-
     private async Task TestVoiceForRole(VoiceType role)
     {
         var label = role switch { VoiceType.Male => "Male", VoiceType.Female => "Female", _ => "Narrator" };
+        IsBusy = true;
         try
         {
             await EnsureEngineReady();
@@ -416,6 +408,10 @@ public class MainViewModel : BaseViewModel, IDisposable
         catch (Exception ex)
         {
             StatusText = $"Test failed: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 
@@ -616,7 +612,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         });
     }
 
-    private void SaveConfig()
+    public void SaveConfig()
     {
         _config.Language = SelectedLanguage;
         _config.TtsEngine = SelectedEngine;
@@ -637,6 +633,7 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private async Task InstallPiper()
     {
+        IsBusy = true;
         try
         {
             PiperStatus = "Downloading Piper... please wait";
@@ -648,10 +645,15 @@ public class MainViewModel : BaseViewModel, IDisposable
         {
             PiperStatus = $"Error: {ex.Message}";
         }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private async Task DownloadPiperModel()
     {
+        IsBusy = true;
         try
         {
             PiperStatus = $"Downloading model '{PiperModel}'... please wait";
@@ -664,10 +666,15 @@ public class MainViewModel : BaseViewModel, IDisposable
         {
             PiperStatus = $"Error: {ex.Message}";
         }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private async Task FetchPiperModels()
     {
+        IsBusy = true;
         try
         {
             PiperStatus = "Fetching model list from HuggingFace...";
@@ -699,6 +706,10 @@ public class MainViewModel : BaseViewModel, IDisposable
         catch (Exception ex)
         {
             PiperStatus = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 
