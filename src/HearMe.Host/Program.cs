@@ -6,6 +6,7 @@ using HearMe.Core.TTS;
 using HearMe.Games.NWN1;
 using HearMe.TTS.Piper;
 using HearMe.TTS.Sapi;
+using HearMe.TTS.Supertonic;
 
 Console.OutputEncoding = Encoding.UTF8;
 
@@ -16,7 +17,8 @@ var configPath = Path.Combine(configDir, "config.json");
 var config = ConfigManager.Load(configPath);
 
 // Check CLI args for engine override
-var usePiper = args.Contains("--piper") || config.TtsEngine.Equals("Piper", StringComparison.OrdinalIgnoreCase);
+var useSupertonic = args.Contains("--supertonic") || config.TtsEngine.Equals("Supertonic", StringComparison.OrdinalIgnoreCase);
+var usePiper = !useSupertonic && (args.Contains("--piper") || config.TtsEngine.Equals("Piper", StringComparison.OrdinalIgnoreCase));
 
 Console.WriteLine("HearMe - NWN1 TTS Companion");
 
@@ -24,7 +26,24 @@ Console.WriteLine("HearMe - NWN1 TTS Companion");
 ITtsEngine engine;
 IDisposable? engineDisposable = null;
 
-if (usePiper)
+if (useSupertonic)
+{
+    Console.WriteLine("TTS Engine: Supertonic (neural)");
+
+    var supertonicEngine = new SupertonicEngine(new SupertonicModelManager(configDir))
+    {
+        Language = config.Language,
+        OnError = ex => Console.WriteLine($"Supertonic error: {ex.Message}"),
+        OnProgress = msg => Console.WriteLine(msg)
+    };
+    await supertonicEngine.EnsureModelLoaded();
+
+    engine = supertonicEngine;
+    engineDisposable = supertonicEngine;
+
+    Console.WriteLine($"Voices: {string.Join(", ", supertonicEngine.GetVoices())}");
+}
+else if (usePiper)
 {
     var modelManager = new PiperModelManager(configDir);
 
@@ -85,11 +104,21 @@ if (config.VoiceProfiles.Count > 0)
 else if (!usePiper)
 {
     var voices = engine.GetVoices();
-    var maleVoice = voices.FirstOrDefault(v => v.Contains("David", StringComparison.OrdinalIgnoreCase))
-        ?? voices.FirstOrDefault(v => v.Contains("Mark", StringComparison.OrdinalIgnoreCase))
-        ?? voices.FirstOrDefault() ?? "";
-    var femaleVoice = voices.FirstOrDefault(v => v.Contains("Zira", StringComparison.OrdinalIgnoreCase))
-        ?? voices.FirstOrDefault() ?? "";
+    string maleVoice, femaleVoice;
+    if (useSupertonic)
+    {
+        // Supertonic naming: M1-M5 = male, F1-F5 = female
+        maleVoice = voices.FirstOrDefault(v => v.StartsWith('M')) ?? voices.FirstOrDefault() ?? "";
+        femaleVoice = voices.FirstOrDefault(v => v.StartsWith('F')) ?? voices.FirstOrDefault() ?? "";
+    }
+    else
+    {
+        maleVoice = voices.FirstOrDefault(v => v.Contains("David", StringComparison.OrdinalIgnoreCase))
+            ?? voices.FirstOrDefault(v => v.Contains("Mark", StringComparison.OrdinalIgnoreCase))
+            ?? voices.FirstOrDefault() ?? "";
+        femaleVoice = voices.FirstOrDefault(v => v.Contains("Zira", StringComparison.OrdinalIgnoreCase))
+            ?? voices.FirstOrDefault() ?? "";
+    }
 
     manager.SetVoiceProfile(VoiceType.Male, new VoiceProfile { VoiceName = maleVoice });
     manager.SetVoiceProfile(VoiceType.Female, new VoiceProfile { VoiceName = femaleVoice });

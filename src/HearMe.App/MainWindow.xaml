@@ -154,6 +154,16 @@
                             </StackPanel>
                         </GroupBox>
 
+                        <GroupBox Header="Supertonic Neural TTS"
+                                  Visibility="{Binding IsSupertonicEngine, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="Supertonic 3 (99M) — fast on-device neural TTS. Model downloads automatically (~400MB on first use)."
+                                           Foreground="#FF888888" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                <TextBlock Text="31 languages including English, Ukrainian, Russian, Polish, Czech, German, French, Spanish. Voices M1–M5 are male, F1–F5 are female. Uses the language from Game Settings."
+                                           Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </GroupBox>
+
                         <Button Content="🔊 Test Voice" Command="{Binding TestVoiceCommand}"
                                 HorizontalAlignment="Left" Padding="12,6" Margin="4"
                                 ToolTip="Test with narrator voice"/>

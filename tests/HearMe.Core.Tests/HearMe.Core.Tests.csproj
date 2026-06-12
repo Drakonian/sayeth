@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\HearMe.Core\HearMe.Core.csproj" />
     <ProjectReference Include="..\..\src\HearMe.TTS.Piper\HearMe.TTS.Piper.csproj" />
+    <ProjectReference Include="..\..\src\HearMe.TTS.Supertonic\HearMe.TTS.Supertonic.csproj" />
   </ItemGroup>
 
 </Project>

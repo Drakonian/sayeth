@@ -2,7 +2,7 @@
 
 A local-first, game-agnostic Text-to-Speech engine for video games. Everything runs on your machine — no cloud APIs, no subscriptions, no internet required at runtime.
 
-HearMe reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
+HearMe reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro, Supertonic). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
 
 Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition** (dialog read directly from game memory), and a plugin architecture designed for adding more games.
 
@@ -37,10 +37,11 @@ Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental s
 
 ## Features
 
-- **Three TTS engines:**
+- **Four TTS engines:**
   - **Windows SAPI** — uses system-installed voices, zero setup, works out of the box
   - **Piper Neural TTS** — natural-sounding neural voices, downloadable from HuggingFace, 30+ languages
   - **Kokoro Neural TTS** — premium quality (#1 on HuggingFace TTS Arena), 54 built-in voices, 9 languages, auto-downloads on first use
+  - **Supertonic Neural TTS** — fast on-device neural TTS (Supertonic 3, 99M), 10 built-in voices, 31 languages including Ukrainian, auto-downloads on first use
 - **Real-time dialog reading** — monitors the game's log file and speaks new dialog lines as they appear
 - **Voice gender assignment** — separate voices for male NPCs, female NPCs, narrator, and the player character, with a character-to-gender mapping dictionary
 - **Combat log filtering** — automatically skips attack rolls, damage numbers, saving throws, skill checks, and other mechanical messages (English, Ukrainian)
@@ -124,6 +125,13 @@ HearMe.sln
 |   |-- HearMe.TTS.Kokoro/        Kokoro neural TTS provider (net8.0)
 |   |   |-- KokoroEngine.cs          KokoroSharp wrapper with built-in playback
 |   |
+|   |-- HearMe.TTS.Supertonic/    Supertonic 3 neural TTS provider (net8.0)
+|   |   |-- SupertonicEngine.cs      ITtsEngine with NAudio playback
+|   |   |-- SupertonicSynthesizer.cs ONNX inference pipeline (4 models)
+|   |   |-- SupertonicModelManager.cs Auto-download assets from HuggingFace
+|   |   |-- SupertonicTextProcessor.cs Text preprocessing + sentence chunking
+|   |   |-- SupertonicLanguages.cs   Language code mapping (31 languages)
+|   |
 |   |-- HearMe.Games.NWN1/        NWN1 EE adapter (net8.0)
 |   |   |-- Nwn1Adapter.cs           IGameAdapter implementation
 |   |   |-- Nwn1TextParser.cs        Log line parser with combat filtering
@@ -171,12 +179,15 @@ HearMe.sln
 | **SAPI** | None (uses Windows voices) | 0 | Depends on installed voice packs | Basic (robotic) |
 | **Piper** | Click "Install Piper" + download a model | ~20MB + 20-80MB per model | 30+ languages | Good (neural) |
 | **Kokoro** | None (auto-downloads on first use) | ~320MB model (one-time) | 9 languages (EN, JP, ZH, ES, FR, IT, PT, HI) | Excellent (neural, #1 on HuggingFace) |
+| **Supertonic** | None (auto-downloads on first use) | ~400MB model (one-time) | 31 languages (incl. UK, RU, PL, CS) | Excellent (neural, 44.1kHz) |
 
 **SAPI:** Install additional language packs from Windows Settings > Time & Language > Speech.
 
 **Piper:** Requires the Piper executable and at least one voice model. Both are downloaded through the app UI. Models stored at `%AppData%/HearMe/models/`. Piper runs as a separate process (`piper.exe`) — CPU only.
 
 **Kokoro:** The 320MB ONNX model downloads automatically on first use. Includes 54 built-in voices (no separate model downloads). Uses [KokoroSharp](https://github.com/Lyrcaxis/KokoroSharp) for inference. Runs on CPU.
+
+**Supertonic:** The ~400MB ONNX assets (4 models + 10 voice styles) download automatically from HuggingFace on first use. Inference is ported from the official [Supertonic C# example](https://github.com/supertone-inc/supertonic) and runs on CPU via ONNX Runtime. Models stored at `%AppData%/HearMe/supertonic/`.
 
 ---
 
@@ -221,7 +232,7 @@ dotnet publish src/HearMe.App -c Release -r win-x64 --self-contained -p:PublishS
 3. Select your **Language** (this auto-configures encoding and filters combat log patterns)
 4. Verify the **Log Folder** points to your NWN1 logs directory
 5. Go to the **TTS Engine** tab
-6. Choose **SAPI** (instant, uses system voices), **Piper** (good quality, 30+ languages), or **Kokoro** (best quality, auto-downloads)
+6. Choose **SAPI** (instant, uses system voices), **Piper** (good quality, 30+ languages), **Kokoro** (best quality, auto-downloads), or **Supertonic** (fast neural, 31 languages incl. Ukrainian, auto-downloads)
 7. Select voices for Male, Female, and Narrator roles
 8. Adjust Speed and Volume sliders
 9. Click **Test Voice** to verify it works
@@ -364,6 +375,25 @@ Voices follow the pattern: `{lang}{gender}_{name}`
 | `pf_`, `pm_` | Brazilian Portuguese |
 
 Popular voices: `af_heart`, `af_bella`, `am_adam`, `am_michael`, `bf_emma`, `bm_george`.
+
+### Supertonic (Fast Multilingual Neural TTS)
+
+Fast on-device neural TTS using [Supertonic 3](https://github.com/supertone-inc/supertonic) (99M parameters, 44.1kHz output).
+
+- **Pros:** 31 languages including Ukrainian/Russian/Polish/Czech (the Slavic coverage Kokoro lacks), fast CPU inference, studio-grade 44.1kHz audio, single ~400MB auto-download
+- **Cons:** 10 voice presets (fewer than Kokoro's 54), all voices speak every language with a slight English-trained accent
+
+#### Setting Up Supertonic
+
+1. In the **TTS Engine** tab, select "Supertonic" as the engine
+2. Select voices for Male, Female, and Narrator — `M1`–`M5` are male, `F1`–`F5` are female
+3. Click a play button to test — the model downloads automatically on first use (~400MB)
+
+Synthesis uses the **Language** selected in Game Settings. Languages outside Supertonic's list (e.g. Chinese, Norwegian) fall back to its language-agnostic mode (`na`), which guesses pronunciation from the text itself.
+
+#### Speed Control for Supertonic
+
+The speed slider maps to Supertonic's speed parameter (0.7–2.0, natural default 1.05): slider 0 = 1.05, +10 = 2.0, -10 = 0.7.
 
 ---
 
@@ -553,6 +583,7 @@ Settings are stored at `%AppData%/HearMe/config.json`.
 | Piper voice models | `%AppData%/HearMe/models/{model-key}/` |
 | Kokoro ONNX model | `{app-dir}/kokoro.onnx` (auto-downloaded) |
 | Kokoro voices | `{app-dir}/voices/` (bundled with NuGet) |
+| Supertonic models + voices | `%AppData%/HearMe/supertonic/` (auto-downloaded) |
 | Phonetic dictionaries | `{app-dir}/dictionaries/` |
 
 ---
@@ -569,6 +600,12 @@ With Piper:
 
 ```bash
 dotnet run --project src/HearMe.Host -- --piper
+```
+
+With Supertonic:
+
+```bash
+dotnet run --project src/HearMe.Host -- --supertonic
 ```
 
 ### Console Controls
@@ -762,18 +799,19 @@ The `Speak` method should be non-blocking (start playback and return). The `IsSp
 
 ## Testing
 
-The project has 202 tests across three test projects:
+The project has 230 tests across three test projects:
 
 ```bash
 dotnet test
 ```
 
-### HearMe.Core.Tests (86 tests)
+### HearMe.Core.Tests (114 tests)
 
 - **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, FromJsonFile, edge cases
 - **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, concurrent access
 - **ConfigTests** — JSON round-trip, default values, legacy config migration, corrupt JSON recovery
 - **PiperEngineTests** — error callback, stop safety, process management
+- **SupertonicEngineTests** — voice listing, error callback, stop safety, language mapping, text preprocessing, sentence chunking
 
 ### HearMe.Games.NWN1.Tests (91 tests)
 
@@ -797,7 +835,8 @@ dotnet test
 | System.Speech | Windows SAPI TTS |
 | PiperSharp | Piper neural TTS wrapper |
 | KokoroSharp | Kokoro neural TTS wrapper (ONNX-based) |
-| NAudio | Audio playback for Piper (WaveOutEvent) |
+| Microsoft.ML.OnnxRuntime | Supertonic inference (CPU) |
+| NAudio | Audio playback for Piper and Supertonic (WaveOutEvent) |
 | System.Text.Json | Configuration serialization |
 | GeneratedRegex | Compiled regex for text processing (zero-allocation) |
 | xUnit | Test framework |
@@ -824,3 +863,5 @@ HearMe is open source. Third-party licenses are in the `LICENSES/` directory:
 | KokoroSharp | MIT |
 | Piper TTS | MIT |
 | PiperSharp | MIT |
+| Supertonic (code) | MIT |
+| Supertonic 3 model weights | BigScience OpenRAIL-M |

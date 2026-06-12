@@ -12,6 +12,7 @@ using HearMe.Games.NWN1;
 using HearMe.TTS.Kokoro;
 using HearMe.TTS.Piper;
 using HearMe.TTS.Sapi;
+using HearMe.TTS.Supertonic;
 
 namespace HearMe.App.ViewModels;
 
@@ -96,13 +97,15 @@ public class MainViewModel : BaseViewModel, IDisposable
             {
                 OnPropertyChanged(nameof(IsPiperEngine));
                 OnPropertyChanged(nameof(IsKokoroEngine));
+                OnPropertyChanged(nameof(IsSupertonicEngine));
                 RefreshVoices();
             }
         }
     }
-    public string[] EngineOptions => ["SAPI", "Piper", "Kokoro"];
+    public string[] EngineOptions => ["SAPI", "Piper", "Kokoro", "Supertonic"];
     public bool IsPiperEngine => SelectedEngine == "Piper";
     public bool IsKokoroEngine => SelectedEngine == "Kokoro";
+    public bool IsSupertonicEngine => SelectedEngine == "Supertonic";
 
     public ObservableCollection<string> AvailableVoices { get; } = new();
     public string SelectedMaleVoice { get => _selectedMaleVoice; set => SetProperty(ref _selectedMaleVoice, value); }
@@ -298,6 +301,12 @@ public class MainViewModel : BaseViewModel, IDisposable
                     AvailableVoices.Add(v);
             }
         }
+        else if (SelectedEngine == "Supertonic")
+        {
+            var installed = new SupertonicModelManager(_configDir).GetInstalledVoiceStyles();
+            foreach (var v in installed.Length > 0 ? installed : SupertonicModelManager.DefaultVoices)
+                AvailableVoices.Add(v);
+        }
 
         if (AvailableVoices.Count > 0 && (string.IsNullOrEmpty(SelectedMaleVoice)
             || !AvailableVoices.Contains(SelectedMaleVoice)))
@@ -317,6 +326,15 @@ public class MainViewModel : BaseViewModel, IDisposable
                 // Kokoro naming: am_ = American male, af_ = American female
                 var male = AvailableVoices.FirstOrDefault(v => v.StartsWith("am_")) ?? AvailableVoices.First();
                 var female = AvailableVoices.FirstOrDefault(v => v.StartsWith("af_")) ?? AvailableVoices.First();
+                SelectedMaleVoice = male;
+                SelectedFemaleVoice = female;
+                SelectedNarratorVoice = male;
+            }
+            else if (SelectedEngine == "Supertonic")
+            {
+                // Supertonic naming: M1-M5 = male, F1-F5 = female
+                var male = AvailableVoices.FirstOrDefault(v => v.StartsWith('M')) ?? AvailableVoices.First();
+                var female = AvailableVoices.FirstOrDefault(v => v.StartsWith('F')) ?? AvailableVoices.First();
                 SelectedMaleVoice = male;
                 SelectedFemaleVoice = female;
                 SelectedNarratorVoice = male;
@@ -475,6 +493,19 @@ public class MainViewModel : BaseViewModel, IDisposable
             kokoroEngine.EnsureModelLoaded().GetAwaiter().GetResult();
             newEngine = kokoroEngine;
         }
+        else if (SelectedEngine == "Supertonic")
+        {
+            var supertonicEngine = new SupertonicEngine(new SupertonicModelManager(_configDir))
+            {
+                Language = SelectedLanguage,
+                OnError = ex => Application.Current.Dispatcher.BeginInvoke(() =>
+                    StatusText = $"Supertonic error: {ex.Message}"),
+                OnProgress = msg => Application.Current.Dispatcher.BeginInvoke(() =>
+                    StatusText = msg)
+            };
+            supertonicEngine.EnsureModelLoaded().GetAwaiter().GetResult();
+            newEngine = supertonicEngine;
+        }
         else
         {
             newEngine = new SapiEngine
@@ -496,6 +527,9 @@ public class MainViewModel : BaseViewModel, IDisposable
     private void ApplyVoiceProfiles()
     {
         if (_ttsManager == null) return;
+
+        if (_engine is SupertonicEngine supertonic)
+            supertonic.Language = SelectedLanguage;
 
         var maleProfile = new VoiceProfile { VoiceName = SelectedMaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _ttsManager.SetVoiceProfile(VoiceType.Male, maleProfile);
