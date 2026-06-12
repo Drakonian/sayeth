@@ -19,12 +19,18 @@ public class PiperEngine : ITtsEngine, IDisposable
     private CancellationTokenSource? _inferCts;
     private Process? _activeProcess;
     private readonly object _processLock = new();
+    private volatile bool _synthesizing;
     private bool _disposed;
 
     public string Name => "Piper";
     public bool IsAvailable => _modelManager.IsPiperInstalled();
-    public bool IsSpeaking => _waveOut?.PlaybackState == PlaybackState.Playing;
+    // _synthesizing covers the inference phase (200-500ms) before NAudio playback
+    // starts; without it callers see IsSpeaking == false mid-utterance and a
+    // queued follow-up Speak would cancel the in-flight inference
+    public bool IsSpeaking => _synthesizing || _waveOut?.PlaybackState == PlaybackState.Playing;
     public Action<Exception>? OnError { get; set; }
+
+    public bool HasModel(string modelKey) => _loadedModels.ContainsKey(modelKey);
 
     public PiperEngine(PiperModelManager modelManager)
     {
@@ -53,7 +59,7 @@ public class PiperEngine : ITtsEngine, IDisposable
 
     public void Speak(string text, VoiceProfile profile)
     {
-        if (string.IsNullOrWhiteSpace(text)) return;
+        if (string.IsNullOrWhiteSpace(text) || _disposed) return;
 
         // Switch model if voice name specifies a different model key
         if (!string.IsNullOrEmpty(profile.VoiceName) && profile.VoiceName != _currentModelKey
@@ -78,6 +84,7 @@ public class PiperEngine : ITtsEngine, IDisposable
         {
             cts = new CancellationTokenSource();
             _inferCts = cts;
+            _synthesizing = true;
         }
         var volume = profile.Volume;
         var piperExe = _modelManager.PiperExePath;
@@ -102,6 +109,16 @@ public class PiperEngine : ITtsEngine, IDisposable
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { OnError?.Invoke(ex); }
+            finally
+            {
+                // Only clear the flag if this is still the current utterance;
+                // a newer Speak may have set it for its own inference
+                lock (_ctsLock)
+                {
+                    if (ReferenceEquals(_inferCts, cts))
+                        _synthesizing = false;
+                }
+            }
         }, cts.Token);
     }
 
@@ -116,6 +133,7 @@ public class PiperEngine : ITtsEngine, IDisposable
             try { _inferCts?.Cancel(); } catch { }
             _inferCts?.Dispose();
             _inferCts = null;
+            _synthesizing = false;
         }
 
         // Kill the piper.exe process we spawned (if still running)
@@ -150,7 +168,9 @@ public class PiperEngine : ITtsEngine, IDisposable
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            StandardInputEncoding = Encoding.UTF8,
+            // BOM-less: Encoding.UTF8 would write a preamble into the pipe,
+            // which piper would treat as part of the first line
+            StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
             WorkingDirectory = Path.GetDirectoryName(piperExe) ?? ""
         };
 

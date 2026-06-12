@@ -48,7 +48,7 @@ dotnet test tests/HearMe.Games.NWN1.Tests
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 ```
 
-**Test counts:** 171 total (83 Core + 88 NWN1)
+**Test counts:** 202 total (86 Core + 91 NWN1 + 25 BGEE)
 
 ## Publish
 
@@ -78,17 +78,20 @@ HearMe.sln
 |   |-- HearMe.TTS.Piper         net8.0            Piper neural TTS provider
 |   |-- HearMe.TTS.Kokoro        net8.0            Kokoro neural TTS provider
 |   |-- HearMe.Games.NWN1        net8.0            Neverwinter Nights 1 EE adapter
+|   |-- HearMe.Games.BGEE        net8.0            Baldur's Gate EE adapter (experimental)
 |   |-- HearMe.Host              net8.0-windows    Console host app
 |   |-- HearMe.App               net8.0-windows    WPF settings UI app
 |
 |-- tests/
-|   |-- HearMe.Core.Tests        net8.0            83 tests (pipeline, TtsManager, config, PiperEngine)
-|   |-- HearMe.Games.NWN1.Tests  net8.0            88 tests (parser, watcher, combat filter, segments, adapter)
+|   |-- HearMe.Core.Tests        net8.0            86 tests (pipeline, TtsManager, config, PiperEngine)
+|   |-- HearMe.Games.NWN1.Tests  net8.0            91 tests (parser, watcher, combat filter, segments, adapter)
+|   |-- HearMe.Games.BGEE.Tests  net8.0            25 tests (parser, config)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
     |-- phonetic-nwn1.json          28 Faerun name pronunciations
     |-- voices-nwn1.json            40 character-to-gender mappings
+    |-- voices-bgee.json            BG:EE character-to-gender mappings
 ```
 
 ## Dependencies
@@ -150,7 +153,7 @@ piper.exe --model "model.onnx" --config "model.onnx.json" --output-raw --length_
 
 ### SAPI Engine
 
-Uses `System.Speech.Synthesis.SpeechSynthesizer` with SSML markup for rate/volume. Voice names come from Windows registry (installed TTS voices). COM-based voice enumeration is expensive, so results are cached.
+Uses `System.Speech.Synthesis.SpeechSynthesizer` with per-utterance rate/volume applied directly on the synthesizer. Voice names come from Windows registry (installed TTS voices). COM-based voice enumeration is expensive, so results are cached. A pending-utterance counter backs `IsSpeaking` because `SpeakAsync` reports the Speaking state asynchronously.
 
 ### Text Processing
 
@@ -194,7 +197,7 @@ Dialog lines with quoted speech are split into segments:
 |---------|-------|-----|
 | Build fails with locked DLL | HearMe.App is still running | Close the app, then rebuild |
 | Encoding 1251 not available | Missing CodePages provider | Call `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)` |
-| Piper sounds wrong for Russian | stdin encoding mismatch | Already fixed: uses `StandardInputEncoding = Encoding.UTF8` |
+| Piper sounds wrong for Russian | stdin encoding mismatch | Already fixed: uses BOM-less UTF-8 `StandardInputEncoding` |
 | SAPI voices missing | Language pack not installed | Windows Settings > Time & Language > Speech > Add voices |
 | App crashes silently on start | `Console.InputEncoding` in WPF | Don't set `Console.InputEncoding` in WPF apps (no console attached) |
 | Lag/stutter with Piper | Orphaned piper.exe processes | Fixed: `Stop()` now kills piper.exe processes via `Process.Kill()` |

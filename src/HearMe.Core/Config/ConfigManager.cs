@@ -38,7 +38,9 @@ internal class LenientStringDictionaryConverter : JsonConverter<Dictionary<strin
         writer.WriteStartObject();
         foreach (var (k, v) in value)
         {
-            writer.WritePropertyName(options.PropertyNamingPolicy?.ConvertName(k) ?? k);
+            // Dictionary keys are data (regex patterns, setting names), not
+            // properties — the naming policy must not rewrite them
+            writer.WritePropertyName(k);
             writer.WriteStringValue(v);
         }
         writer.WriteEndObject();
@@ -59,9 +61,19 @@ public class ConfigManager
         if (!File.Exists(path))
             return new HearMeConfig();
 
-        var json = File.ReadAllText(path);
-        return JsonSerializer.Deserialize<HearMeConfig>(json, JsonOptions)
-            ?? new HearMeConfig();
+        try
+        {
+            var json = File.ReadAllText(path);
+            return JsonSerializer.Deserialize<HearMeConfig>(json, JsonOptions)
+                ?? new HearMeConfig();
+        }
+        catch (JsonException)
+        {
+            // A corrupt config must not make the app unlaunchable; keep the bad
+            // file for inspection and start from defaults
+            try { File.Copy(path, path + ".corrupt.bak", overwrite: true); } catch { }
+            return new HearMeConfig();
+        }
     }
 
     public static void Save(HearMeConfig config, string path)

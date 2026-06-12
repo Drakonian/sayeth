@@ -7,18 +7,25 @@ public class SapiEngine : ITtsEngine, IDisposable
 {
     private readonly SpeechSynthesizer _synth;
     private string[]? _cachedVoices;
+    private int _pendingUtterances;
+    private bool _disposed;
 
     public string Name => "SAPI";
 
     public bool IsAvailable => GetVoices().Length > 0;
     public Action<Exception>? OnError { get; set; }
 
-    public bool IsSpeaking => _synth.State == SynthesizerState.Speaking;
+    // SpeakAsync sets SynthesizerState.Speaking asynchronously, so a counter is
+    // needed to cover the gap between SpeakAsync and playback actually starting
+    public bool IsSpeaking => !_disposed
+        && (Volatile.Read(ref _pendingUtterances) > 0 || _synth.State == SynthesizerState.Speaking);
 
     public SapiEngine()
     {
         _synth = new SpeechSynthesizer();
         _synth.SetOutputToDefaultAudioDevice();
+        // Fires for cancelled prompts too, so the counter always drains
+        _synth.SpeakCompleted += (_, _) => Interlocked.Decrement(ref _pendingUtterances);
     }
 
     public string[] GetVoices()
@@ -42,35 +49,17 @@ public class SapiEngine : ITtsEngine, IDisposable
         _synth.Rate = Math.Clamp(profile.Rate, -10, 10);
         _synth.Volume = Math.Clamp(profile.Volume, 0, 100);
 
-        var builder = new PromptBuilder();
-        builder.StartVoice(_synth.Voice);
-        builder.StartStyle(new PromptStyle
+        Interlocked.Increment(ref _pendingUtterances);
+        try
         {
-            Rate = profile.Rate switch
-            {
-                < -5 => PromptRate.ExtraSlow,
-                < -2 => PromptRate.Slow,
-                < 3 => PromptRate.Medium,
-                < 6 => PromptRate.Fast,
-                _ => PromptRate.ExtraFast
-            },
-            Volume = profile.Volume switch
-            {
-                < 20 => PromptVolume.ExtraSoft,
-                < 40 => PromptVolume.Soft,
-                < 70 => PromptVolume.Medium,
-                < 90 => PromptVolume.Loud,
-                _ => PromptVolume.ExtraLoud
-            }
-        });
-        builder.AppendText(text);
-        builder.EndStyle();
-        builder.EndVoice();
-
-        _synth.SpeakAsync(builder);
+            _synth.SpeakAsync(text);
+        }
+        catch (Exception ex)
+        {
+            Interlocked.Decrement(ref _pendingUtterances);
+            OnError?.Invoke(ex);
+        }
     }
-
-    private bool _disposed;
 
     public void Stop()
     {

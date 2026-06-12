@@ -215,14 +215,13 @@ public class ConfigTests
     }
 
     [Fact]
-    public void ConfigManager_RoundTrip_VoiceProfile_NoPitchLoss()
+    public void ConfigManager_RoundTrip_VoiceProfile_AllFields()
     {
-        // VoiceProfile no longer has Type property — ensure Pitch still round-trips
         var config = new HearMeConfig
         {
             VoiceProfiles = new Dictionary<VoiceType, VoiceProfile>
             {
-                [VoiceType.Male] = new VoiceProfile { VoiceName = "David", Rate = 3, Volume = 80, Pitch = 5 }
+                [VoiceType.Male] = new VoiceProfile { VoiceName = "David", Rate = 3, Volume = 80 }
             }
         };
 
@@ -236,7 +235,53 @@ public class ConfigTests
             Assert.Equal("David", profile.VoiceName);
             Assert.Equal(3, profile.Rate);
             Assert.Equal(80, profile.Volume);
-            Assert.Equal(5, profile.Pitch);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ConfigManager_Load_LegacyPitchField_Ignored()
+    {
+        // Old configs contain a "pitch" field that no longer exists on VoiceProfile
+        var path = Path.Combine(Path.GetTempPath(), $"hearme_test_{Guid.NewGuid()}.json");
+        try
+        {
+            File.WriteAllText(path, """
+            { "voiceProfiles": { "Male": { "voiceName": "David", "rate": 3, "volume": 80, "pitch": 5 } } }
+            """);
+            var loaded = ConfigManager.Load(path);
+
+            var profile = loaded.VoiceProfiles[VoiceType.Male];
+            Assert.Equal("David", profile.VoiceName);
+            Assert.Equal(3, profile.Rate);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ConfigManager_RoundTrip_PreservesDictionaryKeyCasing()
+    {
+        // Dictionary keys are data — the camelCase naming policy must not rewrite them
+        var config = new HearMeConfig
+        {
+            AdapterSettings = new Dictionary<string, string> { ["MyCustomKey"] = "value" },
+            PhoneticReplacements = new Dictionary<string, string> { [@"\bAribeth\b"] = "Ah-ri-beth" }
+        };
+
+        var path = Path.Combine(Path.GetTempPath(), $"hearme_test_{Guid.NewGuid()}.json");
+        try
+        {
+            ConfigManager.Save(config, path);
+            var loaded = ConfigManager.Load(path);
+
+            Assert.True(loaded.AdapterSettings.ContainsKey("MyCustomKey"));
+            Assert.True(loaded.PhoneticReplacements.ContainsKey(@"\bAribeth\b"));
         }
         finally
         {
@@ -247,32 +292,41 @@ public class ConfigTests
     // --- #5: Corrupt / invalid JSON config ---
 
     [Fact]
-    public void ConfigManager_Load_CorruptJson_Throws()
+    public void ConfigManager_Load_CorruptJson_ReturnsDefaultAndBacksUp()
     {
         var path = Path.Combine(Path.GetTempPath(), $"hearme_test_{Guid.NewGuid()}.json");
         try
         {
             File.WriteAllText(path, "this is not json {{{");
-            Assert.ThrowsAny<System.Text.Json.JsonException>(() => ConfigManager.Load(path));
+
+            // A corrupt config must not throw — the app would fail to launch
+            var config = ConfigManager.Load(path);
+            Assert.Equal("SAPI", config.TtsEngine);
+
+            // The bad file is preserved for inspection
+            Assert.True(File.Exists(path + ".corrupt.bak"));
         }
         finally
         {
             File.Delete(path);
+            try { File.Delete(path + ".corrupt.bak"); } catch { }
         }
     }
 
     [Fact]
-    public void ConfigManager_Load_EmptyFile_Throws()
+    public void ConfigManager_Load_EmptyFile_ReturnsDefault()
     {
         var path = Path.Combine(Path.GetTempPath(), $"hearme_test_{Guid.NewGuid()}.json");
         try
         {
             File.WriteAllText(path, "");
-            Assert.ThrowsAny<System.Text.Json.JsonException>(() => ConfigManager.Load(path));
+            var config = ConfigManager.Load(path);
+            Assert.Equal("SAPI", config.TtsEngine);
         }
         finally
         {
             File.Delete(path);
+            try { File.Delete(path + ".corrupt.bak"); } catch { }
         }
     }
 

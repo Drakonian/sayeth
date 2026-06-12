@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using HearMe.Core.GameAdapter;
 using HearMe.Core.TTS;
 
@@ -5,27 +6,45 @@ namespace HearMe.Core.Tests;
 
 public class FakeEngine : ITtsEngine
 {
+    private readonly object _lock = new();
+    private readonly List<(string Text, VoiceProfile Profile)> _spokenItems = [];
+
     public string Name => "Fake";
     public bool IsAvailable => true;
     public bool IsSpeaking { get; set; }
-    public List<(string Text, VoiceProfile Profile)> SpokenItems { get; } = [];
     public int StopCount { get; private set; }
+
+    public List<(string Text, VoiceProfile Profile)> SpokenItems
+    {
+        get { lock (_lock) return [.. _spokenItems]; }
+    }
 
     public string[] GetVoices() => ["FakeVoice"];
 
     public void Speak(string text, VoiceProfile profile)
     {
-        SpokenItems.Add((text, profile));
+        lock (_lock) _spokenItems.Add((text, profile));
     }
 
     public void Stop()
     {
-        StopCount++;
+        lock (_lock) StopCount++;
     }
 }
 
 public class TtsManagerTests
 {
+    /// <summary>
+    /// All speech runs on the manager's background worker, so tests poll
+    /// for the expected engine state instead of asserting immediately.
+    /// </summary>
+    private static void WaitFor(Func<bool> condition, int timeoutMs = 2000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!condition() && sw.ElapsedMilliseconds < timeoutMs)
+            Thread.Sleep(10);
+    }
+
     [Fact]
     public void Speak_Interrupt_StopsBeforeSpeaking()
     {
@@ -35,7 +54,10 @@ public class TtsManagerTests
 
         manager.Speak("Hello");
 
+        // Stop is called synchronously inside Speak, before the worker speaks
         Assert.Equal(1, engine.StopCount);
+
+        WaitFor(() => engine.SpokenItems.Count == 1);
         Assert.Single(engine.SpokenItems);
         Assert.Equal("Hello", engine.SpokenItems[0].Text);
     }
@@ -51,6 +73,7 @@ public class TtsManagerTests
 
         manager.Speak("Hello", VoiceType.Female);
 
+        WaitFor(() => engine.SpokenItems.Count == 1);
         Assert.Equal("Female Voice", engine.SpokenItems[0].Profile.VoiceName);
         Assert.Equal(3, engine.SpokenItems[0].Profile.Rate);
     }
@@ -66,6 +89,7 @@ public class TtsManagerTests
 
         manager.Speak("Hello", VoiceType.Male);
 
+        WaitFor(() => engine.SpokenItems.Count == 1);
         Assert.Equal("Narrator", engine.SpokenItems[0].Profile.VoiceName);
     }
 
@@ -90,14 +114,36 @@ public class TtsManagerTests
         manager.SetVoiceProfile(VoiceType.Female, new VoiceProfile { VoiceName = "Zira" });
         manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "Mark" });
 
+        // Interrupt mode drops not-yet-spoken lines, so wait for each one
         manager.Speak("Hello", VoiceType.Male);
+        WaitFor(() => engine.SpokenItems.Count == 1);
         manager.Speak("World", VoiceType.Female);
+        WaitFor(() => engine.SpokenItems.Count == 2);
         manager.Speak("Narration", VoiceType.Narrator);
+        WaitFor(() => engine.SpokenItems.Count == 3);
 
         Assert.Equal(3, engine.SpokenItems.Count);
         Assert.Equal("David", engine.SpokenItems[0].Profile.VoiceName);
         Assert.Equal("Zira", engine.SpokenItems[1].Profile.VoiceName);
         Assert.Equal("Mark", engine.SpokenItems[2].Profile.VoiceName);
+    }
+
+    [Fact]
+    public void Speak_Interrupt_ReplacesQueuedLine()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V" });
+
+        // Rapid-fire interrupts: each call clears whatever is still queued.
+        // The final line must always be spoken.
+        manager.Speak("Line 1");
+        manager.Speak("Line 2");
+        manager.Speak("Line 3");
+
+        WaitFor(() => engine.SpokenItems.Any(i => i.Text == "Line 3"));
+        Assert.Equal(3, engine.StopCount);
+        Assert.Equal("Line 3", engine.SpokenItems[^1].Text);
     }
 
     [Fact]
@@ -110,6 +156,7 @@ public class TtsManagerTests
 
         manager.Speak("My choice", VoiceType.Protagonist);
 
+        WaitFor(() => engine.SpokenItems.Count == 1);
         Assert.Equal("Narrator", engine.SpokenItems[0].Profile.VoiceName);
     }
 
@@ -121,6 +168,7 @@ public class TtsManagerTests
 
         manager.Speak("Hello", VoiceType.Male);
 
+        WaitFor(() => engine.SpokenItems.Count == 1);
         Assert.Single(engine.SpokenItems);
         Assert.Equal("", engine.SpokenItems[0].Profile.VoiceName);
     }
@@ -151,21 +199,6 @@ public class TtsManagerTests
     }
 
     [Fact]
-    public void Speak_Interrupt_StopsMultipleTimes()
-    {
-        var engine = new FakeEngine();
-        var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
-        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V" });
-
-        manager.Speak("Line 1");
-        manager.Speak("Line 2");
-        manager.Speak("Line 3");
-
-        Assert.Equal(3, engine.StopCount);
-        Assert.Equal(3, engine.SpokenItems.Count);
-    }
-
-    [Fact]
     public void Speak_VoiceProfileRate_PassedToEngine()
     {
         var engine = new FakeEngine();
@@ -174,6 +207,7 @@ public class TtsManagerTests
         manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V", Rate = 7, Volume = 50 });
         manager.Speak("Test");
 
+        WaitFor(() => engine.SpokenItems.Count == 1);
         Assert.Equal(7, engine.SpokenItems[0].Profile.Rate);
         Assert.Equal(50, engine.SpokenItems[0].Profile.Volume);
     }
@@ -214,9 +248,7 @@ public class TtsManagerTests
 
         manager.SpeakSequence(segments);
 
-        // Give the queue processor a moment to run
-        Thread.Sleep(100);
-
+        WaitFor(() => engine.SpokenItems.Count == 3);
         Assert.Equal(3, engine.SpokenItems.Count);
         Assert.Equal("I know", engine.SpokenItems[0].Text);
         Assert.Equal("Zira", engine.SpokenItems[0].Profile.VoiceName);
@@ -265,14 +297,13 @@ public class TtsManagerTests
             new("Hello", VoiceType.Protagonist)
         });
 
-        Thread.Sleep(100);
-
+        WaitFor(() => engine.SpokenItems.Count == 1);
         Assert.Single(engine.SpokenItems);
         Assert.Equal("Narrator", engine.SpokenItems[0].Profile.VoiceName);
     }
 
     [Fact]
-    public void Speak_ConcurrentAccess_DoesNotThrow()
+    public async Task Speak_ConcurrentAccess_DoesNotThrow()
     {
         var engine = new FakeEngine();
         var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
@@ -284,7 +315,7 @@ public class TtsManagerTests
             Task.Run(() => manager.Speak($"Line {i}", i % 2 == 0 ? VoiceType.Male : VoiceType.Female))
         ).ToArray();
 
-        var ex = Record.Exception(() => Task.WaitAll(tasks));
+        var ex = await Record.ExceptionAsync(() => Task.WhenAll(tasks));
         Assert.Null(ex);
     }
 
@@ -314,9 +345,7 @@ public class TtsManagerTests
         manager.Speak("Line 2");
         manager.Speak("Line 3");
 
-        // Give the queue processor time to run
-        Thread.Sleep(200);
-
+        WaitFor(() => engine.SpokenItems.Count == 3);
         Assert.Equal(3, engine.SpokenItems.Count);
         Assert.Equal("Line 1", engine.SpokenItems[0].Text);
         Assert.Equal("Line 2", engine.SpokenItems[1].Text);
@@ -334,8 +363,7 @@ public class TtsManagerTests
         manager.Speak("Hello", VoiceType.Male);
         manager.Speak("World", VoiceType.Female);
 
-        Thread.Sleep(200);
-
+        WaitFor(() => engine.SpokenItems.Count == 2);
         Assert.Equal(2, engine.SpokenItems.Count);
         Assert.Equal("David", engine.SpokenItems[0].Profile.VoiceName);
         Assert.Equal("Zira", engine.SpokenItems[1].Profile.VoiceName);
@@ -367,5 +395,24 @@ public class TtsManagerTests
 
         // Engine is "speaking", so IsSpeaking should be true
         Assert.True(manager.IsSpeaking);
+    }
+
+    /// <summary>
+    /// Regression: an item enqueued exactly while the worker was shutting down
+    /// used to be stranded in the queue until the next Speak call (lost wakeup).
+    /// Hammer the enqueue/drain boundary and verify nothing is ever lost.
+    /// </summary>
+    [Fact]
+    public void Speak_Queue_ConcurrentEnqueues_NothingStranded()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Queue };
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V" });
+
+        const int total = 200;
+        Parallel.For(0, total, i => manager.Speak($"Line {i}"));
+
+        WaitFor(() => engine.SpokenItems.Count == total, timeoutMs: 10_000);
+        Assert.Equal(total, engine.SpokenItems.Count);
     }
 }

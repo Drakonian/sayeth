@@ -211,8 +211,16 @@ public class MainViewModel : BaseViewModel, IDisposable
         OnPropertyChanged(nameof(IsNwn1));
         OnPropertyChanged(nameof(IsBgee));
 
-        LogFilePath = Nwn1Config.GetDefaultLogDirectory();
-        LogEncoding = "auto";
+        LogFilePath = _config.AdapterSettings.TryGetValue("nwn1LogFolder", out var lf) && !string.IsNullOrEmpty(lf)
+            ? lf
+            : Nwn1Config.GetDefaultLogDirectory();
+        LogEncoding = _config.AdapterSettings.TryGetValue("nwn1LogEncoding", out var le) && !string.IsNullOrEmpty(le)
+            ? le
+            : "auto";
+        if (_config.AdapterSettings.TryGetValue("readPlayerChoices", out var rpc) && bool.TryParse(rpc, out var rpcVal))
+            ReadPlayerChoices = rpcVal;
+        if (_config.AdapterSettings.TryGetValue("readSystemMessages", out var rsm) && bool.TryParse(rsm, out var rsmVal))
+            ReadSystemMessages = rsmVal;
 
         // BG:EE: auto-detect game path
         BgeeGamePath = _config.AdapterSettings.TryGetValue("bgeeGamePath", out var bgp) && !string.IsNullOrEmpty(bgp)
@@ -234,7 +242,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         else
         {
             var uiContent = File.ReadAllText(Path.Combine(BgeeGamePath, "override", "UI.MENU"));
-            BgeeModStatus = uiContent.Contains("hearme_checkDialog")
+            BgeeModStatus = uiContent.Contains("hearme_captureDialog")
                 ? "HearMe mod fully installed and patched."
                 : "UI.MENU exported but not patched. Click 'Install Mod' to patch it.";
         }
@@ -331,7 +339,8 @@ public class MainViewModel : BaseViewModel, IDisposable
             SaveConfig();
             await Task.Run(() =>
             {
-                InitEngine();
+                if (NeedsEngineInit()) InitEngine();
+                else ApplyVoiceProfiles();
                 InitAdapter();
             });
             IsRunning = true;
@@ -394,22 +403,44 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private async Task EnsureEngineReady()
     {
-        if (_ttsManager == null || SelectedEngine == "Piper" || SelectedEngine == "Kokoro")
+        if (NeedsEngineInit())
         {
-            // Piper/Kokoro need full reinit; SAPI first init also goes here
             StatusText = "Initializing engine...";
             await Task.Run(() => InitEngine());
         }
         else
         {
-            // SAPI with existing engine — just refresh profiles (cheap)
+            // Engine already matches the selection — just refresh profiles (cheap).
+            // Avoids reloading the Kokoro ONNX model / Piper voices on every test click.
             ApplyVoiceProfiles();
         }
     }
 
+    private bool NeedsEngineInit()
+    {
+        if (_ttsManager == null || _engine == null) return true;
+        if (_engine.Name != SelectedEngine) return true;
+        if (_engine is PiperEngine piper)
+            return RequiredPiperModelKeys().Any(k => !piper.HasModel(k));
+        return false;
+    }
+
+    private HashSet<string> RequiredPiperModelKeys()
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrEmpty(SelectedMaleVoice)) keys.Add(SelectedMaleVoice);
+        if (!string.IsNullOrEmpty(SelectedFemaleVoice)) keys.Add(SelectedFemaleVoice);
+        if (!string.IsNullOrEmpty(SelectedNarratorVoice)) keys.Add(SelectedNarratorVoice);
+
+        // Fallback to PiperModel if no voices selected
+        if (keys.Count == 0 && !string.IsNullOrEmpty(PiperModel)) keys.Add(PiperModel);
+        return keys;
+    }
+
     private void InitEngine()
     {
-        _engineDisposable?.Dispose();
+        var oldEngine = _engineDisposable;
+        ITtsEngine newEngine;
 
         if (SelectedEngine == "Piper")
         {
@@ -424,23 +455,13 @@ public class MainViewModel : BaseViewModel, IDisposable
             };
 
             // Load all unique models referenced by voice roles
-            var modelKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (!string.IsNullOrEmpty(SelectedMaleVoice)) modelKeys.Add(SelectedMaleVoice);
-            if (!string.IsNullOrEmpty(SelectedFemaleVoice)) modelKeys.Add(SelectedFemaleVoice);
-            if (!string.IsNullOrEmpty(SelectedNarratorVoice)) modelKeys.Add(SelectedNarratorVoice);
-
-            // Fallback to PiperModel if no voices selected
-            if (modelKeys.Count == 0 && !string.IsNullOrEmpty(PiperModel))
-                modelKeys.Add(PiperModel);
-
-            foreach (var key in modelKeys)
+            foreach (var key in RequiredPiperModelKeys())
             {
                 var model = mgr.LoadModel(key).GetAwaiter().GetResult();
                 piperEngine.SetModel(key, model);
             }
 
-            _engine = piperEngine;
-            _engineDisposable = piperEngine;
+            newEngine = piperEngine;
         }
         else if (SelectedEngine == "Kokoro")
         {
@@ -452,22 +473,24 @@ public class MainViewModel : BaseViewModel, IDisposable
                     StatusText = msg)
             };
             kokoroEngine.EnsureModelLoaded().GetAwaiter().GetResult();
-            _engine = kokoroEngine;
-            _engineDisposable = kokoroEngine;
+            newEngine = kokoroEngine;
         }
         else
         {
-            var sapiEngine = new SapiEngine
+            newEngine = new SapiEngine
             {
                 OnError = ex => Application.Current.Dispatcher.BeginInvoke(() =>
                     StatusText = $"SAPI: {ex.Message}")
             };
-            _engine = sapiEngine;
-            _engineDisposable = sapiEngine;
         }
 
+        // Swap before disposing: a running adapter callback may hold the old
+        // manager, and the engines tolerate Speak-after-Dispose gracefully
+        _engine = newEngine;
+        _engineDisposable = newEngine as IDisposable;
         _ttsManager = new TtsManager(_engine) { Mode = SpeakMode.Interrupt };
         ApplyVoiceProfiles();
+        oldEngine?.Dispose();
     }
 
     private void ApplyVoiceProfiles()
@@ -569,6 +592,10 @@ public class MainViewModel : BaseViewModel, IDisposable
         _config.AdapterSettings["piperModel"] = PiperModel;
         _config.AdapterSettings["game"] = SelectedGame;
         _config.AdapterSettings["bgeeGamePath"] = BgeeGamePath;
+        _config.AdapterSettings["nwn1LogFolder"] = LogFilePath;
+        _config.AdapterSettings["nwn1LogEncoding"] = LogEncoding;
+        _config.AdapterSettings["readPlayerChoices"] = ReadPlayerChoices.ToString();
+        _config.AdapterSettings["readSystemMessages"] = ReadSystemMessages.ToString();
 
         ConfigManager.Save(_config, _configPath);
         StatusText = "Config saved";
@@ -727,38 +754,47 @@ public class MainViewModel : BaseViewModel, IDisposable
         if (content.Contains("hearme_captureDialog"))
             return;
 
-        // Add hearme capture function before the closing backtick after getDialogEntryText
-        var funcCode = @"
-	-- HearMe TTS: capture dialog text changes
-	hearme_lastText = """"
-	hearme_seq = 0
-	function hearme_captureDialog()
-		local raw = worldNPCDialogText or """"
-		if raw ~= """" and raw ~= hearme_lastText then
-			hearme_lastText = raw
-			local clean = string.gsub(raw, ""%%^0x%%x%%x%%x%%x%%x%%x%%x%%x"", """")
-			clean = string.gsub(clean, ""%%^%%-"", "" "")
-			clean = string.gsub(clean, ""%%s+"", "" "")
-			clean = string.gsub(clean, ""^%%s+"", """")
-			clean = string.gsub(clean, ""%%s+$"", """")
-			if clean ~= """" then
-				hearme_seq = hearme_seq + 1
-				SetPrivateProfileString('HearMe', 'LastDialog', clean)
-				SetPrivateProfileString('HearMe', 'Seq', tostring(hearme_seq))
-			end
-		end
-	end";
+        // Verify the hook site exists before touching the file — a partial patch
+        // (hook installed, function missing) breaks the game's dialog UI
+        const string hookTarget = "text lua \"worldNPCDialogText\"";
+        if (!content.Contains(hookTarget))
+            throw new InvalidOperationException(
+                "UI.MENU format not recognized (worldNPCDialogText hook point not found). " +
+                "The file may be from an unsupported game version — mod not installed.");
 
-        // Insert function before the backtick that closes the Lua code block
-        // Find the pattern: getDialogEntryText function end followed by backtick
-        content = content.Replace(
-            "\treturn text\n\tend\n`",
-            "\treturn text\n\tend\n" + funcCode + "\n`");
+        // Match the file's own line endings; game-exported UI.MENU may use CRLF
+        var nl = content.Contains("\r\n") ? "\r\n" : "\n";
 
-        // Hook the NPC dialog text display to call our capture function
+        // Standalone top-level Lua block prepended to the file — avoids fragile
+        // splicing into the body of an existing function
+        var funcCode = string.Join(nl,
+            "`",
+            "-- HearMe TTS: capture dialog text changes",
+            "hearme_lastText = ''",
+            "hearme_seq = 0",
+            "function hearme_captureDialog()",
+            "\tlocal raw = worldNPCDialogText or ''",
+            "\tif raw ~= '' and raw ~= hearme_lastText then",
+            "\t\thearme_lastText = raw",
+            "\t\tlocal clean = string.gsub(raw, '%^0x%x%x%x%x%x%x%x%x', '')",
+            "\t\tclean = string.gsub(clean, '%^%-', ' ')",
+            "\t\tclean = string.gsub(clean, '%s+', ' ')",
+            "\t\tclean = string.gsub(clean, '^%s+', '')",
+            "\t\tclean = string.gsub(clean, '%s+$', '')",
+            "\t\tif clean ~= '' then",
+            "\t\t\thearme_seq = hearme_seq + 1",
+            "\t\t\tSetPrivateProfileString('HearMe', 'LastDialog', clean)",
+            "\t\t\tSetPrivateProfileString('HearMe', 'Seq', tostring(hearme_seq))",
+            "\t\tend",
+            "\tend",
+            "end",
+            "`",
+            "");
+
+        // Hook the NPC dialog text display to call our capture function.
         // Using "X or Y" pattern: hearme_captureDialog() returns nil, so nil or worldNPCDialogText = worldNPCDialogText
-        content = content.Replace(
-            "text lua \"worldNPCDialogText\"",
+        content = funcCode + content.Replace(
+            hookTarget,
             "text lua \"hearme_captureDialog() or worldNPCDialogText\"");
 
         File.WriteAllText(uiMenuPath, content);

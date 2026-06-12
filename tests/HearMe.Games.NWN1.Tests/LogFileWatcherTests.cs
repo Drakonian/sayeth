@@ -172,6 +172,36 @@ public class LogFileWatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task Watcher_PartialLine_NotEmittedUntilNewline()
+    {
+        File.WriteAllText(_logFile, "");
+
+        var lines = new List<string>();
+        using var watcher = new LogFileWatcher(_logFile, line =>
+        {
+            lock (lines) { lines.Add(line); }
+        }, pollIntervalMs: 100);
+        watcher.Start();
+
+        await Task.Delay(100);
+
+        // A buffered write may flush half a line; it must not be spoken in two pieces
+        File.AppendAllText(_logFile, "Aribeth: Hello adv");
+        await Task.Delay(500);
+        lock (lines) { Assert.Empty(lines); }
+
+        File.AppendAllText(_logFile, "enturer\n");
+        for (int i = 0; i < 10 && lines.Count == 0; i++)
+            await Task.Delay(200);
+
+        lock (lines)
+        {
+            Assert.Single(lines);
+            Assert.Equal("Aribeth: Hello adventurer", lines[0]);
+        }
+    }
+
+    [Fact]
     public void Watcher_DisposeIsIdempotent()
     {
         File.WriteAllText(_logFile, "");

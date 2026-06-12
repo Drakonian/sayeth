@@ -6,10 +6,10 @@ namespace HearMe.Games.BGEE;
 
 /// <summary>
 /// Reads BG:EE dialog text directly from game memory in real-time.
-/// Uses a 3-tier caching strategy:
-///   1. Exact address read (sub-ms)
-///   2. Region scan (~1-5ms)
-///   3. Full memory scan (~50-200ms, only when dialog region changes)
+/// Uses a 2-tier strategy:
+///   1. Re-scan the cached memory region (~1-5ms) — BG:EE reallocates the
+///      dialog string when it changes, but it usually stays in the same region
+///   2. Full memory scan (~50-200ms, only when the region cache misses)
 /// </summary>
 public class GameMemoryWatcher : IDisposable
 {
@@ -17,11 +17,12 @@ public class GameMemoryWatcher : IDisposable
     private readonly int _pollIntervalMs;
     private Timer? _pollTimer;
     private string _lastDialog = "";
+    private int _polling;
     private bool _disposed;
 
-    private IntPtr _cachedAddress = IntPtr.Zero;
     private IntPtr _cachedRegionBase = IntPtr.Zero;
     private long _cachedRegionSize;
+    private byte[] _scanBuffer = [];
     private int _scanCount;
     private IntPtr _processHandle = IntPtr.Zero;
     private int _processPid;
@@ -53,6 +54,7 @@ public class GameMemoryWatcher : IDisposable
     private const uint PROCESS_VM_READ = 0x0010;
     private const uint PROCESS_QUERY_INFORMATION = 0x0400;
     private const uint MEM_COMMIT = 0x1000;
+    private const int MAX_READ_BYTES = 4_000_000;
 
     public Action<string>? OnStatus { get; set; }
 
@@ -67,40 +69,46 @@ public class GameMemoryWatcher : IDisposable
 
     public void Stop()
     {
-        _pollTimer?.Dispose();
+        var timer = _pollTimer;
         _pollTimer = null;
+        if (timer != null)
+        {
+            // Wait for any in-flight poll so the process handle isn't closed
+            // out from under a ReadProcessMemory call
+            using var drained = new ManualResetEvent(false);
+            if (timer.Dispose(drained))
+                drained.WaitOne(TimeSpan.FromSeconds(5));
+        }
     }
 
     private void Poll()
     {
+        // A full scan can outlast the 100ms timer period; overlapping callbacks
+        // would race the region cache and multiply the CPU cost
+        if (Interlocked.Exchange(ref _polling, 1) == 1) return;
         try
         {
             var h = EnsureProcessHandle();
             if (h == IntPtr.Zero) return;
 
-            // Always scan the cached region for the longest ^0x string.
-            // BG:EE reallocates the dialog string when it changes, so the exact
-            // address moves, but it usually stays in the same memory region.
             string? dialog = null;
 
-            // Tier 1+2: read cached region and find the longest dialog string (~1-5ms)
+            // Tier 1: re-scan the cached region for the longest ^0x string (~1-5ms)
             if (_cachedRegionBase != IntPtr.Zero)
             {
-                var buffer = new byte[Math.Min(_cachedRegionSize, 4_000_000)];
-                if (ReadProcessMemory(h, _cachedRegionBase, buffer, buffer.Length, out var read) && read > 100)
+                var size = (int)Math.Min(_cachedRegionSize, MAX_READ_BYTES);
+                var buffer = RentBuffer(size);
+                if (ReadProcessMemory(h, _cachedRegionBase, buffer, size, out var read) && read > 100)
                 {
-                    var (text, offset) = FindLongestColorString(buffer, read);
+                    var (text, _) = FindLongestColorString(buffer, read);
                     if (text != null)
-                    {
-                        _cachedAddress = _cachedRegionBase + offset;
                         dialog = text;
-                    }
                 }
                 if (dialog == null)
                     _cachedRegionBase = IntPtr.Zero;
             }
 
-            // Tier 3: full scan (slow, only when region cache is empty)
+            // Tier 2: full scan (slow, only when region cache is empty)
             if (dialog == null)
             {
                 FullScan(h, out dialog);
@@ -118,6 +126,19 @@ public class GameMemoryWatcher : IDisposable
             }
         }
         catch { }
+        finally
+        {
+            Interlocked.Exchange(ref _polling, 0);
+        }
+    }
+
+    private byte[] RentBuffer(int size)
+    {
+        // Reuse one scratch buffer; allocating up to 4MB per 100ms poll would
+        // generate constant GC pressure
+        if (_scanBuffer.Length < size)
+            _scanBuffer = new byte[size];
+        return _scanBuffer;
     }
 
     private void FullScan(IntPtr h, out string? result)
@@ -138,15 +159,15 @@ public class GameMemoryWatcher : IDisposable
                 && regionSize > 1000 && regionSize < 50_000_000
                 && (mbi.Type == 0x20000 || mbi.Type == 0x40000))
             {
-                var buffer = new byte[Math.Min(regionSize, 4_000_000)];
-                if (ReadProcessMemory(h, mbi.BaseAddress, buffer, buffer.Length, out var read) && read > 100)
+                var size = (int)Math.Min(regionSize, MAX_READ_BYTES);
+                var buffer = RentBuffer(size);
+                if (ReadProcessMemory(h, mbi.BaseAddress, buffer, size, out var read) && read > 100)
                 {
-                    var (text, offset) = FindLongestColorString(buffer, read);
+                    var (text, _) = FindLongestColorString(buffer, read);
                     if (text != null && text.Length > bestLen)
                     {
                         result = text;
                         bestLen = text.Length;
-                        _cachedAddress = mbi.BaseAddress + offset;
                         _cachedRegionBase = mbi.BaseAddress;
                         _cachedRegionSize = regionSize;
                     }
@@ -201,17 +222,6 @@ public class GameMemoryWatcher : IDisposable
         return (best, bestOffset);
     }
 
-    private static string? ReadStringAt(IntPtr h, IntPtr addr, int maxLen)
-    {
-        var buf = new byte[maxLen];
-        if (!ReadProcessMemory(h, addr, buf, buf.Length, out var read) || read == 0)
-            return null;
-        int len = Array.IndexOf(buf, (byte)0, 0, read);
-        if (len < 0) len = read;
-        if (len < 10) return null;
-        return Encoding.UTF8.GetString(buf, 0, len);
-    }
-
     private static bool IsReadable(uint p) =>
         (p & 0x02) != 0 || (p & 0x04) != 0 || (p & 0x20) != 0 || (p & 0x40) != 0;
 
@@ -223,7 +233,6 @@ public class GameMemoryWatcher : IDisposable
             catch { }
             CloseHandle(_processHandle);
             _processHandle = IntPtr.Zero;
-            _cachedAddress = IntPtr.Zero;
             _cachedRegionBase = IntPtr.Zero;
             _lastDialog = "";
         }

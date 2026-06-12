@@ -231,7 +231,7 @@
                                 <TextBlock Text="{Binding BgeeModStatus}" Margin="0,4,0,0" Foreground="Gray"
                                            TextWrapping="Wrap" FontSize="11"/>
                                 <CheckBox Content="Read player choices" IsChecked="{Binding ReadPlayerChoices}" Margin="0,6,0,0"/>
-                                <TextBlock Text="Note: BG:EE requires the HearMe Lua mod installed in the game's override folder. The mod intercepts dialog text and writes it to a log file."
+                                <TextBlock Text="Note: BG:EE dialog is read directly from the game's memory — no mod is required. The optional HearMe mod (experimental) additionally captures dialog via the game's UI scripting."
                                            Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
                             </StackPanel>
                         </GroupBox>

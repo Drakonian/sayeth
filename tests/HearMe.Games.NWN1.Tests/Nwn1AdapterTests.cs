@@ -143,7 +143,7 @@ public class Nwn1AdapterTests
             File.WriteAllText(logFile, "Guard: Hello adventurer\n", Encoding.UTF8);
 
             var config = new Nwn1Config { LogDirectoryPath = Path.GetTempPath(), LogFileName = Path.GetFileName(logFile) };
-            var adapter = new Nwn1Adapter(config);
+            using var adapter = new Nwn1Adapter(config);
 
             ITextEvent? captured = null;
             adapter.Start(e => captured = e);
@@ -153,6 +153,10 @@ public class Nwn1AdapterTests
 
             Assert.NotNull(captured);
             Assert.Equal("Welcome to the city", captured.Text);
+
+            // Dispose before deleting the temp file: a live poll timer hitting a
+            // delete-pending file crashes the test host
+            adapter.Dispose();
         }
         finally
         {
@@ -172,7 +176,7 @@ public class Nwn1AdapterTests
             File.WriteAllBytes(logFile, win1251.GetBytes("Арибет: Добро пожаловать\n"));
 
             var config = new Nwn1Config { LogDirectoryPath = Path.GetTempPath(), LogFileName = Path.GetFileName(logFile) };
-            var adapter = new Nwn1Adapter(config);
+            using var adapter = new Nwn1Adapter(config);
 
             ITextEvent? captured = null;
             adapter.Start(e => captured = e);
@@ -182,6 +186,8 @@ public class Nwn1AdapterTests
 
             Assert.NotNull(captured);
             Assert.Contains("Город в опасности", captured.Text);
+
+            adapter.Dispose();
         }
         finally
         {
@@ -206,7 +212,7 @@ public class Nwn1AdapterTests
                 LogFileName = Path.GetFileName(logFile),
                 LogEncoding = "windows-1251"
             };
-            var adapter = new Nwn1Adapter(config);
+            using var adapter = new Nwn1Adapter(config);
 
             ITextEvent? captured = null;
             adapter.Start(e => captured = e);
@@ -215,6 +221,8 @@ public class Nwn1AdapterTests
 
             Assert.NotNull(captured);
             Assert.Contains("Тест", captured.Text);
+
+            adapter.Dispose();
         }
         finally
         {

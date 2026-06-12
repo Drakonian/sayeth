@@ -12,8 +12,8 @@ public enum SpeakMode
 public class TtsManager
 {
     private readonly ITtsEngine _engine;
-    private readonly ConcurrentQueue<(string Text, VoiceProfile Profile)> _queue = new();
     private readonly ConcurrentDictionary<VoiceType, VoiceProfile> _voiceProfiles = new();
+    private readonly Queue<(string Text, VoiceProfile Profile)> _queue = new();
     private readonly object _lock = new();
     private bool _processing;
 
@@ -40,34 +40,39 @@ public class TtsManager
 
         if (Mode == SpeakMode.Interrupt)
         {
-            Clear();
+            lock (_lock)
+            {
+                _queue.Clear();
+                _queue.Enqueue((text, profile));
+            }
             _engine.Stop();
-            _engine.Speak(text, profile);
         }
         else
         {
-            _queue.Enqueue((text, profile));
-            ProcessQueue();
+            lock (_lock)
+            {
+                _queue.Enqueue((text, profile));
+            }
         }
+        EnsureWorker();
     }
 
     /// <summary>
     /// Speaks multiple segments sequentially as one logical utterance.
-    /// In interrupt mode, stops current speech first, then plays all segments in order.
+    /// Stops current speech first, then plays all segments in order.
     /// </summary>
-    public void SpeakSequence(IReadOnlyList<GameAdapter.TextSegment> segments)
+    public void SpeakSequence(IReadOnlyList<TextSegment> segments)
     {
         if (segments.Count == 0) return;
 
-        Clear();
-        _engine.Stop();
-
-        // Enqueue all segments and process them sequentially
-        foreach (var segment in segments)
+        lock (_lock)
         {
-            _queue.Enqueue((segment.Text, ResolveProfile(segment.VoiceType)));
+            _queue.Clear();
+            foreach (var segment in segments)
+                _queue.Enqueue((segment.Text, ResolveProfile(segment.VoiceType)));
         }
-        ProcessQueue();
+        _engine.Stop();
+        EnsureWorker();
     }
 
     private VoiceProfile ResolveProfile(VoiceType voiceType)
@@ -81,40 +86,70 @@ public class TtsManager
 
     public void Stop()
     {
-        Clear();
+        lock (_lock)
+        {
+            _queue.Clear();
+        }
         _engine.Stop();
     }
 
-    public bool IsSpeaking => _engine.IsSpeaking || !_queue.IsEmpty;
-
-    private void Clear()
+    public bool IsSpeaking
     {
-        while (_queue.TryDequeue(out _)) { }
+        get
+        {
+            lock (_lock)
+            {
+                if (_queue.Count > 0) return true;
+            }
+            return _engine.IsSpeaking;
+        }
     }
 
-    private void ProcessQueue()
+    private void EnsureWorker()
     {
         lock (_lock)
         {
             if (_processing) return;
             _processing = true;
         }
+        Task.Run(ProcessLoopAsync);
+    }
 
-        Task.Run(async () =>
+    private async Task ProcessLoopAsync()
+    {
+        while (true)
         {
+            // The dequeue-or-exit decision and the _processing reset happen under
+            // the same lock as Enqueue, so an item added concurrently is either
+            // seen by this loop or triggers a fresh worker — never stranded.
+            // _engine.Speak runs inside the lock (it only starts playback) so an
+            // interrupting Speak/Stop can't slip between dequeue and engine call:
+            // its Clear+Stop always runs after the stale item has been handed to
+            // the engine, and the Stop cancels it.
+            lock (_lock)
+            {
+                if (_queue.Count == 0)
+                {
+                    _processing = false;
+                    return;
+                }
+                var item = _queue.Dequeue();
+                try { _engine.Speak(item.Text, item.Profile); }
+                catch { /* engine errors surface via its own OnError callback */ }
+            }
+
             try
             {
-                while (_queue.TryDequeue(out var item))
+                // Generous cap so a stuck engine IsSpeaking can never wedge the
+                // worker; 2 minutes exceeds any realistic single utterance
+                var waitedMs = 0;
+                while (_engine.IsSpeaking && waitedMs < 120_000)
                 {
-                    _engine.Speak(item.Text, item.Profile);
-                    while (_engine.IsSpeaking)
-                        await Task.Delay(50);
+                    await Task.Delay(50);
+                    waitedMs += 50;
                 }
             }
-            finally
-            {
-                lock (_lock) { _processing = false; }
-            }
-        });
+            catch { }
+        }
     }
 }

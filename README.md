@@ -4,7 +4,7 @@ A local-first, game-agnostic Text-to-Speech engine for video games. Everything r
 
 HearMe reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
 
-Currently supports **Neverwinter Nights: Enhanced Edition**, with a plugin architecture designed for adding more games.
+Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition** (dialog read directly from game memory), and a plugin architecture designed for adding more games.
 
 ---
 
@@ -109,6 +109,7 @@ HearMe.sln
 |   |   |   |-- ITextEvent.cs        Text event interface
 |   |   |   |-- TextEvent.cs         Concrete implementation
 |   |   |   |-- TextEventType.cs     Enum: Dialog, Narration, Bark, Journal, System, UI
+|   |   |   |-- LogFileWatcher.cs    FileSystemWatcher + 500ms polling timer
 |   |   |-- Config/
 |   |       |-- HearMeConfig.cs   Root config model
 |   |       |-- ConfigManager.cs     JSON load/save
@@ -125,9 +126,14 @@ HearMe.sln
 |   |
 |   |-- HearMe.Games.NWN1/        NWN1 EE adapter (net8.0)
 |   |   |-- Nwn1Adapter.cs           IGameAdapter implementation
-|   |   |-- LogFileWatcher.cs        FileSystemWatcher + 500ms polling timer
 |   |   |-- Nwn1TextParser.cs        Log line parser with combat filtering
 |   |   |-- Nwn1Config.cs            NWN-specific settings
+|   |
+|   |-- HearMe.Games.BGEE/        BG:EE adapter (net8.0, experimental)
+|   |   |-- BgeeAdapter.cs           IGameAdapter implementation
+|   |   |-- GameMemoryWatcher.cs     Reads dialog directly from game memory
+|   |   |-- BgeeTextParser.cs        Log line parser (for a future log-based mode)
+|   |   |-- BgeeConfig.cs            BG:EE-specific settings, game path detection
 |   |
 |   |-- HearMe.Host/              Console app (net8.0-windows)
 |   |   |-- Program.cs               CLI entry point
@@ -140,13 +146,15 @@ HearMe.sln
 |           |-- RelayCommand.cs       RelayCommand + AsyncRelayCommand
 |
 |-- tests/
-|   |-- HearMe.Core.Tests/        22 tests: TextPipeline, TtsManager, Config
-|   |-- HearMe.Games.NWN1.Tests/  14 tests: TextParser, LogFileWatcher
+|   |-- HearMe.Core.Tests/        TextPipeline, TtsManager, Config, PiperEngine
+|   |-- HearMe.Games.NWN1.Tests/  TextParser, LogFileWatcher, Adapter
+|   |-- HearMe.Games.BGEE.Tests/  TextParser, Config
 |
 |-- dictionaries/
     |-- phonetic-common.json          Shared pronunciation fixes (extensible)
     |-- phonetic-nwn1.json            28 Faerun name pronunciations
     |-- voices-nwn1.json              40 character-to-gender mappings (English + Other languages)
+    |-- voices-bgee.json              BG:EE character-to-gender mappings
 ```
 
 ---
@@ -281,7 +289,7 @@ The default engine. Uses voices installed on your Windows system.
 - **Common voices:** Microsoft David (male), Microsoft Zira (female), Microsoft Mark
 - **Adding languages:** Go to Windows Settings > Time & Language > Speech > Add voices
 
-The SAPI engine uses SSML (Speech Synthesis Markup Language) under the hood, applying `PromptStyle` for rate and volume control. Voice selection, rate (-10 to +10), and volume (0-100) are applied per-utterance.
+Voice selection, rate (-10 to +10), and volume (0-100) are applied per-utterance directly on the synthesizer, preserving the full granularity of the sliders.
 
 ### Piper (Neural TTS)
 
@@ -424,7 +432,6 @@ Each voice type has its own profile with:
 - **VoiceName** — the SAPI voice name or Piper model key
 - **Rate** — speech speed (-10 to +10)
 - **Volume** — speech volume (0 to 100)
-- **Pitch** — pitch adjustment (-10 to +10, SAPI only)
 
 In the current UI, rate and volume are shared across all voice profiles. Voice name is set independently per role.
 
@@ -527,9 +534,9 @@ Settings are stored at `%AppData%/HearMe/config.json`.
   "ttsEngine": "SAPI",
   "defaultSpeakMode": "Interrupt",
   "voiceProfiles": {
-    "Male": { "voiceName": "Microsoft David Desktop", "rate": 0, "volume": 100, "pitch": 0 },
-    "Female": { "voiceName": "Microsoft Zira Desktop", "rate": 0, "volume": 100, "pitch": 0 },
-    "Narrator": { "voiceName": "Microsoft David Desktop", "rate": 0, "volume": 100, "pitch": 0 }
+    "Male": { "voiceName": "Microsoft David Desktop", "rate": 0, "volume": 100 },
+    "Female": { "voiceName": "Microsoft Zira Desktop", "rate": 0, "volume": 100 },
+    "Narrator": { "voiceName": "Microsoft David Desktop", "rate": 0, "volume": 100 }
   },
   "adapterSettings": {
     "piperModel": "en_US-lessac-medium"
@@ -755,24 +762,29 @@ The `Speak` method should be non-blocking (start playback and return). The `IsSp
 
 ## Testing
 
-The project has 171 tests across two test projects:
+The project has 202 tests across three test projects:
 
 ```bash
 dotnet test
 ```
 
-### HearMe.Core.Tests (83 tests)
+### HearMe.Core.Tests (86 tests)
 
 - **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, FromJsonFile, edge cases
 - **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, concurrent access
-- **ConfigTests** — JSON round-trip, default values, legacy config migration, corrupt JSON handling
+- **ConfigTests** — JSON round-trip, default values, legacy config migration, corrupt JSON recovery
 - **PiperEngineTests** — error callback, stop safety, process management
 
-### HearMe.Games.NWN1.Tests (88 tests)
+### HearMe.Games.NWN1.Tests (91 tests)
 
 - **Nwn1TextParserTests** — speaker dialog, player choices, DM narration, emotes, combat filtering (EN/UK/RU), voice map, mixed dialog/narration segments
-- **LogFileWatcherTests** — new line detection, file truncation, encoding handling
+- **LogFileWatcherTests** — new line detection, file truncation, partial-line handling, encoding handling
 - **Nwn1AdapterTests** — pipeline processing of segments, encoding detection, voice map loading, config defaults
+
+### HearMe.Games.BGEE.Tests (25 tests)
+
+- **BgeeTextParserTests** — dialog/reply/journal parsing, combat filtering, voice map
+- **BgeeConfigTests** — defaults, log path resolution, game path detection
 
 ---
 
@@ -795,7 +807,7 @@ dotnet test
 ## Known Limitations
 
 - **Windows only** — SAPI requires Windows. Piper core is cross-platform, but the app targets `net8.0-windows`.
-- **NWN1 only** — currently only Neverwinter Nights: Enhanced Edition is supported. The architecture supports adding more games via new adapter projects.
+- **NWN1 + experimental BG:EE** — Neverwinter Nights: Enhanced Edition is fully supported. Baldur's Gate: Enhanced Edition support is experimental: dialog is read directly from the game's process memory (no mod required); the optional Lua mod install is a work in progress. The architecture supports adding more games via new adapter projects.
 - **SAPI skips foreign text silently** — if you play in Ukranian but only have English SAPI voices, the engine silently skips Cyrillic text. Install Ukranian voice packs from Windows Settings, or use Piper with a Ukranian model.
 - **Piper latency** — neural inference takes ~200-500ms per utterance depending on text length and model quality. SAPI is near-instant.
 - **No hotkey support yet** — global hotkeys for stop/pause are planned but not implemented.

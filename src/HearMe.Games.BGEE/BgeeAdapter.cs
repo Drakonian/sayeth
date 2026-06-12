@@ -101,6 +101,17 @@ public class BgeeAdapter : IGameAdapter, IDisposable
             }
         }
 
+        // Short unpunctuated dialog ("Hello there") gets misclassified as a
+        // speaker name; if nothing else was captured and the "speaker" isn't a
+        // known character, treat it as the dialog text rather than dropping it
+        if (string.IsNullOrWhiteSpace(lastText)
+            && !string.IsNullOrWhiteSpace(lastSpeaker)
+            && !_voiceMap.ContainsKey(lastSpeaker))
+        {
+            lastText = lastSpeaker;
+            lastSpeaker = "";
+        }
+
         if (string.IsNullOrWhiteSpace(lastText)) return;
 
         OnStatus?.Invoke($"[{lastSpeaker}] {lastText[..Math.Min(lastText.Length, 50)]}...");

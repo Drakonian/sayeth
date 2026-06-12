@@ -36,8 +36,12 @@ public class KokoroEngine : ITtsEngine, IDisposable
 
     public void Speak(string text, VoiceProfile profile)
     {
-        if (string.IsNullOrWhiteSpace(text)) return;
-        if (_tts == null) return;
+        if (string.IsNullOrWhiteSpace(text) || _disposed) return;
+        if (_tts == null)
+        {
+            OnError?.Invoke(new InvalidOperationException("Kokoro model not loaded — call EnsureModelLoaded first"));
+            return;
+        }
 
         var voiceName = !string.IsNullOrEmpty(profile.VoiceName) ? profile.VoiceName : "af_heart";
         var speed = 1.0f - (profile.Rate * 0.05f);
@@ -59,10 +63,13 @@ public class KokoroEngine : ITtsEngine, IDisposable
         _tts.SetVolume(volume);
 
         var config = new KokoroTTSPipelineConfig { Speed = speed };
-        _currentHandle = _tts.SpeakFast(text, voice, config);
+        var handle = _tts.SpeakFast(text, voice, config);
+        _currentHandle = handle;
 
-        _currentHandle.OnSpeechCompleted += _ => IsSpeaking = false;
-        _currentHandle.OnSpeechCanceled += _ => IsSpeaking = false;
+        // Guard on handle identity: completion of an aborted utterance must not
+        // flip IsSpeaking while a newer utterance is still playing
+        handle.OnSpeechCompleted += _ => { if (ReferenceEquals(handle, _currentHandle)) IsSpeaking = false; };
+        handle.OnSpeechCanceled += _ => { if (ReferenceEquals(handle, _currentHandle)) IsSpeaking = false; };
     }
 
     public void Stop()

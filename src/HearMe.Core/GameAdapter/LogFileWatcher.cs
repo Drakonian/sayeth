@@ -51,8 +51,15 @@ public class LogFileWatcher : IDisposable
 
     public void Stop()
     {
-        _pollTimer?.Dispose();
+        var timer = _pollTimer;
         _pollTimer = null;
+        if (timer != null)
+        {
+            // Wait for any in-flight callback so no _onNewLine fires after Stop returns
+            using var drained = new ManualResetEvent(false);
+            if (timer.Dispose(drained))
+                drained.WaitOne(TimeSpan.FromSeconds(5));
+        }
 
         if (_fsWatcher != null)
         {
@@ -85,20 +92,37 @@ public class LogFileWatcher : IDisposable
                     return;
 
                 fs.Seek(_lastPosition, SeekOrigin.Begin);
-                using var reader = new StreamReader(fs, _encoding);
+                var buffer = new byte[fs.Length - _lastPosition];
+                var read = fs.Read(buffer, 0, buffer.Length);
+                if (read <= 0)
+                    return;
 
-                string? line;
-                while ((line = reader.ReadLine()) != null)
+                // Only consume complete lines. The game may have flushed a partial
+                // line; leave it for the next poll so it isn't emitted in two pieces.
+                // Safe for UTF-8 and single-byte encodings: 0x0A never appears
+                // inside a multi-byte UTF-8 sequence.
+                var lastNewline = Array.LastIndexOf(buffer, (byte)'\n', read - 1);
+                if (lastNewline < 0)
+                    return;
+
+                var text = _encoding.GetString(buffer, 0, lastNewline + 1);
+                _lastPosition += lastNewline + 1;
+
+                foreach (var rawLine in text.Split('\n'))
                 {
+                    var line = rawLine.TrimEnd('\r');
                     if (!string.IsNullOrWhiteSpace(line))
                         _onNewLine(line);
                 }
-
-                _lastPosition = fs.Position;
             }
             catch (IOException)
             {
                 // File may be temporarily locked by the game, will retry on next poll
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // File may be delete-pending or ACL-blocked (AV scan, log rotation);
+                // an escaped exception on a timer thread would kill the process
             }
         }
     }
