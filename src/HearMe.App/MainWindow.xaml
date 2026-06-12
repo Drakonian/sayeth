@@ -163,52 +163,80 @@
 
             <!-- Game Tab -->
             <TabItem Header="Game Settings">
-                <StackPanel>
-                    <GroupBox Header="Game">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="100"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <Label Content="Game:" Grid.Row="0"/>
-                            <ComboBox Grid.Row="0" Grid.Column="1" IsEnabled="False" Margin="0,2">
-                                <ComboBoxItem Content="Neverwinter Nights: EE" IsSelected="True"/>
-                            </ComboBox>
-                            <Label Content="Language:" Grid.Row="1"/>
-                            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding LanguageDisplayNames}"
-                                      SelectedItem="{Binding SelectedLanguageDisplay}" Margin="0,2"/>
-                        </Grid>
-                    </GroupBox>
-
-                    <GroupBox Header="NWN1 Settings">
-                        <StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <GroupBox Header="Game">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="100"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
-                                <Label Content="Log Folder:" Grid.Row="0"/>
-                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding LogFilePath}" Margin="0,2"/>
-                                <Button Grid.Row="0" Grid.Column="2" Content="Browse..."
-                                        Command="{Binding BrowseLogPathCommand}" Padding="8,2" Margin="4,2,0,2"/>
-                                <Label Content="Encoding:" Grid.Row="1"/>
-                                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding EncodingOptions}"
-                                          SelectedItem="{Binding LogEncoding}" Margin="0,2"/>
+                                <Label Content="Game:" Grid.Row="0"/>
+                                <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding GameOptions}"
+                                          SelectedItem="{Binding SelectedGame}" Margin="0,2"/>
+                                <Label Content="Language:" Grid.Row="1"/>
+                                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding LanguageDisplayNames}"
+                                          SelectedItem="{Binding SelectedLanguageDisplay}" Margin="0,2"/>
                             </Grid>
-                            <CheckBox Content="Read player choices" IsChecked="{Binding ReadPlayerChoices}" Margin="0,6,0,0"/>
-                            <CheckBox Content="Read system messages" IsChecked="{Binding ReadSystemMessages}" Margin="0,4,0,0"/>
-                        </StackPanel>
-                    </GroupBox>
-                </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="NWN1 Settings"
+                                  Visibility="{Binding IsNwn1, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Label Content="Log Folder:" Grid.Row="0"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding LogFilePath}" Margin="0,2"/>
+                                    <Button Grid.Row="0" Grid.Column="2" Content="Browse..."
+                                            Command="{Binding BrowseLogPathCommand}" Padding="8,2" Margin="4,2,0,2"/>
+                                    <Label Content="Encoding:" Grid.Row="1"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding EncodingOptions}"
+                                              SelectedItem="{Binding LogEncoding}" Margin="0,2"/>
+                                </Grid>
+                                <CheckBox Content="Read player choices" IsChecked="{Binding ReadPlayerChoices}" Margin="0,6,0,0"/>
+                                <CheckBox Content="Read system messages" IsChecked="{Binding ReadSystemMessages}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="BG:EE Settings"
+                                  Visibility="{Binding IsBgee, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="Game Path:"/>
+                                    <TextBox Grid.Column="1" Text="{Binding BgeeGamePath}" Margin="0,2"/>
+                                    <Button Grid.Column="2" Content="Browse..."
+                                            Command="{Binding BrowseBgeePathCommand}" Padding="8,2" Margin="4,2,0,2"/>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button Content="Install HearMe Mod" Command="{Binding InstallBgeeModCommand}"
+                                            Padding="8,4"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding BgeeModStatus}" Margin="0,4,0,0" Foreground="Gray"
+                                           TextWrapping="Wrap" FontSize="11"/>
+                                <CheckBox Content="Read player choices" IsChecked="{Binding ReadPlayerChoices}" Margin="0,6,0,0"/>
+                                <TextBlock Text="Note: BG:EE requires the HearMe Lua mod installed in the game's override folder. The mod intercepts dialog text and writes it to a log file."
+                                           Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
 
             <!-- Log Tab -->

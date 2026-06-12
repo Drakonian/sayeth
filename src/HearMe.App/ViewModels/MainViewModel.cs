@@ -7,6 +7,7 @@ using HearMe.Core.Config;
 using HearMe.Core.GameAdapter;
 using HearMe.Core.TextPipeline;
 using HearMe.Core.TTS;
+using HearMe.Games.BGEE;
 using HearMe.Games.NWN1;
 using HearMe.TTS.Kokoro;
 using HearMe.TTS.Piper;
@@ -37,18 +38,21 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     // General Settings
     private string _selectedLanguage = "en";
+    private string _selectedGame = "NWN1";
 
-    // NWN1 Settings
+    // Game Settings
     private string _logFilePath = "";
     private string _logEncoding = "auto";
     private bool _readPlayerChoices;
     private bool _readSystemMessages;
+    private string _bgeeGamePath = "";
+    private string _bgeeModStatus = "";
 
     // Runtime objects
     private ITtsEngine? _engine;
     private IDisposable? _engineDisposable;
     private TtsManager? _ttsManager;
-    private Nwn1Adapter? _adapter;
+    private IGameAdapter? _adapter;
     private TextPipeline? _pipeline;
 
     public MainViewModel()
@@ -70,6 +74,8 @@ public class MainViewModel : BaseViewModel, IDisposable
         DownloadPiperModelCommand = new AsyncRelayCommand(DownloadPiperModel);
         FetchPiperModelsCommand = new AsyncRelayCommand(FetchPiperModels);
         BrowseLogPathCommand = new RelayCommand(BrowseLogPath);
+        InstallBgeeModCommand = new RelayCommand(InstallBgeeMod);
+        BrowseBgeePathCommand = new RelayCommand(BrowseBgeePath);
 
         LoadFromConfig();
         RefreshVoices();
@@ -151,6 +157,20 @@ public class MainViewModel : BaseViewModel, IDisposable
     public bool ReadPlayerChoices { get => _readPlayerChoices; set => SetProperty(ref _readPlayerChoices, value); }
     public bool ReadSystemMessages { get => _readSystemMessages; set => SetProperty(ref _readSystemMessages, value); }
 
+    // Game selection
+    public string SelectedGame
+    {
+        get => _selectedGame;
+        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsBgee)); } }
+    }
+    public string[] GameOptions => ["NWN1", "BG:EE"];
+    public bool IsNwn1 => SelectedGame == "NWN1";
+    public bool IsBgee => SelectedGame == "BG:EE";
+
+    // BG:EE settings
+    public string BgeeGamePath { get => _bgeeGamePath; set => SetProperty(ref _bgeeGamePath, value); }
+    public string BgeeModStatus { get => _bgeeModStatus; set => SetProperty(ref _bgeeModStatus, value); }
+
     public ObservableCollection<string> DialogLog { get; } = new();
 
     // Commands
@@ -166,6 +186,8 @@ public class MainViewModel : BaseViewModel, IDisposable
     public ICommand DownloadPiperModelCommand { get; }
     public ICommand FetchPiperModelsCommand { get; }
     public ICommand BrowseLogPathCommand { get; }
+    public ICommand InstallBgeeModCommand { get; }
+    public ICommand BrowseBgeePathCommand { get; }
 
     private void LoadFromConfig()
     {
@@ -183,9 +205,39 @@ public class MainViewModel : BaseViewModel, IDisposable
 
         if (_config.AdapterSettings.TryGetValue("piperModel", out var pm))
             PiperModel = pm;
+        if (_config.AdapterSettings.TryGetValue("game", out var game))
+            _selectedGame = game;
+        OnPropertyChanged(nameof(SelectedGame));
+        OnPropertyChanged(nameof(IsNwn1));
+        OnPropertyChanged(nameof(IsBgee));
 
         LogFilePath = Nwn1Config.GetDefaultLogDirectory();
         LogEncoding = "auto";
+
+        // BG:EE: auto-detect game path
+        BgeeGamePath = _config.AdapterSettings.TryGetValue("bgeeGamePath", out var bgp) && !string.IsNullOrEmpty(bgp)
+            ? bgp
+            : BgeeConfig.DetectGamePath() ?? "";
+        UpdateBgeeModStatus();
+    }
+
+    private void UpdateBgeeModStatus()
+    {
+        if (string.IsNullOrEmpty(BgeeGamePath))
+            BgeeModStatus = "Game path not set.";
+        else if (!File.Exists(Path.Combine(BgeeGamePath, "Baldur.exe")))
+            BgeeModStatus = "Invalid game path (Baldur.exe not found).";
+        else if (!File.Exists(Path.Combine(BgeeGamePath, "override", "M_HM.lua")))
+            BgeeModStatus = "HearMe mod not installed. Click 'Install Mod'.";
+        else if (!File.Exists(Path.Combine(BgeeGamePath, "override", "UI.MENU")))
+            BgeeModStatus = "M_HM.lua installed. Launch BG:EE once and quit, then click Install again to patch UI.MENU.";
+        else
+        {
+            var uiContent = File.ReadAllText(Path.Combine(BgeeGamePath, "override", "UI.MENU"));
+            BgeeModStatus = uiContent.Contains("hearme_checkDialog")
+                ? "HearMe mod fully installed and patched."
+                : "UI.MENU exported but not patched. Click 'Install Mod' to patch it.";
+        }
     }
 
     private void OnLanguageChanged()
@@ -283,7 +335,7 @@ public class MainViewModel : BaseViewModel, IDisposable
                 InitAdapter();
             });
             IsRunning = true;
-            StatusText = "Running — listening for NWN1 dialog...";
+            StatusText = $"Running — listening for {SelectedGame} dialog...";
         }
         catch (Exception ex)
         {
@@ -294,7 +346,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     private void Stop()
     {
         _adapter?.Stop();
-        _adapter?.Dispose();
+        (_adapter as IDisposable)?.Dispose();
         _adapter = null;
         _ttsManager?.Stop();
         _engineDisposable?.Dispose();
@@ -434,27 +486,56 @@ public class MainViewModel : BaseViewModel, IDisposable
     private void InitAdapter()
     {
         var processors = new List<ITextProcessor> { new HtmlStripper(), new WhitespaceNormalizer() };
-        var dictPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "phonetic-nwn1.json");
-        if (File.Exists(dictPath))
-            processors.Insert(1, PhoneticReplacer.FromJsonFile(dictPath));
 
-        _pipeline = new TextPipeline(processors);
-
-        var voiceMapPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "voices-nwn1.json");
-        Dictionary<string, VoiceType>? voiceMap = null;
-        if (File.Exists(voiceMapPath))
-            voiceMap = Nwn1Adapter.LoadVoiceMap(voiceMapPath);
-
-        var nwn1Config = new Nwn1Config
+        if (SelectedGame == "BG:EE")
         {
-            Language = SelectedLanguage,
-            LogDirectoryPath = string.IsNullOrEmpty(LogFilePath) ? null : LogFilePath,
-            LogEncoding = LogEncoding,
-            ReadPlayerChoices = ReadPlayerChoices,
-            ReadSystemMessages = ReadSystemMessages
-        };
+            var dictPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "phonetic-common.json");
+            if (File.Exists(dictPath))
+                processors.Insert(1, PhoneticReplacer.FromJsonFile(dictPath));
 
-        _adapter = new Nwn1Adapter(nwn1Config, _pipeline, voiceMap);
+            _pipeline = new TextPipeline(processors);
+
+            var voiceMapPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "voices-bgee.json");
+            Dictionary<string, VoiceType>? voiceMap = null;
+            if (File.Exists(voiceMapPath))
+                voiceMap = BgeeAdapter.LoadVoiceMap(voiceMapPath);
+
+            var bgeeConfig = new BgeeConfig
+            {
+                GamePath = BgeeGamePath,
+                ReadPlayerChoices = ReadPlayerChoices
+            };
+
+            var bgeeAdapter = new BgeeAdapter(bgeeConfig, _pipeline, voiceMap);
+            bgeeAdapter.OnStatus = msg => Application.Current.Dispatcher.BeginInvoke(() =>
+                StatusText = msg);
+            _adapter = bgeeAdapter;
+        }
+        else
+        {
+            var dictPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "phonetic-nwn1.json");
+            if (File.Exists(dictPath))
+                processors.Insert(1, PhoneticReplacer.FromJsonFile(dictPath));
+
+            _pipeline = new TextPipeline(processors);
+
+            var voiceMapPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "voices-nwn1.json");
+            Dictionary<string, VoiceType>? voiceMap = null;
+            if (File.Exists(voiceMapPath))
+                voiceMap = Nwn1Adapter.LoadVoiceMap(voiceMapPath);
+
+            var nwn1Config = new Nwn1Config
+            {
+                Language = SelectedLanguage,
+                LogDirectoryPath = string.IsNullOrEmpty(LogFilePath) ? null : LogFilePath,
+                LogEncoding = LogEncoding,
+                ReadPlayerChoices = ReadPlayerChoices,
+                ReadSystemMessages = ReadSystemMessages
+            };
+
+            _adapter = new Nwn1Adapter(nwn1Config, _pipeline, voiceMap);
+        }
+
         _adapter.Start(OnTextEvent);
     }
 
@@ -486,6 +567,8 @@ public class MainViewModel : BaseViewModel, IDisposable
         _config.VoiceProfiles[VoiceType.Female] = new VoiceProfile { VoiceName = SelectedFemaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.VoiceProfiles[VoiceType.Narrator] = new VoiceProfile { VoiceName = SelectedNarratorVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.AdapterSettings["piperModel"] = PiperModel;
+        _config.AdapterSettings["game"] = SelectedGame;
+        _config.AdapterSettings["bgeeGamePath"] = BgeeGamePath;
 
         ConfigManager.Save(_config, _configPath);
         StatusText = "Config saved";
@@ -567,6 +650,118 @@ public class MainViewModel : BaseViewModel, IDisposable
         };
         if (dialog.ShowDialog() == true)
             LogFilePath = dialog.FolderName;
+    }
+
+    private void BrowseBgeePath()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Select BG:EE Installation Folder"
+        };
+        if (dialog.ShowDialog() == true)
+        {
+            BgeeGamePath = dialog.FolderName;
+            UpdateBgeeModStatus();
+        }
+    }
+
+    private void InstallBgeeMod()
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(BgeeGamePath))
+            {
+                BgeeModStatus = "Set the game path first.";
+                return;
+            }
+
+            var overrideDir = Path.Combine(BgeeGamePath, "override");
+            Directory.CreateDirectory(overrideDir);
+
+            // Step 1: Copy M_HM.lua
+            var modSource = Path.Combine(AppContext.BaseDirectory, "mods", "bgee", "override", "M_HM.lua");
+            if (!File.Exists(modSource))
+            {
+                BgeeModStatus = "Mod file not found in app directory.";
+                return;
+            }
+            File.Copy(modSource, Path.Combine(overrideDir, "M_HM.lua"), overwrite: true);
+
+            // Step 2: Check if UI.MENU exists (needs UI Edit Mode enabled first)
+            var uiMenuPath = Path.Combine(overrideDir, "UI.MENU");
+            if (!File.Exists(uiMenuPath))
+            {
+                // Enable UI Edit Mode in Baldur.lua so next launch exports UI.MENU
+                var baldurLua = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    "Baldur's Gate - Enhanced Edition", "Baldur.lua");
+                if (File.Exists(baldurLua))
+                {
+                    var content = File.ReadAllText(baldurLua);
+                    if (!content.Contains("UI Edit Mode"))
+                    {
+                        File.AppendAllText(baldurLua,
+                            "\nSetPrivateProfileString('Program Options','Debug Mode','1')\n" +
+                            "SetPrivateProfileString('Program Options','UI Edit Mode','1')\n");
+                    }
+                }
+                BgeeModStatus = "M_HM.lua installed. Launch BG:EE once and quit to export UI.MENU, then click Install again to patch it.";
+                return;
+            }
+
+            // Step 3: Patch UI.MENU to add hearme dialog hooks
+            PatchUiMenu(uiMenuPath);
+            BgeeModStatus = "HearMe mod fully installed!";
+        }
+        catch (Exception ex)
+        {
+            BgeeModStatus = $"Install failed: {ex.Message}";
+        }
+    }
+
+    private static void PatchUiMenu(string uiMenuPath)
+    {
+        var content = File.ReadAllText(uiMenuPath);
+
+        // Already patched?
+        if (content.Contains("hearme_captureDialog"))
+            return;
+
+        // Add hearme capture function before the closing backtick after getDialogEntryText
+        var funcCode = @"
+	-- HearMe TTS: capture dialog text changes
+	hearme_lastText = """"
+	hearme_seq = 0
+	function hearme_captureDialog()
+		local raw = worldNPCDialogText or """"
+		if raw ~= """" and raw ~= hearme_lastText then
+			hearme_lastText = raw
+			local clean = string.gsub(raw, ""%%^0x%%x%%x%%x%%x%%x%%x%%x%%x"", """")
+			clean = string.gsub(clean, ""%%^%%-"", "" "")
+			clean = string.gsub(clean, ""%%s+"", "" "")
+			clean = string.gsub(clean, ""^%%s+"", """")
+			clean = string.gsub(clean, ""%%s+$"", """")
+			if clean ~= """" then
+				hearme_seq = hearme_seq + 1
+				SetPrivateProfileString('HearMe', 'LastDialog', clean)
+				SetPrivateProfileString('HearMe', 'Seq', tostring(hearme_seq))
+			end
+		end
+	end";
+
+        // Insert function before the backtick that closes the Lua code block
+        // Find the pattern: getDialogEntryText function end followed by backtick
+        content = content.Replace(
+            "\treturn text\n\tend\n`",
+            "\treturn text\n\tend\n" + funcCode + "\n`");
+
+        // Hook the NPC dialog text display to call our capture function
+        // Using "X or Y" pattern: hearme_captureDialog() returns nil, so nil or worldNPCDialogText = worldNPCDialogText
+        content = content.Replace(
+            "text lua \"worldNPCDialogText\"",
+            "text lua \"hearme_captureDialog() or worldNPCDialogText\"");
+
+        File.WriteAllText(uiMenuPath, content);
     }
 
     public void Dispose()

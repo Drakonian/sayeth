@@ -10,6 +10,7 @@ public class KokoroEngine : ITtsEngine, IDisposable
     private KokoroTTS? _tts;
     private bool _disposed;
     private bool _isModelLoaded;
+    private SynthesisHandle? _currentHandle;
 
     public string Name => "Kokoro";
     public bool IsAvailable => true;
@@ -38,10 +39,7 @@ public class KokoroEngine : ITtsEngine, IDisposable
         if (string.IsNullOrWhiteSpace(text)) return;
         if (_tts == null) return;
 
-        Stop();
-
         var voiceName = !string.IsNullOrEmpty(profile.VoiceName) ? profile.VoiceName : "af_heart";
-        // Convert Rate (-10..10) to speed (0.5..2.0)
         var speed = 1.0f - (profile.Rate * 0.05f);
         speed = Math.Clamp(speed, 0.5f, 2.0f);
         var volume = Math.Clamp(profile.Volume / 100f, 0f, 1f);
@@ -53,19 +51,35 @@ public class KokoroEngine : ITtsEngine, IDisposable
             return;
         }
 
+        // Stop any current playback — SpeakFast also does this internally,
+        // but we abort playback handles explicitly for faster interruption
+        AbortCurrentPlayback();
+
         IsSpeaking = true;
         _tts.SetVolume(volume);
 
         var config = new KokoroTTSPipelineConfig { Speed = speed };
-        var handle = _tts.SpeakFast(text, voice, config);
+        _currentHandle = _tts.SpeakFast(text, voice, config);
 
-        handle.OnSpeechCompleted += _ => IsSpeaking = false;
-        handle.OnSpeechCanceled += _ => IsSpeaking = false;
+        _currentHandle.OnSpeechCompleted += _ => IsSpeaking = false;
+        _currentHandle.OnSpeechCanceled += _ => IsSpeaking = false;
     }
 
     public void Stop()
     {
+        AbortCurrentPlayback();
         IsSpeaking = false;
+    }
+
+    private void AbortCurrentPlayback()
+    {
+        // Abort all pending playback handles on the current synthesis
+        if (_currentHandle != null)
+        {
+            foreach (var ph in _currentHandle.ReadyPlaybackHandles)
+                ph.Abort();
+            _currentHandle = null;
+        }
         _tts?.StopPlayback();
     }
 

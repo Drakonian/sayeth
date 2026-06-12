@@ -1,3 +1,4 @@
+using HearMe.Core.GameAdapter;
 using HearMe.Games.NWN1;
 
 namespace HearMe.Games.NWN1.Tests;

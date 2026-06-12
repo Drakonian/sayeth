@@ -6,6 +6,7 @@
     <ProjectReference Include="..\HearMe.Games.NWN1\HearMe.Games.NWN1.csproj" />
     <ProjectReference Include="..\HearMe.TTS.Piper\HearMe.TTS.Piper.csproj" />
     <ProjectReference Include="..\HearMe.TTS.Kokoro\HearMe.TTS.Kokoro.csproj" />
+    <ProjectReference Include="..\HearMe.Games.BGEE\HearMe.Games.BGEE.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

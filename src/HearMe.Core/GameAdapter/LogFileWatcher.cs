@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace HearMe.Games.NWN1;
+namespace HearMe.Core.GameAdapter;
 
 public class LogFileWatcher : IDisposable
 {
