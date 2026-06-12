@@ -5,8 +5,12 @@ public class BgeeConfig
     public string? GamePath { get; set; }
     public string? LogDirectoryPath { get; set; }
     public string LogFileName { get; set; } = "hearme_dialog.log";
-    public bool ReadPlayerChoices { get; set; } = true;
+    // Player phrases are skipped by default — the player just clicked the
+    // reply, so hearing it again is usually noise
+    public bool ReadPlayerChoices { get; set; } = false;
     public bool ReadJournalEntries { get; set; } = false;
+    /// <summary>The protagonist's character name, for detecting the player's own dialog lines.</summary>
+    public string PlayerName { get; set; } = "PlayerName";
 
     public string GetLogFilePath()
     {

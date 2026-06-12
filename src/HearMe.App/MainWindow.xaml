@@ -74,8 +74,9 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="3" Grid.ColumnSpan="3" Margin="0,6,0,0"
+                                <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Margin="0,6,0,0"
                                            Text="No Piper voice models installed yet — click 'Install Piper' and 'Download Model' below, then the voices will appear here."
                                            Foreground="#FFB06000" FontSize="11" TextWrapping="Wrap">
                                     <TextBlock.Style>
@@ -111,6 +112,13 @@
                                 <Button Grid.Row="2" Grid.Column="2" Content="&#9654;"
                                         Command="{Binding TestNarratorVoiceCommand}"
                                         ToolTip="Test narrator voice" Padding="6,2" Margin="4,2,0,2" FontSize="10"/>
+                                <Label Content="Your Character:" Grid.Row="3"/>
+                                <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding AvailableVoices}"
+                                          SelectedItem="{Binding SelectedProtagonistVoice}" Margin="0,2"
+                                          ToolTip="Voice for your own dialog choices (requires 'Read player choices')"/>
+                                <Button Grid.Row="3" Grid.Column="2" Content="&#9654;"
+                                        Command="{Binding TestProtagonistVoiceCommand}"
+                                        ToolTip="Test your character's voice" Padding="6,2" Margin="4,2,0,2" FontSize="10"/>
                             </Grid>
                         </GroupBox>
 
@@ -250,10 +258,17 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
                                     <Label Content="Game Path:"/>
                                     <TextBox Grid.Column="1" Text="{Binding BgeeGamePath}" Margin="0,2"/>
                                     <Button Grid.Column="2" Content="Browse..."
                                             Command="{Binding BrowseBgeePathCommand}" Padding="8,2" Margin="4,2,0,2"/>
+                                    <Label Content="Player Name:" Grid.Row="1"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding BgeePlayerName}" Margin="0,2"
+                                             ToolTip="Your character's name as it appears in dialogues — used to recognize your own phrases"/>
                                 </Grid>
                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                     <Button Content="Install HearMe Mod" Command="{Binding InstallBgeeModCommand}"
@@ -261,7 +276,9 @@
                                 </StackPanel>
                                 <TextBlock Text="{Binding BgeeModStatus}" Margin="0,4,0,0" Foreground="Gray"
                                            TextWrapping="Wrap" FontSize="11"/>
-                                <CheckBox Content="Read player choices" IsChecked="{Binding ReadPlayerChoices}" Margin="0,6,0,0"/>
+                                <CheckBox Content="Read my character's phrases (off = skip them)"
+                                          IsChecked="{Binding ReadPlayerChoices}" Margin="0,6,0,0"
+                                          ToolTip="When unchecked, your own dialog choices are not read aloud"/>
                                 <TextBlock Text="Note: BG:EE dialog is read directly from the game's memory — no mod is required. The optional HearMe mod (experimental) additionally captures dialog via the game's UI scripting."
                                            Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
                             </StackPanel>

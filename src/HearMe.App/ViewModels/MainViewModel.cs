@@ -32,6 +32,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     private string _selectedMaleVoice = "";
     private string _selectedFemaleVoice = "";
     private string _selectedNarratorVoice = "";
+    private string _selectedProtagonistVoice = "";
     private int _speechRate;
     private int _speechVolume = 100;
     private string _piperModel = "en_US-lessac-medium";
@@ -48,6 +49,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     private bool _readSystemMessages;
     private string _bgeeGamePath = "";
     private string _bgeeModStatus = "";
+    private string _bgeePlayerName = "PlayerName";
 
     // Runtime objects
     private ITtsEngine? _engine;
@@ -69,6 +71,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         TestMaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Male));
         TestFemaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Female));
         TestNarratorVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Narrator));
+        TestProtagonistVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Protagonist));
         SaveCommand = new RelayCommand(SaveConfig);
         InstallPiperCommand = new AsyncRelayCommand(InstallPiper);
         DownloadPiperModelCommand = new AsyncRelayCommand(DownloadPiperModel);
@@ -112,6 +115,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public string SelectedMaleVoice { get => _selectedMaleVoice; set => SetProperty(ref _selectedMaleVoice, value); }
     public string SelectedFemaleVoice { get => _selectedFemaleVoice; set => SetProperty(ref _selectedFemaleVoice, value); }
     public string SelectedNarratorVoice { get => _selectedNarratorVoice; set => SetProperty(ref _selectedNarratorVoice, value); }
+    public string SelectedProtagonistVoice { get => _selectedProtagonistVoice; set => SetProperty(ref _selectedProtagonistVoice, value); }
     public int SpeechRate { get => _speechRate; set => SetProperty(ref _speechRate, value); }
     public int SpeechVolume { get => _speechVolume; set => SetProperty(ref _speechVolume, value); }
 
@@ -174,6 +178,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     // BG:EE settings
     public string BgeeGamePath { get => _bgeeGamePath; set => SetProperty(ref _bgeeGamePath, value); }
     public string BgeeModStatus { get => _bgeeModStatus; set => SetProperty(ref _bgeeModStatus, value); }
+    public string BgeePlayerName { get => _bgeePlayerName; set => SetProperty(ref _bgeePlayerName, value); }
 
     public ObservableCollection<string> DialogLog { get; } = new();
 
@@ -184,6 +189,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public ICommand TestMaleVoiceCommand { get; }
     public ICommand TestFemaleVoiceCommand { get; }
     public ICommand TestNarratorVoiceCommand { get; }
+    public ICommand TestProtagonistVoiceCommand { get; }
     public ICommand SaveCommand { get; }
     public ICommand InstallPiperCommand { get; }
     public ICommand DownloadPiperModelCommand { get; }
@@ -205,6 +211,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         if (_config.VoiceProfiles.TryGetValue(VoiceType.Male, out var mp)) SelectedMaleVoice = mp.VoiceName;
         if (_config.VoiceProfiles.TryGetValue(VoiceType.Female, out var fp)) SelectedFemaleVoice = fp.VoiceName;
         if (_config.VoiceProfiles.TryGetValue(VoiceType.Narrator, out var nrp)) SelectedNarratorVoice = nrp.VoiceName;
+        if (_config.VoiceProfiles.TryGetValue(VoiceType.Protagonist, out var pp)) SelectedProtagonistVoice = pp.VoiceName;
 
         if (_config.AdapterSettings.TryGetValue("piperModel", out var pm))
             PiperModel = pm;
@@ -229,6 +236,8 @@ public class MainViewModel : BaseViewModel, IDisposable
         BgeeGamePath = _config.AdapterSettings.TryGetValue("bgeeGamePath", out var bgp) && !string.IsNullOrEmpty(bgp)
             ? bgp
             : BgeeConfig.DetectGamePath() ?? "";
+        if (_config.AdapterSettings.TryGetValue("bgeePlayerName", out var bpn) && !string.IsNullOrEmpty(bpn))
+            BgeePlayerName = bpn;
         UpdateBgeeModStatus();
     }
 
@@ -348,6 +357,12 @@ public class MainViewModel : BaseViewModel, IDisposable
                 SelectedNarratorVoice = first;
             }
         }
+
+        if (AvailableVoices.Count > 0 && (string.IsNullOrEmpty(SelectedProtagonistVoice)
+            || !AvailableVoices.Contains(SelectedProtagonistVoice)))
+        {
+            SelectedProtagonistVoice = SelectedMaleVoice;
+        }
     }
 
     private async Task StartAsync()
@@ -397,7 +412,13 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private async Task TestVoiceForRole(VoiceType role)
     {
-        var label = role switch { VoiceType.Male => "Male", VoiceType.Female => "Female", _ => "Narrator" };
+        var label = role switch
+        {
+            VoiceType.Male => "Male",
+            VoiceType.Female => "Female",
+            VoiceType.Protagonist => "Your Character",
+            _ => "Narrator"
+        };
         IsBusy = true;
         try
         {
@@ -533,7 +554,9 @@ public class MainViewModel : BaseViewModel, IDisposable
             new VoiceProfile { VoiceName = SelectedFemaleVoice, Rate = SpeechRate, Volume = SpeechVolume });
         _ttsManager.SetVoiceProfile(VoiceType.Narrator,
             new VoiceProfile { VoiceName = SelectedNarratorVoice, Rate = SpeechRate, Volume = SpeechVolume });
-        _ttsManager.SetVoiceProfile(VoiceType.Protagonist, maleProfile);
+        _ttsManager.SetVoiceProfile(VoiceType.Protagonist, string.IsNullOrEmpty(SelectedProtagonistVoice)
+            ? maleProfile
+            : new VoiceProfile { VoiceName = SelectedProtagonistVoice, Rate = SpeechRate, Volume = SpeechVolume });
     }
 
     private void InitAdapter()
@@ -556,7 +579,8 @@ public class MainViewModel : BaseViewModel, IDisposable
             var bgeeConfig = new BgeeConfig
             {
                 GamePath = BgeeGamePath,
-                ReadPlayerChoices = ReadPlayerChoices
+                ReadPlayerChoices = ReadPlayerChoices,
+                PlayerName = string.IsNullOrWhiteSpace(BgeePlayerName) ? "PlayerName" : BgeePlayerName.Trim()
             };
 
             var bgeeAdapter = new BgeeAdapter(bgeeConfig, _pipeline, voiceMap);
@@ -619,9 +643,12 @@ public class MainViewModel : BaseViewModel, IDisposable
         _config.VoiceProfiles[VoiceType.Male] = new VoiceProfile { VoiceName = SelectedMaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.VoiceProfiles[VoiceType.Female] = new VoiceProfile { VoiceName = SelectedFemaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.VoiceProfiles[VoiceType.Narrator] = new VoiceProfile { VoiceName = SelectedNarratorVoice, Rate = SpeechRate, Volume = SpeechVolume };
+        if (!string.IsNullOrEmpty(SelectedProtagonistVoice))
+            _config.VoiceProfiles[VoiceType.Protagonist] = new VoiceProfile { VoiceName = SelectedProtagonistVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.AdapterSettings["piperModel"] = PiperModel;
         _config.AdapterSettings["game"] = SelectedGame;
         _config.AdapterSettings["bgeeGamePath"] = BgeeGamePath;
+        _config.AdapterSettings["bgeePlayerName"] = BgeePlayerName;
         _config.AdapterSettings["nwn1LogFolder"] = LogFilePath;
         _config.AdapterSettings["nwn1LogEncoding"] = LogEncoding;
         _config.AdapterSettings["readPlayerChoices"] = ReadPlayerChoices.ToString();

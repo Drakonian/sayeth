@@ -11,8 +11,9 @@ public class BgeeConfigTests
         Assert.Null(config.GamePath);
         Assert.Null(config.LogDirectoryPath);
         Assert.Equal("hearme_dialog.log", config.LogFileName);
-        Assert.True(config.ReadPlayerChoices);
+        Assert.False(config.ReadPlayerChoices);
         Assert.False(config.ReadJournalEntries);
+        Assert.Equal("PlayerName", config.PlayerName);
     }
 
     [Fact]

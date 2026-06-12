@@ -59,7 +59,9 @@ public class BgeeTextParserTests
     [Fact]
     public void Parse_PlayerReply()
     {
-        var result = Parser.Parse("[2026-03-22 12:00:00] [REPLY] I will help you.");
+        _config.ReadPlayerChoices = true;
+        var parser = new BgeeTextParser(_config);
+        var result = parser.Parse("[2026-03-22 12:00:00] [REPLY] I will help you.");
         Assert.NotNull(result);
         Assert.Equal("I will help you.", result.Text);
         Assert.Equal(VoiceType.Protagonist, result.SuggestedVoice);

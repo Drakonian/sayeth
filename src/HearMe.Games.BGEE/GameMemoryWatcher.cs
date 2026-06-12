@@ -6,24 +6,35 @@ namespace HearMe.Games.BGEE;
 
 /// <summary>
 /// Reads BG:EE dialog text directly from game memory in real-time.
-/// Uses a 2-tier strategy:
-///   1. Re-scan the cached memory region (~1-5ms) — BG:EE reallocates the
-///      dialog string when it changes, but it usually stays in the same region
-///   2. Full memory scan (~50-200ms, only when the region cache misses)
+///
+/// BG:EE keeps many copies of the message-window history alive at once and
+/// allocates new copies (often in different heap regions) as lines are added.
+/// No single copy can be trusted to be "the" current one — a stale copy can
+/// momentarily be the longest — so every changed copy is reported and the
+/// adapter de-duplicates at the line level. Strategy:
+///   1. Re-scan the handful of regions that recently contained copies
+///      (~1-10ms) — new copies usually land in the same heap segments
+///   2. Full memory scan (~300ms) when the candidates yield nothing new for a
+///      while, because copies can move to regions we have never seen
+/// A blob is reported once per distinct content (byte hash). The first full
+/// scan is the baseline: its blobs are reported with isBaseline=true so the
+/// existing history is recorded without being spoken.
 /// </summary>
 public class GameMemoryWatcher : IDisposable
 {
-    private readonly Action<string> _onNewDialog;
+    private readonly Action<string, bool> _onBlob;
     private readonly int _pollIntervalMs;
     private Timer? _pollTimer;
-    private string _lastDialog = "";
     private int _polling;
     private bool _disposed;
 
-    private IntPtr _cachedRegionBase = IntPtr.Zero;
-    private long _cachedRegionSize;
+    private readonly HashSet<long> _seenHashes = new();
+    private readonly List<(IntPtr Base, long Size)> _candidateRegions = new();
+    private bool _baselined;
+    private bool _resetThisScan;
+    private int _historicalMaxLen;
+    private int _unchangedPolls;
     private byte[] _scanBuffer = [];
-    private int _scanCount;
     private IntPtr _processHandle = IntPtr.Zero;
     private int _processPid;
 
@@ -54,13 +65,27 @@ public class GameMemoryWatcher : IDisposable
     private const uint PROCESS_VM_READ = 0x0010;
     private const uint PROCESS_QUERY_INFORMATION = 0x0400;
     private const uint MEM_COMMIT = 0x1000;
-    private const int MAX_READ_BYTES = 4_000_000;
+    private const int CHUNK_BYTES = 4_000_000;
+    // Overlap consecutive chunks by the max string length so a string spanning
+    // a chunk boundary is still seen whole in the next chunk
+    private const int MAX_STRING_BYTES = 65_536;
+    // History copies always contain "Name^-: " markers and grow long quickly;
+    // this filters out short UI strings that merely share the color-code format
+    private const int MIN_BLOB_BYTES = 150;
+    private static readonly byte[] SpeakerMarker = "^-: "u8.ToArray();
+    private const int MAX_CANDIDATE_REGIONS = 4;
+    // Full scan cadence while nothing changes: at 100ms polls this is ~2s, the
+    // worst-case delay before dialog in a brand-new region is heard
+    private const int FULL_SCAN_AFTER_UNCHANGED_POLLS = 20;
 
     public Action<string>? OnStatus { get; set; }
 
-    public GameMemoryWatcher(Action<string> onNewDialog, int pollIntervalMs = 100)
+    /// <summary>Fired when the game session changed (process restart or message window reset).</summary>
+    public Action? OnSessionReset { get; set; }
+
+    public GameMemoryWatcher(Action<string, bool> onBlob, int pollIntervalMs = 100)
     {
-        _onNewDialog = onNewDialog;
+        _onBlob = onBlob;
         _pollIntervalMs = pollIntervalMs;
     }
 
@@ -91,39 +116,30 @@ public class GameMemoryWatcher : IDisposable
             var h = EnsureProcessHandle();
             if (h == IntPtr.Zero) return;
 
-            string? dialog = null;
+            var wasBaselined = _baselined;
+            _resetThisScan = false;
+            var newBlobs = new List<string>();
 
-            // Tier 1: re-scan the cached region for the longest ^0x string (~1-5ms)
-            if (_cachedRegionBase != IntPtr.Zero)
+            foreach (var (regionBase, regionSize) in _candidateRegions.ToArray())
+                ScanRegion(h, regionBase, regionSize, newBlobs);
+
+            if (newBlobs.Count == 0)
             {
-                var size = (int)Math.Min(_cachedRegionSize, MAX_READ_BYTES);
-                var buffer = RentBuffer(size);
-                if (ReadProcessMemory(h, _cachedRegionBase, buffer, size, out var read) && read > 100)
+                _unchangedPolls++;
+                if (_candidateRegions.Count == 0 || _unchangedPolls >= FULL_SCAN_AFTER_UNCHANGED_POLLS)
                 {
-                    var (text, _) = FindLongestColorString(buffer, read);
-                    if (text != null)
-                        dialog = text;
+                    _unchangedPolls = 0;
+                    FullScan(h, newBlobs);
                 }
-                if (dialog == null)
-                    _cachedRegionBase = IntPtr.Zero;
             }
-
-            // Tier 2: full scan (slow, only when region cache is empty)
-            if (dialog == null)
+            else
             {
-                FullScan(h, out dialog);
+                _unchangedPolls = 0;
             }
 
-            if (dialog != null && dialog != _lastDialog)
-            {
-                var newPart = dialog;
-                if (_lastDialog.Length > 0 && dialog.StartsWith(_lastDialog))
-                    newPart = dialog[_lastDialog.Length..];
-                _lastDialog = dialog;
-
-                if (!string.IsNullOrWhiteSpace(newPart))
-                    _onNewDialog(newPart);
-            }
+            var isBaseline = !wasBaselined || _resetThisScan;
+            foreach (var blob in newBlobs)
+                _onBlob(blob, isBaseline);
         }
         catch { }
         finally
@@ -141,11 +157,70 @@ public class GameMemoryWatcher : IDisposable
         return _scanBuffer;
     }
 
-    private void FullScan(IntPtr h, out string? result)
+    private struct ScanStats
     {
-        result = null;
+        public int MaxLen;
+        public long MinOffset;
+        public long MaxOffset;
+    }
+
+    /// <summary>
+    /// Scans one address window in overlapping chunks, adding blobs with
+    /// unseen content to <paramref name="sink"/>. Reports the longest admitted
+    /// blob (seen or not) and the offset range where blobs were found, so the
+    /// caller can rank and narrow candidate windows.
+    /// </summary>
+    private ScanStats ScanRegion(IntPtr h, IntPtr regionBase, long regionSize, List<string> sink)
+    {
+        var stats = new ScanStats { MinOffset = -1 };
+        long offset = 0;
+
+        while (offset < regionSize)
+        {
+            var size = (int)Math.Min(regionSize - offset, CHUNK_BYTES);
+            var buffer = RentBuffer(size);
+            if (!ReadProcessMemory(h, (IntPtr)((long)regionBase + offset), buffer, size, out var read) || read < 100)
+                break;
+
+            for (int i = 0; i < read - 20; i++)
+            {
+                // Look for ^0x (0x5E 0x30 0x78)
+                if (buffer[i] != 0x5E || buffer[i + 1] != 0x30 || buffer[i + 2] != 0x78)
+                    continue;
+
+                int start = i;
+                while (start > 0 && buffer[start - 1] != 0) start--;
+                if (buffer[start] != 0x5E) { i++; continue; }
+
+                int end = i + 3;
+                while (end < read && buffer[end] != 0) end++;
+
+                int strLen = end - start;
+                i = end;
+                if (strLen < MIN_BLOB_BYTES || strLen > MAX_STRING_BYTES) continue;
+                if (!ContainsMarker(buffer, start, end)) continue;
+
+                if (strLen > stats.MaxLen) stats.MaxLen = strLen;
+                if (stats.MinOffset < 0 || offset + start < stats.MinOffset) stats.MinOffset = offset + start;
+                if (offset + end > stats.MaxOffset) stats.MaxOffset = offset + end;
+
+                var hash = Fnv1a(buffer, start, strLen);
+                if (_seenHashes.Add(hash))
+                    sink.Add(Encoding.UTF8.GetString(buffer, start, strLen));
+            }
+
+            if (offset + size >= regionSize) break;
+            offset += size - MAX_STRING_BYTES;
+        }
+
+        return stats;
+    }
+
+    private void FullScan(IntPtr h, List<string> sink)
+    {
+        var candidates = new List<(IntPtr Base, long Size, int MaxLen)>();
+        int maxLenThisScan = 0;
         long address = 0;
-        int bestLen = 0;
 
         while (address < 0x7FFFFFFFFFFF)
         {
@@ -159,67 +234,65 @@ public class GameMemoryWatcher : IDisposable
                 && regionSize > 1000 && regionSize < 50_000_000
                 && (mbi.Type == 0x20000 || mbi.Type == 0x40000))
             {
-                var size = (int)Math.Min(regionSize, MAX_READ_BYTES);
-                var buffer = RentBuffer(size);
-                if (ReadProcessMemory(h, mbi.BaseAddress, buffer, size, out var read) && read > 100)
+                var stats = ScanRegion(h, mbi.BaseAddress, regionSize, sink);
+                if (stats.MaxLen > 0)
                 {
-                    var (text, _) = FindLongestColorString(buffer, read);
-                    if (text != null && text.Length > bestLen)
-                    {
-                        result = text;
-                        bestLen = text.Length;
-                        _cachedRegionBase = mbi.BaseAddress;
-                        _cachedRegionSize = regionSize;
-                    }
+                    // Candidate windows cover where blobs actually live plus
+                    // headroom for growth — re-scanning whole multi-MB regions
+                    // every 100ms poll would be too expensive
+                    var windowStart = Math.Max(0, stats.MinOffset - 1_000_000);
+                    var windowEnd = Math.Min(regionSize, stats.MaxOffset + 3_000_000);
+                    candidates.Add(((IntPtr)((long)mbi.BaseAddress + windowStart), windowEnd - windowStart, stats.MaxLen));
+                    if (stats.MaxLen > maxLenThisScan) maxLenThisScan = stats.MaxLen;
                 }
             }
 
             address = (long)mbi.BaseAddress + regionSize;
         }
 
-        if (result != null)
+        _candidateRegions.Clear();
+        _candidateRegions.AddRange(candidates
+            .OrderByDescending(c => c.MaxLen)
+            .Take(MAX_CANDIDATE_REGIONS)
+            .Select(c => (c.Base, c.Size)));
+
+        // History halving its size means the message window was reset (e.g. a
+        // save was loaded) — re-baseline so old lines aren't suppressed by
+        // inflated counts and current content isn't re-read
+        if (_historicalMaxLen >= 400 && maxLenThisScan < _historicalMaxLen / 2)
         {
-            _scanCount++;
-            OnStatus?.Invoke($"Found dialog (scan #{_scanCount})");
+            _resetThisScan = true;
+            _historicalMaxLen = maxLenThisScan;
+            OnSessionReset?.Invoke();
+            OnStatus?.Invoke("Game session reset detected — re-baselining dialog history");
         }
+        else if (maxLenThisScan > _historicalMaxLen)
+        {
+            _historicalMaxLen = maxLenThisScan;
+        }
+
+        _baselined = true;
     }
 
-    private static (string? Text, int Offset) FindLongestColorString(byte[] buffer, int length)
+    private static bool ContainsMarker(byte[] buffer, int start, int end)
     {
-        string? best = null;
-        int bestOffset = 0;
-        int bestLen = 0;
-
-        for (int i = 0; i < length - 20; i++)
+        for (int i = start; i <= end - SpeakerMarker.Length; i++)
         {
-            // Look for ^0x (0x5E 0x30 0x78)
-            if (buffer[i] != 0x5E || buffer[i + 1] != 0x30 || buffer[i + 2] != 0x78)
-                continue;
-
-            // Find string start (null terminator before)
-            int start = i;
-            while (start > 0 && buffer[start - 1] != 0) start--;
-
-            // Must start with ^0x
-            if (buffer[start] != 0x5E) { i++; continue; }
-
-            // Find string end
-            int end = i + 3;
-            while (end < length && buffer[end] != 0) end++;
-
-            int strLen = end - start;
-            if (strLen < 20 || strLen > 10000) { i = end; continue; }
-
-            if (strLen > bestLen)
-            {
-                best = Encoding.UTF8.GetString(buffer, start, strLen);
-                bestOffset = start;
-                bestLen = strLen;
-            }
-            i = end;
+            if (buffer[i] == SpeakerMarker[0]
+                && buffer[i + 1] == SpeakerMarker[1]
+                && buffer[i + 2] == SpeakerMarker[2]
+                && buffer[i + 3] == SpeakerMarker[3])
+                return true;
         }
+        return false;
+    }
 
-        return (best, bestOffset);
+    private static long Fnv1a(byte[] buffer, int start, int length)
+    {
+        ulong hash = 14695981039346656037;
+        for (int i = start; i < start + length; i++)
+            hash = (hash ^ buffer[i]) * 1099511628211;
+        return unchecked((long)hash);
     }
 
     private static bool IsReadable(uint p) =>
@@ -233,8 +306,11 @@ public class GameMemoryWatcher : IDisposable
             catch { }
             CloseHandle(_processHandle);
             _processHandle = IntPtr.Zero;
-            _cachedRegionBase = IntPtr.Zero;
-            _lastDialog = "";
+            _candidateRegions.Clear();
+            _seenHashes.Clear();
+            _baselined = false;
+            _historicalMaxLen = 0;
+            OnSessionReset?.Invoke();
         }
 
         var procs = Process.GetProcessesByName("Baldur");
