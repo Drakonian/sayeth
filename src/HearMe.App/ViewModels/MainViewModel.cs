@@ -50,6 +50,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     private string _bgeeGamePath = "";
     private string _bgeeModStatus = "";
     private string _bgeePlayerName = "PlayerName";
+    private string _bg2eePlayerName = "PlayerName";
 
     // Runtime objects
     private ITtsEngine? _engine;
@@ -169,16 +170,20 @@ public class MainViewModel : BaseViewModel, IDisposable
     public string SelectedGame
     {
         get => _selectedGame;
-        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsBgee)); } }
+        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsBgee)); OnPropertyChanged(nameof(IsBg2ee)); } }
     }
-    public string[] GameOptions => ["NWN1", "BG:EE"];
+    public string[] GameOptions => ["NWN1", "BG:EE", "BG2:EE"];
     public bool IsNwn1 => SelectedGame == "NWN1";
     public bool IsBgee => SelectedGame == "BG:EE";
+    public bool IsBg2ee => SelectedGame == "BG2:EE";
 
     // BG:EE settings
     public string BgeeGamePath { get => _bgeeGamePath; set => SetProperty(ref _bgeeGamePath, value); }
     public string BgeeModStatus { get => _bgeeModStatus; set => SetProperty(ref _bgeeModStatus, value); }
     public string BgeePlayerName { get => _bgeePlayerName; set => SetProperty(ref _bgeePlayerName, value); }
+
+    // BG2:EE settings — BG2 dialog is read from process memory (no mod / game path needed)
+    public string Bg2eePlayerName { get => _bg2eePlayerName; set => SetProperty(ref _bg2eePlayerName, value); }
 
     public ObservableCollection<string> DialogLog { get; } = new();
 
@@ -220,6 +225,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         OnPropertyChanged(nameof(SelectedGame));
         OnPropertyChanged(nameof(IsNwn1));
         OnPropertyChanged(nameof(IsBgee));
+        OnPropertyChanged(nameof(IsBg2ee));
 
         LogFilePath = _config.AdapterSettings.TryGetValue("nwn1LogFolder", out var lf) && !string.IsNullOrEmpty(lf)
             ? lf
@@ -238,6 +244,8 @@ public class MainViewModel : BaseViewModel, IDisposable
             : BgeeConfig.DetectGamePath() ?? "";
         if (_config.AdapterSettings.TryGetValue("bgeePlayerName", out var bpn) && !string.IsNullOrEmpty(bpn))
             BgeePlayerName = bpn;
+        if (_config.AdapterSettings.TryGetValue("bg2eePlayerName", out var b2pn) && !string.IsNullOrEmpty(b2pn))
+            Bg2eePlayerName = b2pn;
         UpdateBgeeModStatus();
     }
 
@@ -563,7 +571,9 @@ public class MainViewModel : BaseViewModel, IDisposable
     {
         var processors = new List<ITextProcessor> { new HtmlStripper(), new WhitespaceNormalizer() };
 
-        if (SelectedGame == "BG:EE")
+        // BG:EE and BG2:EE share the Infinity Engine adapter; only the voice map,
+        // display name, and protagonist name differ.
+        if (SelectedGame is "BG:EE" or "BG2:EE")
         {
             var dictPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "phonetic-common.json");
             if (File.Exists(dictPath))
@@ -571,16 +581,19 @@ public class MainViewModel : BaseViewModel, IDisposable
 
             _pipeline = new TextPipeline(processors);
 
-            var voiceMapPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "voices-bgee.json");
+            var voiceMapFile = IsBg2ee ? "voices-bg2ee.json" : "voices-bgee.json";
+            var voiceMapPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", voiceMapFile);
             Dictionary<string, VoiceType>? voiceMap = null;
             if (File.Exists(voiceMapPath))
                 voiceMap = BgeeAdapter.LoadVoiceMap(voiceMapPath);
 
+            var playerName = IsBg2ee ? Bg2eePlayerName : BgeePlayerName;
             var bgeeConfig = new BgeeConfig
             {
+                GameName = IsBg2ee ? "Baldur's Gate II: Enhanced Edition" : "Baldur's Gate: Enhanced Edition",
                 GamePath = BgeeGamePath,
                 ReadPlayerChoices = ReadPlayerChoices,
-                PlayerName = string.IsNullOrWhiteSpace(BgeePlayerName) ? "PlayerName" : BgeePlayerName.Trim()
+                PlayerName = string.IsNullOrWhiteSpace(playerName) ? "PlayerName" : playerName.Trim()
             };
 
             var bgeeAdapter = new BgeeAdapter(bgeeConfig, _pipeline, voiceMap);
@@ -649,6 +662,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         _config.AdapterSettings["game"] = SelectedGame;
         _config.AdapterSettings["bgeeGamePath"] = BgeeGamePath;
         _config.AdapterSettings["bgeePlayerName"] = BgeePlayerName;
+        _config.AdapterSettings["bg2eePlayerName"] = Bg2eePlayerName;
         _config.AdapterSettings["nwn1LogFolder"] = LogFilePath;
         _config.AdapterSettings["nwn1LogEncoding"] = LogEncoding;
         _config.AdapterSettings["readPlayerChoices"] = ReadPlayerChoices.ToString();

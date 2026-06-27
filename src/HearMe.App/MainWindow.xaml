@@ -283,6 +283,29 @@
                                            Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
                             </StackPanel>
                         </GroupBox>
+
+                        <GroupBox Header="BG2:EE Settings"
+                                  Visibility="{Binding IsBg2ee, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Label Content="Player Name:"/>
+                                    <TextBox Grid.Column="1" Text="{Binding Bg2eePlayerName}" Margin="0,2"
+                                             ToolTip="Your character's name as it appears in dialogues — used to recognize your own phrases"/>
+                                </Grid>
+                                <CheckBox Content="Read my character's phrases (off = skip them)"
+                                          IsChecked="{Binding ReadPlayerChoices}" Margin="0,6,0,0"
+                                          ToolTip="When unchecked, your own dialog choices are not read aloud"/>
+                                <TextBlock Text="Note: BG2:EE dialog is read directly from the game's memory — start Baldur's Gate II: EE and press Start. Same Infinity Engine as BG:EE, so no mod or game path is required."
+                                           Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </GroupBox>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

@@ -74,9 +74,9 @@ public class GameMemoryWatcher : IDisposable
     private const int MIN_BLOB_BYTES = 150;
     private static readonly byte[] SpeakerMarker = "^-: "u8.ToArray();
     private const int MAX_CANDIDATE_REGIONS = 4;
-    // Full scan cadence while nothing changes: at 100ms polls this is ~2s, the
+    // Full scan cadence while nothing changes: at 100ms polls this is ~1s, the
     // worst-case delay before dialog in a brand-new region is heard
-    private const int FULL_SCAN_AFTER_UNCHANGED_POLLS = 20;
+    private const int FULL_SCAN_AFTER_UNCHANGED_POLLS = 10;
 
     public Action<string>? OnStatus { get; set; }
 

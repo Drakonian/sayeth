@@ -2,6 +2,13 @@ namespace HearMe.Games.BGEE;
 
 public class BgeeConfig
 {
+    /// <summary>
+    /// Display name of the Infinity Engine game this config drives. BG:EE and
+    /// BG2:EE share the same engine, message-window memory format, and
+    /// "Baldur.exe" process, so one adapter serves both — only the name, voice
+    /// map, and default install path differ.
+    /// </summary>
+    public string GameName { get; set; } = "Baldur's Gate: Enhanced Edition";
     public string? GamePath { get; set; }
     public string? LogDirectoryPath { get; set; }
     public string LogFileName { get; set; } = "hearme_dialog.log";
@@ -45,6 +52,28 @@ public class BgeeConfig
         var gogPath = @"C:\GOG Games\Baldur's Gate Enhanced Edition";
         if (File.Exists(Path.Combine(gogPath, "Baldur.exe")))
             return gogPath;
+
+        return null;
+    }
+
+    /// <summary>Locates a Baldur's Gate II: Enhanced Edition install. Same engine and
+    /// "Baldur.exe" as BG:EE, but a different folder name.</summary>
+    public static string? DetectGamePath2()
+    {
+        string[] candidates =
+        [
+            @"C:\Program Files (x86)\Steam\steamapps\common\Baldur's Gate II Enhanced Edition",
+            @"D:\SteamLibrary\steamapps\common\Baldur's Gate II Enhanced Edition",
+            @"D:\Steam\steamapps\common\Baldur's Gate II Enhanced Edition",
+            @"E:\SteamLibrary\steamapps\common\Baldur's Gate II Enhanced Edition",
+            @"C:\GOG Games\Baldur's Gate II Enhanced Edition",
+        ];
+
+        foreach (var path in candidates)
+        {
+            if (File.Exists(Path.Combine(path, "Baldur.exe")))
+                return path;
+        }
 
         return null;
     }

@@ -5,6 +5,16 @@ namespace HearMe.Games.BGEE.Tests;
 public class BgeeAdapterParseTests
 {
     [Fact]
+    public void GameName_ReflectsConfig()
+    {
+        var bg1 = new BgeeAdapter(new BgeeConfig());
+        var bg2 = new BgeeAdapter(new BgeeConfig { GameName = "Baldur's Gate II: Enhanced Edition" });
+
+        Assert.Equal("Baldur's Gate: Enhanced Edition", bg1.GameName);
+        Assert.Equal("Baldur's Gate II: Enhanced Edition", bg2.GameName);
+    }
+
+    [Fact]
     public void ParseColorDialog_FullExchange_ReturnsAllPairsInOrder()
     {
         // Format as captured from live game memory

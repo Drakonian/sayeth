@@ -26,7 +26,7 @@ public class BgeeAdapter : IGameAdapter, IDisposable
     private Action<ITextEvent>? _onText;
     private bool _disposed;
 
-    public string GameName => "Baldur's Gate: Enhanced Edition";
+    public string GameName => _config.GameName;
 
     public BgeeAdapter(BgeeConfig config, TextPipeline? textPipeline = null, Dictionary<string, VoiceType>? voiceMap = null)
     {

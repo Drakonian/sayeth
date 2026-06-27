@@ -48,7 +48,7 @@ dotnet test tests/HearMe.Games.NWN1.Tests
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 ```
 
-**Test counts:** 202 total (86 Core + 91 NWN1 + 25 BGEE)
+**Test counts:** 261 total (114 Core + 91 NWN1 + 56 BGEE)
 
 ## Publish
 
@@ -78,20 +78,21 @@ HearMe.sln
 |   |-- HearMe.TTS.Piper         net8.0            Piper neural TTS provider
 |   |-- HearMe.TTS.Kokoro        net8.0            Kokoro neural TTS provider
 |   |-- HearMe.Games.NWN1        net8.0            Neverwinter Nights 1 EE adapter
-|   |-- HearMe.Games.BGEE        net8.0            Baldur's Gate EE adapter (experimental)
+|   |-- HearMe.Games.BGEE        net8.0            Infinity Engine EE adapter — BG:EE + BG2:EE (experimental)
 |   |-- HearMe.Host              net8.0-windows    Console host app
 |   |-- HearMe.App               net8.0-windows    WPF settings UI app
 |
 |-- tests/
-|   |-- HearMe.Core.Tests        net8.0            86 tests (pipeline, TtsManager, config, PiperEngine)
+|   |-- HearMe.Core.Tests        net8.0            114 tests (pipeline, TtsManager, config, Piper/Supertonic engines)
 |   |-- HearMe.Games.NWN1.Tests  net8.0            91 tests (parser, watcher, combat filter, segments, adapter)
-|   |-- HearMe.Games.BGEE.Tests  net8.0            25 tests (parser, config)
+|   |-- HearMe.Games.BGEE.Tests  net8.0            56 tests (parser, config, line tracker, adapter)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
     |-- phonetic-nwn1.json          28 Faerun name pronunciations
     |-- voices-nwn1.json            40 character-to-gender mappings
     |-- voices-bgee.json            BG:EE character-to-gender mappings
+    |-- voices-bg2ee.json           BG2:EE character-to-gender mappings
 ```
 
 ## Dependencies
