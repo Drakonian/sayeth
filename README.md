@@ -140,8 +140,8 @@ HearMe.sln
 |   |-- HearMe.Games.BGEE/        Infinity Engine EE adapter — BG:EE + BG2:EE (net8.0, experimental)
 |   |   |-- BgeeAdapter.cs           IGameAdapter implementation (GameName from config)
 |   |   |-- GameMemoryWatcher.cs     Reads dialog directly from game memory
-|   |   |-- BgeeTextParser.cs        Log line parser (for a future log-based mode)
-|   |   |-- BgeeConfig.cs            Per-game settings, BG:EE/BG2:EE path detection
+|   |   |-- BgeeTextParser.cs        Combat/mechanical line filter
+|   |   |-- BgeeConfig.cs            Per-game settings (name, player name, read toggles)
 |   |
 |   |-- HearMe.Host/              Console app (net8.0-windows)
 |   |   |-- Program.cs               CLI entry point
@@ -800,7 +800,7 @@ The `Speak` method should be non-blocking (start playback and return). The `IsSp
 
 ## Testing
 
-The project has 261 tests across three test projects:
+The project has 237 tests across three test projects:
 
 ```bash
 dotnet test
@@ -820,12 +820,11 @@ dotnet test
 - **LogFileWatcherTests** — new line detection, file truncation, partial-line handling, encoding handling
 - **Nwn1AdapterTests** — pipeline processing of segments, encoding detection, voice map loading, config defaults
 
-### HearMe.Games.BGEE.Tests (56 tests)
+### HearMe.Games.BGEE.Tests (32 tests)
 
-- **BgeeTextParserTests** — dialog/reply/journal parsing, combat filtering, voice map
-- **BgeeAdapterParseTests** — color-coded dialog parsing, semantic text colors, configurable GameName (BG:EE / BG2:EE)
+- **BgeeAdapterParseTests** — color-coded dialog parsing, semantic text colors, mechanical-line filtering, configurable GameName (BG:EE / BG2:EE)
 - **BgeeLineTrackerTests** — cross-copy de-duplication, history alignment, echo suppression
-- **BgeeConfigTests** — defaults, log path resolution, BG:EE/BG2:EE game path detection
+- **BgeeConfigTests** — defaults, configurable GameName
 
 ---
 
@@ -849,7 +848,7 @@ dotnet test
 ## Known Limitations
 
 - **Windows only** — SAPI requires Windows. Piper core is cross-platform, but the app targets `net8.0-windows`.
-- **NWN1 + experimental BG:EE / BG2:EE** — Neverwinter Nights: Enhanced Edition is fully supported. Baldur's Gate: Enhanced Edition and Baldur's Gate II: Enhanced Edition support is experimental: dialog is read directly from the game's process memory (no mod required). Both share the same Infinity Engine, message-window memory format, and `Baldur.exe` process, so a single adapter serves both — selected via the **Game** dropdown. Voice-gender routing and combat-line filtering are tuned for English; in other localizations (e.g. Russian) speaker names won't match the voice map and all NPCs fall back to the Male voice. The optional BG:EE Lua mod install is a work in progress. The architecture supports adding more games via new adapter projects.
+- **NWN1 + experimental BG:EE / BG2:EE** — Neverwinter Nights: Enhanced Edition is fully supported. Baldur's Gate: Enhanced Edition and Baldur's Gate II: Enhanced Edition support is experimental: dialog is read directly from the game's process memory (no mod required). Both share the same Infinity Engine, message-window memory format, and `Baldur.exe` process, so a single adapter serves both — selected via the **Game** dropdown. Voice-gender routing and combat-line filtering are tuned for English; in other localizations (e.g. Russian) speaker names won't match the voice map and all NPCs fall back to the Male voice. The architecture supports adding more games via new adapter projects.
 - **SAPI skips foreign text silently** — if you play in Ukranian but only have English SAPI voices, the engine silently skips Cyrillic text. Install Ukranian voice packs from Windows Settings, or use Piper with a Ukranian model.
 - **Piper latency** — neural inference takes ~200-500ms per utterance depending on text length and model quality. SAPI is near-instant.
 - **No hotkey support yet** — global hotkeys for stop/pause are planned but not implemented.

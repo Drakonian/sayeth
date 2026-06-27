@@ -47,8 +47,6 @@ public class MainViewModel : BaseViewModel, IDisposable
     private string _logEncoding = "auto";
     private bool _readPlayerChoices;
     private bool _readSystemMessages;
-    private string _bgeeGamePath = "";
-    private string _bgeeModStatus = "";
     private string _bgeePlayerName = "PlayerName";
     private string _bg2eePlayerName = "PlayerName";
 
@@ -78,8 +76,6 @@ public class MainViewModel : BaseViewModel, IDisposable
         DownloadPiperModelCommand = new AsyncRelayCommand(DownloadPiperModel);
         FetchPiperModelsCommand = new AsyncRelayCommand(FetchPiperModels);
         BrowseLogPathCommand = new RelayCommand(BrowseLogPath);
-        InstallBgeeModCommand = new RelayCommand(InstallBgeeMod);
-        BrowseBgeePathCommand = new RelayCommand(BrowseBgeePath);
 
         LoadFromConfig();
         RefreshVoices();
@@ -178,8 +174,6 @@ public class MainViewModel : BaseViewModel, IDisposable
     public bool IsBg2ee => SelectedGame == "BG2:EE";
 
     // BG:EE settings
-    public string BgeeGamePath { get => _bgeeGamePath; set => SetProperty(ref _bgeeGamePath, value); }
-    public string BgeeModStatus { get => _bgeeModStatus; set => SetProperty(ref _bgeeModStatus, value); }
     public string BgeePlayerName { get => _bgeePlayerName; set => SetProperty(ref _bgeePlayerName, value); }
 
     // BG2:EE settings — BG2 dialog is read from process memory (no mod / game path needed)
@@ -200,8 +194,6 @@ public class MainViewModel : BaseViewModel, IDisposable
     public ICommand DownloadPiperModelCommand { get; }
     public ICommand FetchPiperModelsCommand { get; }
     public ICommand BrowseLogPathCommand { get; }
-    public ICommand InstallBgeeModCommand { get; }
-    public ICommand BrowseBgeePathCommand { get; }
 
     private void LoadFromConfig()
     {
@@ -238,34 +230,10 @@ public class MainViewModel : BaseViewModel, IDisposable
         if (_config.AdapterSettings.TryGetValue("readSystemMessages", out var rsm) && bool.TryParse(rsm, out var rsmVal))
             ReadSystemMessages = rsmVal;
 
-        // BG:EE: auto-detect game path
-        BgeeGamePath = _config.AdapterSettings.TryGetValue("bgeeGamePath", out var bgp) && !string.IsNullOrEmpty(bgp)
-            ? bgp
-            : BgeeConfig.DetectGamePath() ?? "";
         if (_config.AdapterSettings.TryGetValue("bgeePlayerName", out var bpn) && !string.IsNullOrEmpty(bpn))
             BgeePlayerName = bpn;
         if (_config.AdapterSettings.TryGetValue("bg2eePlayerName", out var b2pn) && !string.IsNullOrEmpty(b2pn))
             Bg2eePlayerName = b2pn;
-        UpdateBgeeModStatus();
-    }
-
-    private void UpdateBgeeModStatus()
-    {
-        if (string.IsNullOrEmpty(BgeeGamePath))
-            BgeeModStatus = "Game path not set.";
-        else if (!File.Exists(Path.Combine(BgeeGamePath, "Baldur.exe")))
-            BgeeModStatus = "Invalid game path (Baldur.exe not found).";
-        else if (!File.Exists(Path.Combine(BgeeGamePath, "override", "M_HM.lua")))
-            BgeeModStatus = "HearMe mod not installed. Click 'Install Mod'.";
-        else if (!File.Exists(Path.Combine(BgeeGamePath, "override", "UI.MENU")))
-            BgeeModStatus = "M_HM.lua installed. Launch BG:EE once and quit, then click Install again to patch UI.MENU.";
-        else
-        {
-            var uiContent = File.ReadAllText(Path.Combine(BgeeGamePath, "override", "UI.MENU"));
-            BgeeModStatus = uiContent.Contains("hearme_captureDialog")
-                ? "HearMe mod fully installed and patched."
-                : "UI.MENU exported but not patched. Click 'Install Mod' to patch it.";
-        }
     }
 
     private void OnLanguageChanged()
@@ -591,7 +559,6 @@ public class MainViewModel : BaseViewModel, IDisposable
             var bgeeConfig = new BgeeConfig
             {
                 GameName = IsBg2ee ? "Baldur's Gate II: Enhanced Edition" : "Baldur's Gate: Enhanced Edition",
-                GamePath = BgeeGamePath,
                 ReadPlayerChoices = ReadPlayerChoices,
                 PlayerName = string.IsNullOrWhiteSpace(playerName) ? "PlayerName" : playerName.Trim()
             };
@@ -660,7 +627,6 @@ public class MainViewModel : BaseViewModel, IDisposable
             _config.VoiceProfiles[VoiceType.Protagonist] = new VoiceProfile { VoiceName = SelectedProtagonistVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.AdapterSettings["piperModel"] = PiperModel;
         _config.AdapterSettings["game"] = SelectedGame;
-        _config.AdapterSettings["bgeeGamePath"] = BgeeGamePath;
         _config.AdapterSettings["bgeePlayerName"] = BgeePlayerName;
         _config.AdapterSettings["bg2eePlayerName"] = Bg2eePlayerName;
         _config.AdapterSettings["nwn1LogFolder"] = LogFilePath;
@@ -763,127 +729,6 @@ public class MainViewModel : BaseViewModel, IDisposable
         };
         if (dialog.ShowDialog() == true)
             LogFilePath = dialog.FolderName;
-    }
-
-    private void BrowseBgeePath()
-    {
-        var dialog = new Microsoft.Win32.OpenFolderDialog
-        {
-            Title = "Select BG:EE Installation Folder"
-        };
-        if (dialog.ShowDialog() == true)
-        {
-            BgeeGamePath = dialog.FolderName;
-            UpdateBgeeModStatus();
-        }
-    }
-
-    private void InstallBgeeMod()
-    {
-        try
-        {
-            if (string.IsNullOrEmpty(BgeeGamePath))
-            {
-                BgeeModStatus = "Set the game path first.";
-                return;
-            }
-
-            var overrideDir = Path.Combine(BgeeGamePath, "override");
-            Directory.CreateDirectory(overrideDir);
-
-            // Step 1: Copy M_HM.lua
-            var modSource = Path.Combine(AppContext.BaseDirectory, "mods", "bgee", "override", "M_HM.lua");
-            if (!File.Exists(modSource))
-            {
-                BgeeModStatus = "Mod file not found in app directory.";
-                return;
-            }
-            File.Copy(modSource, Path.Combine(overrideDir, "M_HM.lua"), overwrite: true);
-
-            // Step 2: Check if UI.MENU exists (needs UI Edit Mode enabled first)
-            var uiMenuPath = Path.Combine(overrideDir, "UI.MENU");
-            if (!File.Exists(uiMenuPath))
-            {
-                // Enable UI Edit Mode in Baldur.lua so next launch exports UI.MENU
-                var baldurLua = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    "Baldur's Gate - Enhanced Edition", "Baldur.lua");
-                if (File.Exists(baldurLua))
-                {
-                    var content = File.ReadAllText(baldurLua);
-                    if (!content.Contains("UI Edit Mode"))
-                    {
-                        File.AppendAllText(baldurLua,
-                            "\nSetPrivateProfileString('Program Options','Debug Mode','1')\n" +
-                            "SetPrivateProfileString('Program Options','UI Edit Mode','1')\n");
-                    }
-                }
-                BgeeModStatus = "M_HM.lua installed. Launch BG:EE once and quit to export UI.MENU, then click Install again to patch it.";
-                return;
-            }
-
-            // Step 3: Patch UI.MENU to add hearme dialog hooks
-            PatchUiMenu(uiMenuPath);
-            BgeeModStatus = "HearMe mod fully installed!";
-        }
-        catch (Exception ex)
-        {
-            BgeeModStatus = $"Install failed: {ex.Message}";
-        }
-    }
-
-    private static void PatchUiMenu(string uiMenuPath)
-    {
-        var content = File.ReadAllText(uiMenuPath);
-
-        // Already patched?
-        if (content.Contains("hearme_captureDialog"))
-            return;
-
-        // Verify the hook site exists before touching the file — a partial patch
-        // (hook installed, function missing) breaks the game's dialog UI
-        const string hookTarget = "text lua \"worldNPCDialogText\"";
-        if (!content.Contains(hookTarget))
-            throw new InvalidOperationException(
-                "UI.MENU format not recognized (worldNPCDialogText hook point not found). " +
-                "The file may be from an unsupported game version — mod not installed.");
-
-        // Match the file's own line endings; game-exported UI.MENU may use CRLF
-        var nl = content.Contains("\r\n") ? "\r\n" : "\n";
-
-        // Standalone top-level Lua block prepended to the file — avoids fragile
-        // splicing into the body of an existing function
-        var funcCode = string.Join(nl,
-            "`",
-            "-- HearMe TTS: capture dialog text changes",
-            "hearme_lastText = ''",
-            "hearme_seq = 0",
-            "function hearme_captureDialog()",
-            "\tlocal raw = worldNPCDialogText or ''",
-            "\tif raw ~= '' and raw ~= hearme_lastText then",
-            "\t\thearme_lastText = raw",
-            "\t\tlocal clean = string.gsub(raw, '%^0x%x%x%x%x%x%x%x%x', '')",
-            "\t\tclean = string.gsub(clean, '%^%-', ' ')",
-            "\t\tclean = string.gsub(clean, '%s+', ' ')",
-            "\t\tclean = string.gsub(clean, '^%s+', '')",
-            "\t\tclean = string.gsub(clean, '%s+$', '')",
-            "\t\tif clean ~= '' then",
-            "\t\t\thearme_seq = hearme_seq + 1",
-            "\t\t\tSetPrivateProfileString('HearMe', 'LastDialog', clean)",
-            "\t\t\tSetPrivateProfileString('HearMe', 'Seq', tostring(hearme_seq))",
-            "\t\tend",
-            "\tend",
-            "end",
-            "`",
-            "");
-
-        // Hook the NPC dialog text display to call our capture function.
-        // Using "X or Y" pattern: hearme_captureDialog() returns nil, so nil or worldNPCDialogText = worldNPCDialogText
-        content = funcCode + content.Replace(
-            hookTarget,
-            "text lua \"hearme_captureDialog() or worldNPCDialogText\"");
-
-        File.WriteAllText(uiMenuPath, content);
     }
 
     public void Dispose()

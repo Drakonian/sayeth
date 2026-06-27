@@ -256,30 +256,18 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="100"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-                                    <Label Content="Game Path:"/>
-                                    <TextBox Grid.Column="1" Text="{Binding BgeeGamePath}" Margin="0,2"/>
-                                    <Button Grid.Column="2" Content="Browse..."
-                                            Command="{Binding BrowseBgeePathCommand}" Padding="8,2" Margin="4,2,0,2"/>
-                                    <Label Content="Player Name:" Grid.Row="1"/>
-                                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding BgeePlayerName}" Margin="0,2"
+                                    <Label Content="Player Name:"/>
+                                    <TextBox Grid.Column="1" Text="{Binding BgeePlayerName}" Margin="0,2"
                                              ToolTip="Your character's name as it appears in dialogues — used to recognize your own phrases"/>
                                 </Grid>
-                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                    <Button Content="Install HearMe Mod" Command="{Binding InstallBgeeModCommand}"
-                                            Padding="8,4"/>
-                                </StackPanel>
-                                <TextBlock Text="{Binding BgeeModStatus}" Margin="0,4,0,0" Foreground="Gray"
-                                           TextWrapping="Wrap" FontSize="11"/>
                                 <CheckBox Content="Read my character's phrases (off = skip them)"
                                           IsChecked="{Binding ReadPlayerChoices}" Margin="0,6,0,0"
                                           ToolTip="When unchecked, your own dialog choices are not read aloud"/>
-                                <TextBlock Text="Note: BG:EE dialog is read directly from the game's memory — no mod is required. The optional HearMe mod (experimental) additionally captures dialog via the game's UI scripting."
+                                <TextBlock Text="Note: BG:EE dialog is read directly from the game's memory — start Baldur's Gate: EE and press Start. No mod or game path is required."
                                            Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
                             </StackPanel>
                         </GroupBox>

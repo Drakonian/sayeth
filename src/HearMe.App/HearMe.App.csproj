@@ -20,7 +20,6 @@
 
   <ItemGroup>
     <Content Include="..\..\dictionaries\**\*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="dictionaries" />
-    <Content Include="..\..\mods\bgee\override\M_HM.lua" CopyToOutputDirectory="PreserveNewest" LinkBase="mods\bgee\override" />
   </ItemGroup>
 
 </Project>

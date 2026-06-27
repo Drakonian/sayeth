@@ -48,7 +48,7 @@ dotnet test tests/HearMe.Games.NWN1.Tests
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 ```
 
-**Test counts:** 261 total (114 Core + 91 NWN1 + 56 BGEE)
+**Test counts:** 237 total (114 Core + 91 NWN1 + 32 BGEE)
 
 ## Publish
 
@@ -85,7 +85,7 @@ HearMe.sln
 |-- tests/
 |   |-- HearMe.Core.Tests        net8.0            114 tests (pipeline, TtsManager, config, Piper/Supertonic engines)
 |   |-- HearMe.Games.NWN1.Tests  net8.0            91 tests (parser, watcher, combat filter, segments, adapter)
-|   |-- HearMe.Games.BGEE.Tests  net8.0            56 tests (parser, config, line tracker, adapter)
+|   |-- HearMe.Games.BGEE.Tests  net8.0            32 tests (config, line tracker, adapter, mechanical filter)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
