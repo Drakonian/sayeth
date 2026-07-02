@@ -7,14 +7,23 @@ namespace HearMe.TTS.Kokoro;
 
 public class KokoroEngine : ITtsEngine, IDisposable
 {
+    // Guards _currentHandle and _isSpeaking: KokoroSharp fires the completion
+    // callbacks on its playback thread while Speak/Stop run on caller threads
+    private readonly object _stateLock = new();
+    private readonly SemaphoreSlim _loadLock = new(1, 1);
     private KokoroTTS? _tts;
     private bool _disposed;
-    private bool _isModelLoaded;
+    private bool _isSpeaking;
     private SynthesisHandle? _currentHandle;
 
     public string Name => "Kokoro";
     public bool IsAvailable => true;
-    public bool IsSpeaking { get; private set; }
+
+    public bool IsSpeaking
+    {
+        get { lock (_stateLock) return _isSpeaking; }
+    }
+
     public Action<Exception>? OnError { get; set; }
     public Action<string>? OnProgress { get; set; }
 
@@ -25,27 +34,43 @@ public class KokoroEngine : ITtsEngine, IDisposable
 
     public async Task EnsureModelLoaded()
     {
-        if (_isModelLoaded && _tts != null) return;
+        if (_tts != null) return;
 
-        OnProgress?.Invoke("Downloading Kokoro model (~320MB on first run)...");
-        _tts = await KokoroTTS.LoadModelAsync(KModel.float32,
-            OnDownloadProgress: p => OnProgress?.Invoke($"Downloading model: {p:P0}"));
-        _isModelLoaded = true;
-        OnProgress?.Invoke("Kokoro model loaded.");
+        // Serialize concurrent callers: without this, two first-use calls both
+        // start the ~320MB download and both construct a KokoroTTS
+        await _loadLock.WaitAsync();
+        try
+        {
+            if (_tts != null) return;
+
+            OnProgress?.Invoke("Downloading Kokoro model (~320MB on first run)...");
+            var tts = await KokoroTTS.LoadModelAsync(KModel.float32,
+                OnDownloadProgress: p => OnProgress?.Invoke($"Downloading model: {p:P0}"));
+            if (_disposed) { tts.Dispose(); return; }
+            _tts = tts;
+            OnProgress?.Invoke("Kokoro model loaded.");
+        }
+        finally
+        {
+            _loadLock.Release();
+        }
     }
 
     public void Speak(string text, VoiceProfile profile)
     {
         if (string.IsNullOrWhiteSpace(text) || _disposed) return;
-        if (_tts == null)
+        var tts = _tts;
+        if (tts == null)
         {
             OnError?.Invoke(new InvalidOperationException("Kokoro model not loaded — call EnsureModelLoaded first"));
             return;
         }
 
         var voiceName = !string.IsNullOrEmpty(profile.VoiceName) ? profile.VoiceName : "af_heart";
-        var speed = 1.0f - (profile.Rate * 0.05f);
-        speed = Math.Clamp(speed, 0.5f, 2.0f);
+        // Kokoro's parameter is a speed factor (higher = faster), not a
+        // Piper-style length scale — using the length-scale formula here
+        // inverted the slider
+        var speed = (float)RateScale.ToSpeedMultiplier(profile.Rate);
         var volume = Math.Clamp(profile.Volume / 100f, 0f, 1f);
 
         var voice = KokoroVoiceManager.GetVoice(voiceName);
@@ -55,30 +80,53 @@ public class KokoroEngine : ITtsEngine, IDisposable
             return;
         }
 
-        // Stop any current playback — SpeakFast also does this internally,
-        // but we abort playback handles explicitly for faster interruption
-        AbortCurrentPlayback();
+        try
+        {
+            lock (_stateLock)
+            {
+                // Stop any current playback — SpeakFast also does this internally,
+                // but we abort playback handles explicitly for faster interruption
+                AbortCurrentPlaybackLocked();
 
-        IsSpeaking = true;
-        _tts.SetVolume(volume);
+                _isSpeaking = true;
+                tts.SetVolume(volume);
 
-        var config = new KokoroTTSPipelineConfig { Speed = speed };
-        var handle = _tts.SpeakFast(text, voice, config);
-        _currentHandle = handle;
+                var config = new KokoroTTSPipelineConfig { Speed = speed };
+                var handle = tts.SpeakFast(text, voice, config);
+                _currentHandle = handle;
 
-        // Guard on handle identity: completion of an aborted utterance must not
-        // flip IsSpeaking while a newer utterance is still playing
-        handle.OnSpeechCompleted += _ => { if (ReferenceEquals(handle, _currentHandle)) IsSpeaking = false; };
-        handle.OnSpeechCanceled += _ => { if (ReferenceEquals(handle, _currentHandle)) IsSpeaking = false; };
+                // Guard on handle identity: completion of an aborted utterance must
+                // not flip _isSpeaking while a newer utterance is still playing
+                handle.OnSpeechCompleted += _ => OnUtteranceFinished(handle);
+                handle.OnSpeechCanceled += _ => OnUtteranceFinished(handle);
+            }
+        }
+        catch (Exception ex)
+        {
+            lock (_stateLock) _isSpeaking = false;
+            OnError?.Invoke(ex);
+        }
+    }
+
+    private void OnUtteranceFinished(SynthesisHandle handle)
+    {
+        lock (_stateLock)
+        {
+            if (ReferenceEquals(handle, _currentHandle))
+                _isSpeaking = false;
+        }
     }
 
     public void Stop()
     {
-        AbortCurrentPlayback();
-        IsSpeaking = false;
+        lock (_stateLock)
+        {
+            AbortCurrentPlaybackLocked();
+            _isSpeaking = false;
+        }
     }
 
-    private void AbortCurrentPlayback()
+    private void AbortCurrentPlaybackLocked()
     {
         // Abort all pending playback handles on the current synthesis
         if (_currentHandle != null)
@@ -94,9 +142,9 @@ public class KokoroEngine : ITtsEngine, IDisposable
     {
         if (!_disposed)
         {
+            _disposed = true;
             Stop();
             _tts?.Dispose();
-            _disposed = true;
         }
         GC.SuppressFinalize(this);
     }

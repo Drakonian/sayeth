@@ -1,17 +1,13 @@
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using HearMe.Core.Config;
 using HearMe.Core.GameAdapter;
-using HearMe.Core.TextPipeline;
 using HearMe.Core.TTS;
-using HearMe.Games.BGEE;
 using HearMe.Games.NWN1;
-using HearMe.TTS.Kokoro;
+using HearMe.Runtime;
 using HearMe.TTS.Piper;
-using HearMe.TTS.Sapi;
 using HearMe.TTS.Supertonic;
 
 namespace HearMe.App.ViewModels;
@@ -20,6 +16,9 @@ public class MainViewModel : BaseViewModel, IDisposable
 {
     private readonly string _configDir;
     private readonly string _configPath;
+    // UI-thread marshaller — engine/adapter callbacks arrive on background
+    // threads; injectable so tests can run the ViewModel without WPF
+    private readonly Action<Action> _dispatch;
     private HearMeConfig _config;
 
     // State
@@ -55,10 +54,12 @@ public class MainViewModel : BaseViewModel, IDisposable
     private IDisposable? _engineDisposable;
     private TtsManager? _ttsManager;
     private IGameAdapter? _adapter;
-    private TextPipeline? _pipeline;
 
-    public MainViewModel()
+    public MainViewModel() : this(null) { }
+
+    internal MainViewModel(Action<Action>? dispatch)
     {
+        _dispatch = dispatch ?? (action => Application.Current.Dispatcher.BeginInvoke(action));
         _configDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HearMe");
         _configPath = Path.Combine(_configDir, "config.json");
@@ -103,7 +104,7 @@ public class MainViewModel : BaseViewModel, IDisposable
             }
         }
     }
-    public string[] EngineOptions => ["SAPI", "Piper", "Kokoro", "Supertonic"];
+    public string[] EngineOptions => TtsEngineFactory.EngineNames;
     public bool IsPiperEngine => SelectedEngine == "Piper";
     public bool IsKokoroEngine => SelectedEngine == "Kokoro";
     public bool IsSupertonicEngine => SelectedEngine == "Supertonic";
@@ -119,7 +120,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public string PiperModel
     {
         get => _piperModel;
-        set => SetProperty(ref _piperModel, value != null && value.StartsWith("✓ ") ? value[2..] : value ?? "");
+        set => SetProperty(ref _piperModel, value != null ? PiperCatalog.ToModelKey(value) : "");
     }
     public string PiperStatus { get => _piperStatus; set => SetProperty(ref _piperStatus, value); }
     public ObservableCollection<string> PiperAvailableModels { get; } = new();
@@ -166,12 +167,13 @@ public class MainViewModel : BaseViewModel, IDisposable
     public string SelectedGame
     {
         get => _selectedGame;
-        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsBgee)); OnPropertyChanged(nameof(IsBg2ee)); } }
+        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsBgee)); OnPropertyChanged(nameof(IsBg2ee)); OnPropertyChanged(nameof(IsMorrowind)); } }
     }
-    public string[] GameOptions => ["NWN1", "BG:EE", "BG2:EE"];
+    public string[] GameOptions => GameAdapterFactory.GameKeys;
     public bool IsNwn1 => SelectedGame == "NWN1";
     public bool IsBgee => SelectedGame == "BG:EE";
     public bool IsBg2ee => SelectedGame == "BG2:EE";
+    public bool IsMorrowind => SelectedGame == "Morrowind";
 
     // BG:EE settings
     public string BgeePlayerName { get => _bgeePlayerName; set => SetProperty(ref _bgeePlayerName, value); }
@@ -218,6 +220,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         OnPropertyChanged(nameof(IsNwn1));
         OnPropertyChanged(nameof(IsBgee));
         OnPropertyChanged(nameof(IsBg2ee));
+        OnPropertyChanged(nameof(IsMorrowind));
 
         LogFilePath = _config.AdapterSettings.TryGetValue("nwn1LogFolder", out var lf) && !string.IsNullOrEmpty(lf)
             ? lf
@@ -246,92 +249,19 @@ public class MainViewModel : BaseViewModel, IDisposable
         };
     }
 
-    private string[]? _cachedSapiVoices;
-
     private void RefreshVoices()
     {
         AvailableVoices.Clear();
-        if (SelectedEngine == "SAPI")
-        {
-            try
-            {
-                // Cache SAPI voices to avoid creating SpeechSynthesizer repeatedly
-                if (_cachedSapiVoices == null)
-                {
-                    using var sapi = new SapiEngine();
-                    _cachedSapiVoices = sapi.GetVoices();
-                }
-                foreach (var v in _cachedSapiVoices) AvailableVoices.Add(v);
-            }
-            catch { }
-        }
-        else if (SelectedEngine == "Piper")
-        {
-            var mgr = new PiperModelManager(_configDir);
-            foreach (var m in mgr.GetInstalledModels()) AvailableVoices.Add(m);
-        }
-        else if (SelectedEngine == "Kokoro")
-        {
-            try
-            {
-                foreach (var v in KokoroSharp.KokoroVoiceManager.Voices)
-                    AvailableVoices.Add(v.Name);
-            }
-            catch { }
-            // If voices not loaded yet, add known defaults
-            if (AvailableVoices.Count == 0)
-            {
-                foreach (var v in new[] { "af_heart", "af_bella", "af_nova", "am_adam", "am_michael",
-                    "bf_emma", "bm_george", "am_fenrir", "af_sarah", "am_puck" })
-                    AvailableVoices.Add(v);
-            }
-        }
-        else if (SelectedEngine == "Supertonic")
-        {
-            var installed = new SupertonicModelManager(_configDir).GetInstalledVoiceStyles();
-            foreach (var v in installed.Length > 0 ? installed : SupertonicModelManager.DefaultVoices)
-                AvailableVoices.Add(v);
-        }
+        foreach (var v in TtsEngineFactory.GetVoices(SelectedEngine, _configDir))
+            AvailableVoices.Add(v);
 
         if (AvailableVoices.Count > 0 && (string.IsNullOrEmpty(SelectedMaleVoice)
             || !AvailableVoices.Contains(SelectedMaleVoice)))
         {
-            if (SelectedEngine == "SAPI")
-            {
-                var male = AvailableVoices.FirstOrDefault(v => v.Contains("David", StringComparison.OrdinalIgnoreCase))
-                    ?? AvailableVoices.First();
-                var female = AvailableVoices.FirstOrDefault(v => v.Contains("Zira", StringComparison.OrdinalIgnoreCase))
-                    ?? AvailableVoices.First();
-                SelectedMaleVoice = male;
-                SelectedFemaleVoice = female;
-                SelectedNarratorVoice = male;
-            }
-            else if (SelectedEngine == "Kokoro")
-            {
-                // Kokoro naming: am_ = American male, af_ = American female
-                var male = AvailableVoices.FirstOrDefault(v => v.StartsWith("am_")) ?? AvailableVoices.First();
-                var female = AvailableVoices.FirstOrDefault(v => v.StartsWith("af_")) ?? AvailableVoices.First();
-                SelectedMaleVoice = male;
-                SelectedFemaleVoice = female;
-                SelectedNarratorVoice = male;
-            }
-            else if (SelectedEngine == "Supertonic")
-            {
-                // Supertonic naming: M1-M5 = male, F1-F5 = female
-                var male = AvailableVoices.FirstOrDefault(v => v.StartsWith('M')) ?? AvailableVoices.First();
-                var female = AvailableVoices.FirstOrDefault(v => v.StartsWith('F')) ?? AvailableVoices.First();
-                SelectedMaleVoice = male;
-                SelectedFemaleVoice = female;
-                SelectedNarratorVoice = male;
-            }
-            else
-            {
-                // For Piper, default all roles to the first installed model
-                var first = AvailableVoices.First();
-                SelectedMaleVoice = first;
-                SelectedFemaleVoice = first;
-                SelectedNarratorVoice = first;
-            }
+            var (male, female) = TtsEngineFactory.PickDefaultVoices(SelectedEngine, AvailableVoices);
+            SelectedMaleVoice = male;
+            SelectedFemaleVoice = female;
+            SelectedNarratorVoice = male;
         }
 
         if (AvailableVoices.Count > 0 && (string.IsNullOrEmpty(SelectedProtagonistVoice)
@@ -347,12 +277,9 @@ public class MainViewModel : BaseViewModel, IDisposable
         try
         {
             SaveConfig();
-            await Task.Run(() =>
-            {
-                if (NeedsEngineInit()) InitEngine();
-                else ApplyVoiceProfiles();
-                InitAdapter();
-            });
+            if (NeedsEngineInit()) await InitEngineAsync();
+            else ApplyVoiceProfiles();
+            InitAdapter();
             IsRunning = true;
             StatusText = $"Running — listening for {SelectedGame} dialog...";
         }
@@ -371,7 +298,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         _adapter?.Stop();
         (_adapter as IDisposable)?.Dispose();
         _adapter = null;
-        _ttsManager?.Stop();
+        _ttsManager?.Dispose();
         _engineDisposable?.Dispose();
         _engine = null;
         _engineDisposable = null;
@@ -417,7 +344,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         if (NeedsEngineInit())
         {
             StatusText = "Initializing engine...";
-            await Task.Run(() => InitEngine());
+            await InitEngineAsync();
         }
         else
         {
@@ -448,72 +375,29 @@ public class MainViewModel : BaseViewModel, IDisposable
         return keys;
     }
 
-    private void InitEngine()
+    private async Task InitEngineAsync()
     {
         var oldEngine = _engineDisposable;
-        ITtsEngine newEngine;
+        var engineName = SelectedEngine;
 
-        if (SelectedEngine == "Piper")
+        var newEngine = await TtsEngineFactory.CreateAsync(new EngineSettings
         {
-            var mgr = new PiperModelManager(_configDir);
-            if (!mgr.IsPiperInstalled())
-                throw new InvalidOperationException("Piper not installed. Click 'Install Piper' first.");
-
-            var piperEngine = new PiperEngine(mgr)
-            {
-                OnError = ex => Application.Current.Dispatcher.BeginInvoke(() =>
-                    StatusText = $"Piper error: {ex.Message}")
-            };
-
-            // Load all unique models referenced by voice roles
-            foreach (var key in RequiredPiperModelKeys())
-            {
-                var model = mgr.LoadModel(key).GetAwaiter().GetResult();
-                piperEngine.SetModel(key, model);
-            }
-
-            newEngine = piperEngine;
-        }
-        else if (SelectedEngine == "Kokoro")
-        {
-            var kokoroEngine = new KokoroEngine
-            {
-                OnError = ex => Application.Current.Dispatcher.BeginInvoke(() =>
-                    StatusText = $"Kokoro error: {ex.Message}"),
-                OnProgress = msg => Application.Current.Dispatcher.BeginInvoke(() =>
-                    StatusText = msg)
-            };
-            kokoroEngine.EnsureModelLoaded().GetAwaiter().GetResult();
-            newEngine = kokoroEngine;
-        }
-        else if (SelectedEngine == "Supertonic")
-        {
-            var supertonicEngine = new SupertonicEngine(new SupertonicModelManager(_configDir))
-            {
-                Language = SelectedLanguage,
-                OnError = ex => Application.Current.Dispatcher.BeginInvoke(() =>
-                    StatusText = $"Supertonic error: {ex.Message}"),
-                OnProgress = msg => Application.Current.Dispatcher.BeginInvoke(() =>
-                    StatusText = msg)
-            };
-            supertonicEngine.EnsureModelLoaded().GetAwaiter().GetResult();
-            newEngine = supertonicEngine;
-        }
-        else
-        {
-            newEngine = new SapiEngine
-            {
-                OnError = ex => Application.Current.Dispatcher.BeginInvoke(() =>
-                    StatusText = $"SAPI: {ex.Message}")
-            };
-        }
+            EngineName = engineName,
+            BaseDir = _configDir,
+            Language = SelectedLanguage,
+            PiperModelKeys = RequiredPiperModelKeys(),
+            OnError = ex => _dispatch(() => StatusText = $"{engineName} error: {ex.Message}"),
+            OnProgress = msg => _dispatch(() => StatusText = msg)
+        });
 
         // Swap before disposing: a running adapter callback may hold the old
-        // manager, and the engines tolerate Speak-after-Dispose gracefully
+        // manager, and both the manager and engines tolerate use-after-Dispose
+        var oldManager = _ttsManager;
         _engine = newEngine;
         _engineDisposable = newEngine as IDisposable;
         _ttsManager = new TtsManager(_engine) { Mode = SpeakMode.Interrupt };
         ApplyVoiceProfiles();
+        oldManager?.Dispose();
         oldEngine?.Dispose();
     }
 
@@ -537,62 +421,17 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private void InitAdapter()
     {
-        var processors = new List<ITextProcessor> { new HtmlStripper(), new WhitespaceNormalizer() };
-
-        // BG:EE and BG2:EE share the Infinity Engine adapter; only the voice map,
-        // display name, and protagonist name differ.
-        if (SelectedGame is "BG:EE" or "BG2:EE")
+        _adapter = GameAdapterFactory.Create(new GameSettings
         {
-            var dictPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "phonetic-common.json");
-            if (File.Exists(dictPath))
-                processors.Insert(1, PhoneticReplacer.FromJsonFile(dictPath));
-
-            _pipeline = new TextPipeline(processors);
-
-            var voiceMapFile = IsBg2ee ? "voices-bg2ee.json" : "voices-bgee.json";
-            var voiceMapPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", voiceMapFile);
-            Dictionary<string, VoiceType>? voiceMap = null;
-            if (File.Exists(voiceMapPath))
-                voiceMap = BgeeAdapter.LoadVoiceMap(voiceMapPath);
-
-            var playerName = IsBg2ee ? Bg2eePlayerName : BgeePlayerName;
-            var bgeeConfig = new BgeeConfig
-            {
-                GameName = IsBg2ee ? "Baldur's Gate II: Enhanced Edition" : "Baldur's Gate: Enhanced Edition",
-                ReadPlayerChoices = ReadPlayerChoices,
-                PlayerName = string.IsNullOrWhiteSpace(playerName) ? "PlayerName" : playerName.Trim()
-            };
-
-            var bgeeAdapter = new BgeeAdapter(bgeeConfig, _pipeline, voiceMap);
-            bgeeAdapter.OnStatus = msg => Application.Current.Dispatcher.BeginInvoke(() =>
-                StatusText = msg);
-            _adapter = bgeeAdapter;
-        }
-        else
-        {
-            var dictPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "phonetic-nwn1.json");
-            if (File.Exists(dictPath))
-                processors.Insert(1, PhoneticReplacer.FromJsonFile(dictPath));
-
-            _pipeline = new TextPipeline(processors);
-
-            var voiceMapPath = Path.Combine(AppContext.BaseDirectory, "dictionaries", "voices-nwn1.json");
-            Dictionary<string, VoiceType>? voiceMap = null;
-            if (File.Exists(voiceMapPath))
-                voiceMap = Nwn1Adapter.LoadVoiceMap(voiceMapPath);
-
-            var nwn1Config = new Nwn1Config
-            {
-                Language = SelectedLanguage,
-                LogDirectoryPath = string.IsNullOrEmpty(LogFilePath) ? null : LogFilePath,
-                LogEncoding = LogEncoding,
-                ReadPlayerChoices = ReadPlayerChoices,
-                ReadSystemMessages = ReadSystemMessages
-            };
-
-            _adapter = new Nwn1Adapter(nwn1Config, _pipeline, voiceMap);
-        }
-
+            GameKey = SelectedGame,
+            Language = SelectedLanguage,
+            LogDirectory = string.IsNullOrEmpty(LogFilePath) ? null : LogFilePath,
+            LogEncoding = LogEncoding,
+            ReadPlayerChoices = ReadPlayerChoices,
+            ReadSystemMessages = ReadSystemMessages,
+            PlayerName = IsBg2ee ? Bg2eePlayerName : BgeePlayerName,
+            OnStatus = msg => _dispatch(() => StatusText = msg)
+        });
         _adapter.Start(OnTextEvent);
     }
 
@@ -608,7 +447,7 @@ public class MainViewModel : BaseViewModel, IDisposable
             _ttsManager?.Speak(textEvent.Text, voiceType);
         }
 
-        Application.Current.Dispatcher.BeginInvoke(() =>
+        _dispatch(() =>
         {
             LastDialog = textEvent.Text;
             DialogLog.Insert(0, $"[{textEvent.Type}] {textEvent.Text}");
@@ -644,8 +483,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         try
         {
             PiperStatus = "Downloading Piper... please wait";
-            var mgr = new PiperModelManager(_configDir);
-            await Task.Run(async () => await mgr.EnsurePiperInstalled());
+            await PiperCatalog.InstallPiper(_configDir);
             PiperStatus = "Piper installed!";
         }
         catch (Exception ex)
@@ -664,8 +502,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         try
         {
             PiperStatus = $"Downloading model '{PiperModel}'... please wait";
-            var mgr = new PiperModelManager(_configDir);
-            await Task.Run(async () => await mgr.EnsureModel(PiperModel));
+            await PiperCatalog.DownloadModel(_configDir, PiperModel);
             PiperStatus = $"Model '{PiperModel}' ready!";
             RefreshVoices();
         }
@@ -685,30 +522,13 @@ public class MainViewModel : BaseViewModel, IDisposable
         try
         {
             PiperStatus = "Fetching model list from HuggingFace...";
-            var mgr = new PiperModelManager(_configDir);
-            var models = await Task.Run(async () => await mgr.GetAvailableModels());
-            var installed = new HashSet<string>(mgr.GetInstalledModels());
-
-            // Map language code to Piper prefix (e.g. "en" -> "en_", "ru" -> "ru_")
-            var langPrefix = SelectedLanguage + "_";
-
-            var filteredKeys = models.Keys
-                .Where(k => k.StartsWith(langPrefix, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(k => k)
-                .ToList();
+            var listing = await PiperCatalog.ListForLanguage(_configDir, SelectedLanguage);
 
             PiperAvailableModels.Clear();
-            // Show installed models for this language first
-            foreach (var key in installed.Where(k => k.StartsWith(langPrefix, StringComparison.OrdinalIgnoreCase)).OrderBy(k => k))
-                PiperAvailableModels.Add($"✓ {key}");
-            // Then available (not yet installed)
-            foreach (var key in filteredKeys)
-            {
-                if (!installed.Contains(key))
-                    PiperAvailableModels.Add(key);
-            }
+            foreach (var item in listing.Items)
+                PiperAvailableModels.Add(item);
 
-            PiperStatus = $"Found {filteredKeys.Count} {SelectedLanguage} models ({installed.Count(k => k.StartsWith(langPrefix, StringComparison.OrdinalIgnoreCase))} installed)";
+            PiperStatus = $"Found {listing.AvailableCount} {SelectedLanguage} models ({listing.InstalledCount} installed)";
         }
         catch (Exception ex)
         {
@@ -719,7 +539,6 @@ public class MainViewModel : BaseViewModel, IDisposable
             IsBusy = false;
         }
     }
-
 
     private void BrowseLogPath()
     {

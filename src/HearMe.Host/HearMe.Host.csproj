@@ -2,12 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\HearMe.Core\HearMe.Core.csproj" />
-    <ProjectReference Include="..\HearMe.TTS.Sapi\HearMe.TTS.Sapi.csproj" />
-    <ProjectReference Include="..\HearMe.Games.NWN1\HearMe.Games.NWN1.csproj" />
-    <ProjectReference Include="..\HearMe.TTS.Piper\HearMe.TTS.Piper.csproj" />
-    <ProjectReference Include="..\HearMe.TTS.Kokoro\HearMe.TTS.Kokoro.csproj" />
-    <ProjectReference Include="..\HearMe.TTS.Supertonic\HearMe.TTS.Supertonic.csproj" />
-    <ProjectReference Include="..\HearMe.Games.BGEE\HearMe.Games.BGEE.csproj" />
+    <ProjectReference Include="..\HearMe.Runtime\HearMe.Runtime.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

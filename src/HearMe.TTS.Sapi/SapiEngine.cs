@@ -14,6 +14,7 @@ public class SapiEngine : ITtsEngine, IDisposable
 
     public bool IsAvailable => GetVoices().Length > 0;
     public Action<Exception>? OnError { get; set; }
+    public Action<string>? OnProgress { get; set; }   // SAPI has nothing to download; never invoked
 
     // SpeakAsync sets SynthesizerState.Speaking asynchronously, so a counter is
     // needed to cover the gap between SpeakAsync and playback actually starting

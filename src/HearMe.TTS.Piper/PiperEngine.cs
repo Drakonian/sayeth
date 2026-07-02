@@ -1,8 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using HearMe.Core.TTS;
-using NAudio.Wave;
-using PiperSharp;
+using HearMe.TTS.Audio;
 using PiperSharp.Models;
 
 namespace HearMe.TTS.Piper;
@@ -10,27 +9,25 @@ namespace HearMe.TTS.Piper;
 public class PiperEngine : ITtsEngine, IDisposable
 {
     private readonly PiperModelManager _modelManager;
+    private readonly WaveOutPlaybackHost _playback = new();
+    private readonly object _modelLock = new();
     private readonly Dictionary<string, VoiceModel> _loadedModels = new();
-    private PiperProvider? _currentProvider;
-    private WaveOutEvent? _waveOut;
+    private VoiceModel? _currentModel;
     private string _currentModelKey = "";
-    private readonly object _playLock = new();
-    private readonly object _ctsLock = new();
-    private CancellationTokenSource? _inferCts;
     private Process? _activeProcess;
     private readonly object _processLock = new();
-    private volatile bool _synthesizing;
     private bool _disposed;
 
     public string Name => "Piper";
     public bool IsAvailable => _modelManager.IsPiperInstalled();
-    // _synthesizing covers the inference phase (200-500ms) before NAudio playback
-    // starts; without it callers see IsSpeaking == false mid-utterance and a
-    // queued follow-up Speak would cancel the in-flight inference
-    public bool IsSpeaking => _synthesizing || _waveOut?.PlaybackState == PlaybackState.Playing;
+    public bool IsSpeaking => _playback.IsSpeaking;
     public Action<Exception>? OnError { get; set; }
+    public Action<string>? OnProgress { get; set; }
 
-    public bool HasModel(string modelKey) => _loadedModels.ContainsKey(modelKey);
+    public bool HasModel(string modelKey)
+    {
+        lock (_modelLock) return _loadedModels.ContainsKey(modelKey);
+    }
 
     public PiperEngine(PiperModelManager modelManager)
     {
@@ -44,116 +41,93 @@ public class PiperEngine : ITtsEngine, IDisposable
 
     public void SetModel(string modelKey, VoiceModel model)
     {
-        _loadedModels[modelKey] = model;
-        _currentModelKey = modelKey;
-        var oldProvider = _currentProvider;
-        _currentProvider = new PiperProvider(new PiperConfiguration
+        lock (_modelLock)
         {
-            ExecutableLocation = _modelManager.PiperExePath,
-            WorkingDirectory = _modelManager.PiperWorkingDir,
-            Model = model
-        });
-        if (oldProvider is IDisposable d)
-            try { d.Dispose(); } catch { }
+            _loadedModels[modelKey] = model;
+            _currentModelKey = modelKey;
+            _currentModel = model;
+        }
     }
 
     public void Speak(string text, VoiceProfile profile)
     {
         if (string.IsNullOrWhiteSpace(text) || _disposed) return;
 
-        // Switch model if voice name specifies a different model key
-        if (!string.IsNullOrEmpty(profile.VoiceName) && profile.VoiceName != _currentModelKey
-            && _loadedModels.TryGetValue(profile.VoiceName, out var model))
+        string? modelDir;
+        lock (_modelLock)
         {
-            SetModel(profile.VoiceName, model);
-        }
+            // Switch model if voice name specifies a different model key
+            if (!string.IsNullOrEmpty(profile.VoiceName) && profile.VoiceName != _currentModelKey
+                && _loadedModels.TryGetValue(profile.VoiceName, out var model))
+            {
+                _currentModelKey = profile.VoiceName;
+                _currentModel = model;
+            }
 
-        if (_currentProvider == null) return;
+            if (_currentModel == null)
+            {
+                OnError?.Invoke(new InvalidOperationException(
+                    "No Piper model set — download and select a model first"));
+                return;
+            }
+            modelDir = _currentModel.ModelLocation;
+        }
 
         Stop();
 
-        // Apply speed: convert Rate (-10..10) to length_scale (0.5..2.0)
-        // Rate 0 = normal (1.0), negative = slower (>1.0), positive = faster (<1.0)
-        var lengthScale = 1.0 - (profile.Rate * 0.05);
-        lengthScale = Math.Clamp(lengthScale, 0.5, 2.0);
-        _currentProvider.Configuration.SpeakingRate = (float)lengthScale;
-
-        // Cancel any previous inference, create new token
-        CancellationTokenSource cts;
-        lock (_ctsLock)
-        {
-            cts = new CancellationTokenSource();
-            _inferCts = cts;
-            _synthesizing = true;
-        }
+        var lengthScale = RateScale.ToLengthScale(profile.Rate);
         var volume = profile.Volume;
         var piperExe = _modelManager.PiperExePath;
-        var modelDir = _currentProvider.Configuration.Model.ModelLocation
-            ?? throw new InvalidOperationException("Model location not set");
 
-        // Find the .onnx model file and config in the model directory
-        var onnxFile = Directory.GetFiles(modelDir, "*.onnx").FirstOrDefault()
-            ?? throw new FileNotFoundException("No .onnx model file found in " + modelDir);
-        var configFile = Path.Combine(modelDir, Path.GetFileName(onnxFile) + ".json");
-        if (!File.Exists(configFile))
-            configFile = Path.Combine(modelDir, "model.json");
-
-        // Run inference and play audio — invoke piper.exe directly with UTF-8 encoding
+        var token = _playback.BeginUtterance();
         Task.Run(async () =>
         {
             try
             {
-                var wavBytes = await InferUtf8Async(piperExe, onnxFile, configFile, text, (float)lengthScale, cts.Token, RegisterProcess);
-                if (!cts.Token.IsCancellationRequested)
-                    PlayWav(wavBytes, volume);
+                if (string.IsNullOrEmpty(modelDir))
+                    throw new InvalidOperationException("Model location not set");
+
+                // Find the .onnx model file and config in the model directory
+                var onnxFile = Directory.GetFiles(modelDir, "*.onnx").FirstOrDefault()
+                    ?? throw new FileNotFoundException("No .onnx model file found in " + modelDir);
+                var configFile = Path.Combine(modelDir, Path.GetFileName(onnxFile) + ".json");
+                if (!File.Exists(configFile))
+                    configFile = Path.Combine(modelDir, "model.json");
+
+                var wavBytes = await InferUtf8Async(piperExe, onnxFile, configFile, text, (float)lengthScale, token, RegisterProcess);
+                _playback.PlayWav(wavBytes, volume, token);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { OnError?.Invoke(ex); }
             finally
             {
-                // Only clear the flag if this is still the current utterance;
-                // a newer Speak may have set it for its own inference
-                lock (_ctsLock)
-                {
-                    if (ReferenceEquals(_inferCts, cts))
-                        _synthesizing = false;
-                }
+                _playback.EndUtterance(token);
             }
-        }, cts.Token);
+        });
     }
-
-    private WaveFileReader? _currentReader;
-    private MemoryStream? _currentStream;
 
     public void Stop()
     {
-        // Cancel any running inference first
-        lock (_ctsLock)
-        {
-            try { _inferCts?.Cancel(); } catch { }
-            _inferCts?.Dispose();
-            _inferCts = null;
-            _synthesizing = false;
-        }
-
-        // Kill the piper.exe process we spawned (if still running)
+        _playback.Stop();
         KillActiveProcess();
+    }
 
-        lock (_playLock)
+    /// <summary>
+    /// Piper model configs declare their audio format; models are published at
+    /// 16000/22050/44100 Hz depending on quality, and a mismatch plays
+    /// pitch-shifted.
+    /// </summary>
+    private static int ReadSampleRate(string configPath)
+    {
+        try
         {
-            if (_waveOut != null)
-            {
-                try
-                {
-                    _waveOut.PlaybackStopped -= OnPlaybackStopped;
-                    _waveOut.Stop();
-                    _waveOut.Dispose();
-                }
-                catch { /* already stopped/disposed */ }
-                _waveOut = null;
-            }
-            CleanupAudioResources();
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(configPath));
+            if (doc.RootElement.TryGetProperty("audio", out var audio)
+                && audio.TryGetProperty("sample_rate", out var sampleRate))
+                return sampleRate.GetInt32();
         }
+        catch { /* fall back to the most common rate */ }
+        return 22050;
     }
 
     private static async Task<byte[]> InferUtf8Async(string piperExe, string modelPath, string configPath, string text, float lengthScale, CancellationToken ct, Action<Process?>? onProcessStarted = null)
@@ -187,8 +161,8 @@ public class PiperEngine : ITtsEngine, IDisposable
         await proc.WaitForExitAsync(ct);
         onProcessStarted?.Invoke(null); // clear reference after process exits
 
-        // Build WAV from raw PCM (piper outputs 16-bit mono 22050Hz)
-        return BuildWav(ms.ToArray(), 22050, 16, 1);
+        // Build WAV from raw PCM (piper emits 16-bit mono at the model's rate)
+        return BuildWav(ms.ToArray(), ReadSampleRate(configPath), 16, 1);
     }
 
     private static byte[] BuildWav(byte[] pcmData, int sampleRate, int bitsPerSample, int channels)
@@ -236,52 +210,13 @@ public class PiperEngine : ITtsEngine, IDisposable
         }
     }
 
-    private void CleanupAudioResources()
-    {
-        try { _currentReader?.Dispose(); } catch { }
-        try { _currentStream?.Dispose(); } catch { }
-        _currentReader = null;
-        _currentStream = null;
-    }
-
-    private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
-    {
-        lock (_playLock)
-        {
-            CleanupAudioResources();
-        }
-    }
-
-    private void PlayWav(byte[] wavBytes, int volume = 100)
-    {
-        lock (_playLock)
-        {
-            // Clean up previous playback
-            if (_waveOut != null)
-            {
-                _waveOut.PlaybackStopped -= OnPlaybackStopped;
-                try { _waveOut.Stop(); } catch { }
-                _waveOut.Dispose();
-                _waveOut = null;
-            }
-            CleanupAudioResources();
-
-            _currentStream = new MemoryStream(wavBytes);
-            _currentReader = new WaveFileReader(_currentStream);
-            _waveOut = new WaveOutEvent();
-            _waveOut.Volume = Math.Clamp(volume / 100f, 0f, 1f);
-            _waveOut.Init(_currentReader);
-            _waveOut.PlaybackStopped += OnPlaybackStopped;
-            _waveOut.Play();
-        }
-    }
-
     public void Dispose()
     {
         if (!_disposed)
         {
-            Stop();
             _disposed = true;
+            Stop();
+            _playback.Dispose();
         }
         GC.SuppressFinalize(this);
     }

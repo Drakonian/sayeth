@@ -27,8 +27,9 @@ dotnet run --project src/HearMe.App
 # Console host (headless, CLI)
 dotnet run --project src/HearMe.Host
 
-# Console host with Piper engine
+# Console host with engine/game overrides
 dotnet run --project src/HearMe.Host -- --piper
+dotnet run --project src/HearMe.Host -- --supertonic --game Morrowind
 ```
 
 ## Tests
@@ -48,7 +49,7 @@ dotnet test tests/HearMe.Games.NWN1.Tests
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 ```
 
-**Test counts:** 237 total (114 Core + 91 NWN1 + 32 BGEE)
+**Test counts:** 292 total (127 Core + 91 NWN1 + 40 BGEE + 18 Morrowind + 16 Runtime)
 
 ## Publish
 
@@ -73,19 +74,25 @@ Published output: `src/HearMe.App/bin/Release/net8.0-windows/win-x64/publish/`
 HearMe.sln
 |
 |-- src/
-|   |-- HearMe.Core              net8.0            Core library (interfaces, pipeline, config)
+|   |-- HearMe.Core              net8.0            Core library (interfaces, pipeline, config, watchers)
+|   |-- HearMe.TTS.Audio         net8.0            Shared NAudio playback host (Piper + Supertonic)
 |   |-- HearMe.TTS.Sapi          net8.0-windows    Windows SAPI TTS provider
 |   |-- HearMe.TTS.Piper         net8.0            Piper neural TTS provider
 |   |-- HearMe.TTS.Kokoro        net8.0            Kokoro neural TTS provider
+|   |-- HearMe.TTS.Supertonic    net8.0            Supertonic neural TTS provider
 |   |-- HearMe.Games.NWN1        net8.0            Neverwinter Nights 1 EE adapter
 |   |-- HearMe.Games.BGEE        net8.0            Infinity Engine EE adapter — BG:EE + BG2:EE (experimental)
+|   |-- HearMe.Games.Morrowind   net8.0            Morrowind adapter (process-memory dialogue reader, experimental)
+|   |-- HearMe.Runtime           net8.0-windows    Composition layer: engine/adapter factories shared by App and Host
 |   |-- HearMe.Host              net8.0-windows    Console host app
 |   |-- HearMe.App               net8.0-windows    WPF settings UI app
 |
 |-- tests/
-|   |-- HearMe.Core.Tests        net8.0            114 tests (pipeline, TtsManager, config, Piper/Supertonic engines)
+|   |-- HearMe.Core.Tests        net8.0            127 tests (pipeline, TtsManager, playback host, config, engines)
 |   |-- HearMe.Games.NWN1.Tests  net8.0            91 tests (parser, watcher, combat filter, segments, adapter)
-|   |-- HearMe.Games.BGEE.Tests  net8.0            32 tests (config, line tracker, adapter, mechanical filter)
+|   |-- HearMe.Games.BGEE.Tests  net8.0            40 tests (config, line tracker, adapter orchestration, mechanical filter)
+|   |-- HearMe.Games.Morrowind.Tests  net8.0       18 tests (config, dialogue signature, orchestration, fragment rejection)
+|   |-- HearMe.Runtime.Tests     net8.0-windows    16 tests (factories, voice heuristics, Piper catalog)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
@@ -127,12 +134,15 @@ HearMe.sln
 
 | Project | TFM | Why |
 |---------|-----|-----|
-| HearMe.Core | `net8.0` | Pure library, no platform deps |
+| HearMe.Core | `net8.0` | Pure library (memory watchers are Windows-only at runtime) |
+| HearMe.TTS.Audio | `net8.0` | NAudio playback host |
 | HearMe.TTS.Sapi | `net8.0-windows` | System.Speech requires Windows |
 | HearMe.TTS.Piper | `net8.0` | Cross-platform (runs piper.exe) |
 | HearMe.TTS.Kokoro | `net8.0` | Cross-platform (ONNX Runtime) |
+| HearMe.TTS.Supertonic | `net8.0` | Cross-platform (ONNX Runtime) |
 | HearMe.Games.NWN1 | `net8.0` | Pure library, file I/O only |
-| HearMe.Host | `net8.0-windows` | References SAPI (Windows) |
+| HearMe.Runtime | `net8.0-windows` | References SAPI (Windows) |
+| HearMe.Host | `net8.0-windows` | References Runtime |
 | HearMe.App | `net8.0-windows` | WPF requires Windows |
 
 ---
@@ -148,9 +158,9 @@ piper.exe --model "model.onnx" --config "model.onnx.json" --output-raw --length_
 ```
 
 - **Input:** text via stdin (UTF-8 encoded)
-- **Output:** raw PCM on stdout (16-bit, mono, 22050 Hz)
-- HearMe wraps the raw PCM into a WAV header before playback via NAudio
-- Speed control: `--length_scale` (0.5 = 2x fast, 2.0 = 2x slow)
+- **Output:** raw PCM on stdout (16-bit, mono, at the model's declared `sample_rate` — read from the model config JSON)
+- HearMe wraps the raw PCM into a WAV header before playback via the shared `WaveOutPlaybackHost`
+- Speed control: `--length_scale` (0.5 = 2x fast, 2.0 = 2x slow), mapped from the rate slider via `RateScale`
 
 ### SAPI Engine
 
@@ -167,6 +177,14 @@ Dual strategy:
 2. 500ms `System.Threading.Timer` as fallback (NWN1 buffers writes, FSW misses some)
 
 File opened with `FileShare.ReadWrite` so NWN1 can keep writing. Seeks to end on start (only reads new lines). Detects file truncation (new game session) and resets.
+
+### Memory Reading (Morrowind)
+
+Morrowind writes no conversation log (only the quest journal), so dialogue is read from the live `Morrowind.exe` process (`ReadProcessMemory` over committed regions, same P/Invoke approach as the Infinity Engine adapter). Every loaded ESM dialogue string is resident, so prose alone can't tell what's on screen. The discriminator: the engine wraps recognized topic keywords in `@topic#` hyperlink markup **only** while rendering a response for display — the plain ESM copies never carry it. `MorrowindTextParser.TryNormalizeDialog` accepts a string only if it has that markup (and no `<` HTML, which marks journal/book text), then strips the markup and collapses whitespace; the normalized form is the de-dup key that collapses the engine's several processing-stage copies of one response into one. A near-pure-ASCII / word-spacing check rejects binary blobs (texture/color data) that happen to contain a stray `@…#` byte pattern. English text is assumed (the ASCII filter); a localized build would need its encoding handled.
+
+The watcher baselines whatever is on screen at attach (recorded, not spoken) and then speaks each distinct response that appears afterward, de-duplicated by its normalized text (so a response — including one shared by many NPCs — is spoken once per session). It re-scans only the few regions that recently held dialogue each ~100ms poll for low latency, falling back to a full scan of private regions when those are quiet. Responses surfacing in one poll are reported as a batch and spoken as a single sequential utterance, so simultaneous lines (e.g. an NPC reply plus a journal/thought update) are read in order rather than interrupting each other.
+
+While rendering, the engine leaves null-split copies of a response in memory (e.g. `…Daedra? \0You know…`), which scan as shorter suffix/prefix runs of the real line. Each poll's candidates are therefore filtered with `MorrowindTextParser.IsFragment` (longest-first) against the session history and each other, so only the complete line is spoken — without it those fragments were heard as extra, mid-sentence-truncated phrases.
 
 ### Mixed Dialog/Narration
 

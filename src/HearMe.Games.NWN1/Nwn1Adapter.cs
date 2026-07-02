@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text;
-using System.Text.Json;
 using HearMe.Core.GameAdapter;
 using HearMe.Core.TextPipeline;
 using HearMe.Core.TTS;
@@ -21,7 +20,6 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
     }
 
-    public Action<string>? OnRawLine { get; set; }
     public string GameName => "Neverwinter Nights: Enhanced Edition";
 
     public Nwn1Adapter(Nwn1Config config, TextPipeline? textPipeline = null, Dictionary<string, VoiceType>? voiceMap = null)
@@ -29,21 +27,6 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
         _config = config;
         _parser = new Nwn1TextParser(config, voiceMap);
         _textPipeline = textPipeline;
-    }
-
-    public static Dictionary<string, VoiceType> LoadVoiceMap(string jsonPath)
-    {
-        var json = File.ReadAllText(jsonPath);
-        var raw = JsonSerializer.Deserialize<Dictionary<string, string>>(json)
-            ?? throw new InvalidOperationException($"Failed to parse voice map: {jsonPath}");
-
-        var map = new Dictionary<string, VoiceType>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, value) in raw)
-        {
-            if (Enum.TryParse<VoiceType>(value, ignoreCase: true, out var voiceType))
-                map[name] = voiceType;
-        }
-        return map;
     }
 
     public bool CanAttach()
@@ -82,7 +65,6 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
 
     private void OnNewLogLine(string line)
     {
-        OnRawLine?.Invoke(line);
         var textEvent = _parser.Parse(line);
         if (textEvent == null) return;
 

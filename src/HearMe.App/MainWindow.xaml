@@ -294,6 +294,16 @@
                                            Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
                             </StackPanel>
                         </GroupBox>
+
+                        <GroupBox Header="Morrowind Settings"
+                                  Visibility="{Binding IsMorrowind, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="Morrowind dialog is read directly from the game's memory — start Morrowind and press Start. No mod or game path is required."
+                                           Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
+                                <TextBlock Text="Note: Morrowind's on-screen text carries no speaker name, so all dialog currently uses one voice (per-NPC gender is a planned follow-up). Only NPC responses are spoken; the keyword topics you click are not."
+                                           Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </GroupBox>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

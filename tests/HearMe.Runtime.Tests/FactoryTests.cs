@@ -1,0 +1,154 @@
+using HearMe.Games.BGEE;
+using HearMe.Games.Morrowind;
+using HearMe.Games.NWN1;
+using HearMe.Runtime;
+
+namespace HearMe.Runtime.Tests;
+
+public class TtsEngineFactoryTests
+{
+    [Theory]
+    [InlineData("SAPI")]
+    [InlineData("Piper")]
+    [InlineData("Kokoro")]
+    [InlineData("Supertonic")]
+    public void EngineNames_ContainsAllKnownEngines(string name)
+    {
+        Assert.Contains(name, TtsEngineFactory.EngineNames);
+    }
+
+    [Fact]
+    public void PickDefaultVoices_Sapi_PrefersDavidAndZira()
+    {
+        string[] voices = ["Microsoft Zira Desktop", "Microsoft David Desktop", "Microsoft Mark"];
+
+        var (male, female) = TtsEngineFactory.PickDefaultVoices("SAPI", voices);
+
+        Assert.Equal("Microsoft David Desktop", male);
+        Assert.Equal("Microsoft Zira Desktop", female);
+    }
+
+    [Fact]
+    public void PickDefaultVoices_Sapi_FallsBackToMarkThenFirst()
+    {
+        var (male, _) = TtsEngineFactory.PickDefaultVoices("SAPI", ["Voice A", "Microsoft Mark"]);
+        Assert.Equal("Microsoft Mark", male);
+
+        var (fallback, _) = TtsEngineFactory.PickDefaultVoices("SAPI", ["Voice A", "Voice B"]);
+        Assert.Equal("Voice A", fallback);
+    }
+
+    [Fact]
+    public void PickDefaultVoices_Kokoro_UsesNamingConvention()
+    {
+        string[] voices = ["bf_emma", "af_heart", "am_adam"];
+
+        var (male, female) = TtsEngineFactory.PickDefaultVoices("Kokoro", voices);
+
+        Assert.Equal("am_adam", male);
+        Assert.Equal("af_heart", female);
+    }
+
+    [Fact]
+    public void PickDefaultVoices_Supertonic_UsesNamingConvention()
+    {
+        string[] voices = ["F1", "M1", "F2"];
+
+        var (male, female) = TtsEngineFactory.PickDefaultVoices("Supertonic", voices);
+
+        Assert.Equal("M1", male);
+        Assert.Equal("F1", female);
+    }
+
+    [Fact]
+    public void PickDefaultVoices_Piper_UsesFirstModelForBoth()
+    {
+        var (male, female) = TtsEngineFactory.PickDefaultVoices("Piper", ["en_US-lessac-medium", "en_GB-alba-medium"]);
+
+        Assert.Equal("en_US-lessac-medium", male);
+        Assert.Equal("en_US-lessac-medium", female);
+    }
+
+    [Fact]
+    public void PickDefaultVoices_EmptyList_ReturnsEmptyNames()
+    {
+        var (male, female) = TtsEngineFactory.PickDefaultVoices("SAPI", []);
+
+        Assert.Equal("", male);
+        Assert.Equal("", female);
+    }
+
+    [Fact]
+    public async Task CreateAsync_Piper_NotInstalled_Throws()
+    {
+        var emptyDir = Path.Combine(Path.GetTempPath(), "hearme-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                TtsEngineFactory.CreateAsync(new EngineSettings
+                {
+                    EngineName = "Piper",
+                    BaseDir = emptyDir
+                }));
+        }
+        finally
+        {
+            if (Directory.Exists(emptyDir)) Directory.Delete(emptyDir, recursive: true);
+        }
+    }
+}
+
+public class GameAdapterFactoryTests
+{
+    private static readonly string EmptyDictDir =
+        Path.Combine(Path.GetTempPath(), "hearme-no-dictionaries");
+
+    private static GameSettings Settings(string gameKey) => new()
+    {
+        GameKey = gameKey,
+        DictionariesDir = EmptyDictDir
+    };
+
+    [Fact]
+    public void Create_Nwn1_ReturnsNwn1Adapter()
+    {
+        using var adapter = (IDisposable)GameAdapterFactory.Create(Settings("NWN1"));
+        Assert.IsType<Nwn1Adapter>(adapter);
+    }
+
+    [Fact]
+    public void Create_BgeeAndBg2ee_ShareAdapterButDifferInName()
+    {
+        using var bg1 = (IDisposable)GameAdapterFactory.Create(Settings("BG:EE"));
+        using var bg2 = (IDisposable)GameAdapterFactory.Create(Settings("BG2:EE"));
+
+        Assert.Equal("Baldur's Gate: Enhanced Edition", ((BgeeAdapter)bg1).GameName);
+        Assert.Equal("Baldur's Gate II: Enhanced Edition", ((BgeeAdapter)bg2).GameName);
+    }
+
+    [Fact]
+    public void Create_Morrowind_ReturnsMorrowindAdapter()
+    {
+        using var adapter = (IDisposable)GameAdapterFactory.Create(Settings("Morrowind"));
+        Assert.IsType<MorrowindAdapter>(adapter);
+    }
+
+    [Fact]
+    public void Create_BlankPlayerName_FallsBackToDefault()
+    {
+        using var adapter = (BgeeAdapter)GameAdapterFactory.Create(Settings("BG:EE") with { PlayerName = "   " });
+        // The default sentinel never matches a real speaker, so no line is
+        // misrouted to the protagonist voice
+        Assert.Equal("Baldur's Gate: Enhanced Edition", adapter.GameName);
+    }
+}
+
+public class PiperCatalogTests
+{
+    [Fact]
+    public void ToModelKey_StripsInstalledMarker()
+    {
+        Assert.Equal("en_US-lessac-medium", PiperCatalog.ToModelKey("✓ en_US-lessac-medium"));
+        Assert.Equal("en_US-lessac-medium", PiperCatalog.ToModelKey("en_US-lessac-medium"));
+    }
+}

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.Json;
 using HearMe.Core.GameAdapter;
 using HearMe.Core.TextPipeline;
 using HearMe.Core.TTS;
@@ -37,21 +36,6 @@ public class BgeeAdapter : IGameAdapter, IDisposable
                 _voiceMap[name] = type;
     }
 
-    public static Dictionary<string, VoiceType> LoadVoiceMap(string jsonPath)
-    {
-        var json = File.ReadAllText(jsonPath);
-        var raw = JsonSerializer.Deserialize<Dictionary<string, string>>(json)
-            ?? throw new InvalidOperationException($"Failed to parse voice map: {jsonPath}");
-
-        var map = new Dictionary<string, VoiceType>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, value) in raw)
-        {
-            if (Enum.TryParse<VoiceType>(value, ignoreCase: true, out var voiceType))
-                map[name] = voiceType;
-        }
-        return map;
-    }
-
     public bool CanAttach()
     {
         var processes = Process.GetProcessesByName("Baldur");
@@ -69,6 +53,7 @@ public class BgeeAdapter : IGameAdapter, IDisposable
         OnStatus?.Invoke("Waiting for BG:EE process...");
         _watcher = new GameMemoryWatcher(OnBlob);
         _watcher.OnStatus = msg => OnStatus?.Invoke(msg);
+        _watcher.OnError = ex => OnStatus?.Invoke($"Memory scan error: {ex.Message}");
         _watcher.OnSessionReset = () => _lineTracker.Reset();
         _watcher.Start();
     }
@@ -81,7 +66,7 @@ public class BgeeAdapter : IGameAdapter, IDisposable
         _onText = null;
     }
 
-    private void OnBlob(string rawText, bool isBaseline)
+    internal void OnBlob(string rawText, bool isBaseline)
     {
         // Blobs are full history copies; the tracker reduces them to the
         // lines whose occurrence we haven't consumed yet. Baseline blobs only

@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\HearMe.Core\HearMe.Core.csproj" />
+    <ProjectReference Include="..\HearMe.TTS.Audio\HearMe.TTS.Audio.csproj" />
   </ItemGroup>
 
   <ItemGroup>

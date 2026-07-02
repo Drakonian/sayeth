@@ -13,6 +13,8 @@ public class FakeEngine : ITtsEngine
     public bool IsAvailable => true;
     public bool IsSpeaking { get; set; }
     public int StopCount { get; private set; }
+    public Action<Exception>? OnError { get; set; }
+    public Action<string>? OnProgress { get; set; }
 
     public List<(string Text, VoiceProfile Profile)> SpokenItems
     {
@@ -414,5 +416,54 @@ public class TtsManagerTests
 
         WaitFor(() => engine.SpokenItems.Count == total, timeoutMs: 10_000);
         Assert.Equal(total, engine.SpokenItems.Count);
+    }
+
+    [Fact]
+    public void Dispose_StopsEngine_AndIsIdempotent()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine);
+
+        manager.Dispose();
+        manager.Dispose();
+
+        Assert.Equal(1, engine.StopCount);
+    }
+
+    [Fact]
+    public void Speak_AfterDispose_IsNoOp()
+    {
+        var engine = new FakeEngine();
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V" });
+
+        manager.Dispose();
+        manager.Speak("Hello");
+        manager.SpeakSequence([new TextSegment("World", VoiceType.Narrator)]);
+
+        Thread.Sleep(100);
+        Assert.Empty(engine.SpokenItems);
+        // Only Dispose's own engine Stop — Speak after dispose must not touch the engine
+        Assert.Equal(1, engine.StopCount);
+    }
+
+    [Fact]
+    public void Dispose_WhileEngineSpeaking_UnblocksWorker()
+    {
+        // Engine reports IsSpeaking forever; without cancellation the worker
+        // would sit in its poll loop for up to two minutes
+        var engine = new FakeEngine { IsSpeaking = true };
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Queue };
+        manager.SetVoiceProfile(VoiceType.Narrator, new VoiceProfile { VoiceName = "V" });
+
+        manager.Speak("Line 1");
+        WaitFor(() => engine.SpokenItems.Count == 1);
+
+        manager.Speak("Line 2");
+        manager.Dispose();
+
+        // The queued second line must never be spoken once disposed
+        Thread.Sleep(200);
+        Assert.Single(engine.SpokenItems);
     }
 }

@@ -246,7 +246,7 @@ public class Nwn1AdapterTests
             }
             """);
 
-            var map = Nwn1Adapter.LoadVoiceMap(jsonFile);
+            var map = VoiceMap.LoadFromJson(jsonFile);
 
             Assert.Equal(3, map.Count);
             Assert.Equal(VoiceType.Female, map["Aribeth"]);
@@ -266,7 +266,7 @@ public class Nwn1AdapterTests
         try
         {
             File.WriteAllText(jsonFile, """{ "Aribeth": "Female" }""");
-            var map = Nwn1Adapter.LoadVoiceMap(jsonFile);
+            var map = VoiceMap.LoadFromJson(jsonFile);
 
             Assert.Equal(VoiceType.Female, map["aribeth"]);
             Assert.Equal(VoiceType.Female, map["ARIBETH"]);
@@ -290,7 +290,7 @@ public class Nwn1AdapterTests
                 "Nasher": "Male"
             }
             """);
-            var map = Nwn1Adapter.LoadVoiceMap(jsonFile);
+            var map = VoiceMap.LoadFromJson(jsonFile);
 
             // "InvalidType" should be skipped
             Assert.Equal(2, map.Count);
@@ -309,7 +309,7 @@ public class Nwn1AdapterTests
         try
         {
             File.WriteAllText(jsonFile, "{}");
-            var map = Nwn1Adapter.LoadVoiceMap(jsonFile);
+            var map = VoiceMap.LoadFromJson(jsonFile);
             Assert.Empty(map);
         }
         finally
@@ -330,7 +330,7 @@ public class Nwn1AdapterTests
                 "Нашер": "Male"
             }
             """);
-            var map = Nwn1Adapter.LoadVoiceMap(jsonFile);
+            var map = VoiceMap.LoadFromJson(jsonFile);
 
             Assert.Equal(VoiceType.Female, map["Арибет"]);
             Assert.Equal(VoiceType.Male, map["Нашер"]);

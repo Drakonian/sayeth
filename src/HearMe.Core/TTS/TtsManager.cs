@@ -9,13 +9,25 @@ public enum SpeakMode
     Interrupt
 }
 
-public class TtsManager
+/// <summary>
+/// Routes text to voice profiles and drives the engine from a single
+/// background worker. Does not own the engine — the creator is responsible
+/// for disposing it after disposing the manager.
+/// </summary>
+public class TtsManager : IDisposable
 {
     private readonly ITtsEngine _engine;
     private readonly ConcurrentDictionary<VoiceType, VoiceProfile> _voiceProfiles = new();
     private readonly Queue<(string Text, VoiceProfile Profile)> _queue = new();
     private readonly object _lock = new();
+    private readonly CancellationTokenSource _cts = new();
     private bool _processing;
+    private bool _disposed;
+
+    private const int SpeakingPollMs = 50;
+    // Generous cap so a stuck engine IsSpeaking can never wedge the worker;
+    // it exceeds any realistic single utterance
+    private const int MaxUtteranceWaitMs = 120_000;
 
     public SpeakMode Mode { get; set; } = SpeakMode.Interrupt;
 
@@ -42,6 +54,7 @@ public class TtsManager
         {
             lock (_lock)
             {
+                if (_disposed) return;
                 _queue.Clear();
                 _queue.Enqueue((text, profile));
             }
@@ -51,6 +64,7 @@ public class TtsManager
         {
             lock (_lock)
             {
+                if (_disposed) return;
                 _queue.Enqueue((text, profile));
             }
         }
@@ -67,6 +81,7 @@ public class TtsManager
 
         lock (_lock)
         {
+            if (_disposed) return;
             _queue.Clear();
             foreach (var segment in segments)
                 _queue.Enqueue((segment.Text, ResolveProfile(segment.VoiceType)));
@@ -109,7 +124,7 @@ public class TtsManager
     {
         lock (_lock)
         {
-            if (_processing) return;
+            if (_processing || _disposed) return;
             _processing = true;
         }
         Task.Run(ProcessLoopAsync);
@@ -117,7 +132,8 @@ public class TtsManager
 
     private async Task ProcessLoopAsync()
     {
-        while (true)
+        var token = _cts.Token;
+        while (!token.IsCancellationRequested)
         {
             // The dequeue-or-exit decision and the _processing reset happen under
             // the same lock as Enqueue, so an item added concurrently is either
@@ -140,16 +156,28 @@ public class TtsManager
 
             try
             {
-                // Generous cap so a stuck engine IsSpeaking can never wedge the
-                // worker; 2 minutes exceeds any realistic single utterance
                 var waitedMs = 0;
-                while (_engine.IsSpeaking && waitedMs < 120_000)
+                while (_engine.IsSpeaking && waitedMs < MaxUtteranceWaitMs && !token.IsCancellationRequested)
                 {
-                    await Task.Delay(50);
-                    waitedMs += 50;
+                    await Task.Delay(SpeakingPollMs);
+                    waitedMs += SpeakingPollMs;
                 }
             }
             catch { }
         }
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _queue.Clear();
+        }
+        _cts.Cancel();
+        try { _engine.Stop(); } catch { }
+        _cts.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

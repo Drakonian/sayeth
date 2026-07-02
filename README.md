@@ -4,7 +4,7 @@ A local-first, game-agnostic Text-to-Speech engine for video games. Everything r
 
 HearMe reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro, Supertonic). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
 
-Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition** and **Baldur's Gate II: Enhanced Edition** (dialog read directly from game memory — same Infinity Engine, one shared adapter), and a plugin architecture designed for adding more games.
+Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition** and **Baldur's Gate II: Enhanced Edition** (dialog read directly from game memory — same Infinity Engine, one shared adapter) and **The Elder Scrolls III: Morrowind** (dialog read from game memory via its `@topic#` hyperlink markup), and a plugin architecture designed for adding more games.
 
 ---
 
@@ -115,11 +115,15 @@ HearMe.sln
 |   |       |-- HearMeConfig.cs   Root config model
 |   |       |-- ConfigManager.cs     JSON load/save
 |   |
+|   |-- HearMe.TTS.Audio/         Shared playback host (net8.0)
+|   |   |-- WaveOutPlaybackHost.cs   NAudio playback + utterance cancellation,
+|   |                                used by Piper and Supertonic
+|   |
 |   |-- HearMe.TTS.Sapi/          Windows SAPI provider (net8.0-windows)
 |   |   |-- SapiEngine.cs            System.Speech.Synthesis wrapper with SSML
 |   |
 |   |-- HearMe.TTS.Piper/         Piper neural TTS provider (net8.0)
-|   |   |-- PiperEngine.cs           PiperSharp wrapper with NAudio playback
+|   |   |-- PiperEngine.cs           piper.exe inference + WaveOutPlaybackHost
 |   |   |-- PiperModelManager.cs     Download/install Piper + voice models
 |   |
 |   |-- HearMe.TTS.Kokoro/        Kokoro neural TTS provider (net8.0)
@@ -143,20 +147,33 @@ HearMe.sln
 |   |   |-- BgeeTextParser.cs        Combat/mechanical line filter
 |   |   |-- BgeeConfig.cs            Per-game settings (name, player name, read toggles)
 |   |
+|   |-- HearMe.Games.Morrowind/   Morrowind adapter (net8.0, experimental)
+|   |   |-- MorrowindAdapter.cs      IGameAdapter implementation
+|   |   |-- MorrowindMemoryWatcher.cs Reads dialog from game memory (@topic# signature)
+|   |   |-- MorrowindTextParser.cs   Dialogue detection + markup normalization
+|   |   |-- MorrowindConfig.cs       Per-game settings (name, dialogue voice)
+|   |
+|   |-- HearMe.Runtime/           Composition layer (net8.0-windows)
+|   |   |-- TtsEngineFactory.cs      Engine construction by name + voice heuristics
+|   |   |-- GameAdapterFactory.cs    Adapter construction by game key (pipeline, voice map)
+|   |   |-- PiperCatalog.cs          Piper model browsing/downloading
+|   |
 |   |-- HearMe.Host/              Console app (net8.0-windows)
-|   |   |-- Program.cs               CLI entry point
+|   |   |-- Program.cs               CLI entry point (built on HearMe.Runtime)
 |   |
 |   |-- HearMe.App/               WPF settings UI (net8.0-windows)
 |       |-- MainWindow.xaml           Tabbed UI: TTS Engine, Game Settings, Dialog Log
 |       |-- ViewModels/
-|           |-- MainViewModel.cs      Full MVVM ViewModel
+|           |-- MainViewModel.cs      MVVM ViewModel (built on HearMe.Runtime)
 |           |-- BaseViewModel.cs      INotifyPropertyChanged base
 |           |-- RelayCommand.cs       RelayCommand + AsyncRelayCommand
 |
 |-- tests/
-|   |-- HearMe.Core.Tests/        TextPipeline, TtsManager, Config, PiperEngine
+|   |-- HearMe.Core.Tests/        TextPipeline, TtsManager, Config, PlaybackHost, engines
 |   |-- HearMe.Games.NWN1.Tests/  TextParser, LogFileWatcher, Adapter
-|   |-- HearMe.Games.BGEE.Tests/  TextParser, Config
+|   |-- HearMe.Games.BGEE.Tests/  TextParser, LineTracker, Config, adapter orchestration
+|   |-- HearMe.Games.Morrowind.Tests/  Dialogue signature, normalization, orchestration
+|   |-- HearMe.Runtime.Tests/     Engine/adapter factories, Piper catalog
 |
 |-- dictionaries/
     |-- phonetic-common.json          Shared pronunciation fixes (extensible)
@@ -597,16 +614,14 @@ For headless/CLI usage, the console host provides the same functionality without
 dotnet run --project src/HearMe.Host
 ```
 
-With Piper:
+The host uses the engine and game from your saved config; both can be overridden on the command line:
 
 ```bash
+# Engine: --sapi, --piper, --kokoro, or --supertonic
 dotnet run --project src/HearMe.Host -- --piper
-```
 
-With Supertonic:
-
-```bash
-dotnet run --project src/HearMe.Host -- --supertonic
+# Game: NWN1, BG:EE, BG2:EE, or Morrowind
+dotnet run --project src/HearMe.Host -- --supertonic --game Morrowind
 ```
 
 ### Console Controls
@@ -648,13 +663,15 @@ public interface ITtsEngine
     string Name { get; }
     bool IsAvailable { get; }
     string[] GetVoices();
-    void Speak(string text, VoiceProfile profile);
+    void Speak(string text, VoiceProfile profile);   // must start playback and return immediately
     void Stop();
     bool IsSpeaking { get; }
+    Action<Exception>? OnError { get; set; }         // may fire on a background thread
+    Action<string>? OnProgress { get; set; }         // e.g. first-use model download
 }
 ```
 
-Implemented by `SapiEngine`, `PiperEngine`, and `KokoroEngine`. Each engine handles its own audio output.
+Implemented by `SapiEngine`, `PiperEngine`, `KokoroEngine`, and `SupertonicEngine`. Each engine handles its own audio output; Piper and Supertonic share the `WaveOutPlaybackHost` from `HearMe.TTS.Audio`. `Speak` is contractually non-blocking — `TtsManager` invokes it under its internal lock and polls `IsSpeaking` for completion. Failures are reported through `OnError`, never thrown from `Speak`.
 
 #### IGameAdapter
 
@@ -757,8 +774,9 @@ public class YourGameAdapter : IGameAdapter, IDisposable
 
 4. Add phonetic dictionary: `dictionaries/phonetic-yourgame.json`
 5. Add voice map: `dictionaries/voices-yourgame.json`
+6. Register the game in `GameAdapterFactory` (`src/HearMe.Runtime`): add its key to `GameKeys` and a construction case to `Create`. Both the WPF app and the console host select adapters through this factory, so one registration covers both.
 
-The adapter is responsible for producing `ITextEvent` objects. Everything downstream (text pipeline, TTS engine, voice routing) works automatically.
+The adapter is responsible for producing `ITextEvent` objects. Everything downstream (text pipeline, TTS engine, voice routing) works automatically. If your game exposes text only in process memory (no log file), derive your watcher from `ProcessMemoryWatcher` in Core — it provides the poll loop, process-handle lifecycle, and candidate-region scanning; you supply the byte-signature extraction (see the BG:EE and Morrowind watchers).
 
 ---
 
@@ -794,22 +812,26 @@ public class YourEngine : ITtsEngine, IDisposable
 }
 ```
 
-The `Speak` method should be non-blocking (start playback and return). The `IsSpeaking` property should reflect whether audio is currently playing.
+The `Speak` method must be non-blocking (start playback and return) — `TtsManager` relies on it. Report failures via `OnError` instead of throwing. The `IsSpeaking` property should reflect whether synthesis or playback is in progress; if you synthesize on a background task before playing, use `WaveOutPlaybackHost` from `HearMe.TTS.Audio`, which handles playback, interruption, and the synthesis-gap `IsSpeaking` logic for you.
+
+Finally, register the engine in `TtsEngineFactory` (`src/HearMe.Runtime`): add its name to `EngineNames`, a construction case to `CreateAsync`, and its voice-naming heuristics to `GetVoices`/`PickDefaultVoices`.
 
 ---
 
 ## Testing
 
-The project has 237 tests across three test projects:
+The project has 292 tests across five test projects:
 
 ```bash
 dotnet test
 ```
 
-### HearMe.Core.Tests (114 tests)
+### HearMe.Core.Tests (127 tests)
 
 - **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, FromJsonFile, edge cases
-- **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, concurrent access
+- **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, concurrent access, disposal
+- **WaveOutPlaybackHostTests** — utterance-token lifecycle, Stop-vs-Play race guard
+- **RateScaleTests** — slider→length-scale/speed-multiplier mapping
 - **ConfigTests** — JSON round-trip, default values, legacy config migration, corrupt JSON recovery
 - **PiperEngineTests** — error callback, stop safety, process management
 - **SupertonicEngineTests** — voice listing, error callback, stop safety, language mapping, text preprocessing, sentence chunking
@@ -820,11 +842,24 @@ dotnet test
 - **LogFileWatcherTests** — new line detection, file truncation, partial-line handling, encoding handling
 - **Nwn1AdapterTests** — pipeline processing of segments, encoding detection, voice map loading, config defaults
 
-### HearMe.Games.BGEE.Tests (32 tests)
+### HearMe.Games.BGEE.Tests (40 tests)
 
 - **BgeeAdapterParseTests** — color-coded dialog parsing, semantic text colors, mechanical-line filtering, configurable GameName (BG:EE / BG2:EE)
+- **BgeeAdapterOrchestrationTests** — color→type→voice routing, journal/player-choice toggles, baseline suppression, segment batching
 - **BgeeLineTrackerTests** — cross-copy de-duplication, history alignment, echo suppression
 - **BgeeConfigTests** — defaults, configurable GameName
+
+### HearMe.Games.Morrowind.Tests (18 tests)
+
+- **MorrowindTextParserTests** — `@topic#` markup stripping, near-duplicate copies normalizing to one de-dup key, rejection of plain ESM text / journal HTML / binary noise, suffix/prefix fragment detection
+- **MorrowindAdapterOrchestrationTests** — event emission, baseline suppression, batching, pipeline processing
+- **MorrowindConfigTests** — default values
+
+### HearMe.Runtime.Tests (16 tests)
+
+- **TtsEngineFactoryTests** — default-voice heuristics per engine, Piper-not-installed failure
+- **GameAdapterFactoryTests** — adapter selection by key, BG:EE/BG2:EE naming
+- **PiperCatalogTests** — installed-marker handling
 
 ---
 
@@ -838,7 +873,7 @@ dotnet test
 | PiperSharp | Piper neural TTS wrapper |
 | KokoroSharp | Kokoro neural TTS wrapper (ONNX-based) |
 | Microsoft.ML.OnnxRuntime | Supertonic inference (CPU) |
-| NAudio | Audio playback for Piper and Supertonic (WaveOutEvent) |
+| NAudio | Audio playback for Piper and Supertonic (shared `WaveOutPlaybackHost`) |
 | System.Text.Json | Configuration serialization |
 | GeneratedRegex | Compiled regex for text processing (zero-allocation) |
 | xUnit | Test framework |
