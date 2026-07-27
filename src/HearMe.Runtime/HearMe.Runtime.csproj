@@ -9,6 +9,7 @@
     <ProjectReference Include="..\HearMe.Games.NWN1\HearMe.Games.NWN1.csproj" />
     <ProjectReference Include="..\HearMe.Games.BGEE\HearMe.Games.BGEE.csproj" />
     <ProjectReference Include="..\HearMe.Games.Morrowind\HearMe.Games.Morrowind.csproj" />
+    <ProjectReference Include="..\HearMe.Games.Fallout1\HearMe.Games.Fallout1.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

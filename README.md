@@ -4,7 +4,7 @@ A local-first, game-agnostic Text-to-Speech engine for video games. Everything r
 
 HearMe reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro, Supertonic). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
 
-Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition** and **Baldur's Gate II: Enhanced Edition** (dialog read directly from game memory — same Infinity Engine, one shared adapter) and **The Elder Scrolls III: Morrowind** (dialog read from game memory via its `@topic#` hyperlink markup), and a plugin architecture designed for adding more games.
+Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition** and **Baldur's Gate II: Enhanced Edition** (dialog read directly from game memory — same Infinity Engine, one shared adapter), **The Elder Scrolls III: Morrowind** (dialog read from game memory via its `@topic#` hyperlink markup), and **Fallout 1** (dialog read from a fixed engine buffer in game memory), and a plugin architecture designed for adding more games.
 
 ---
 
@@ -153,6 +153,13 @@ HearMe.sln
 |   |   |-- MorrowindTextParser.cs   Dialogue detection + markup normalization
 |   |   |-- MorrowindConfig.cs       Per-game settings (name, dialogue voice)
 |   |
+|   |-- HearMe.Games.Fallout1/    Fallout 1 adapter (net8.0, experimental)
+|   |   |-- Fallout1Adapter.cs       IGameAdapter implementation
+|   |   |-- FalloutMemoryReader.cs   Reads the fixed reply buffer (base + RVA)
+|   |   |-- FalloutDialogWatcher.cs  Poll loop + baseline priming
+|   |   |-- FalloutDialogTracker.cs  Change-detection (pure, testable)
+|   |   |-- Fallout1Config.cs        Per-game settings (process names, buffer RVA, voice)
+|   |
 |   |-- HearMe.Runtime/           Composition layer (net8.0-windows)
 |   |   |-- TtsEngineFactory.cs      Engine construction by name + voice heuristics
 |   |   |-- GameAdapterFactory.cs    Adapter construction by game key (pipeline, voice map)
@@ -173,6 +180,7 @@ HearMe.sln
 |   |-- HearMe.Games.NWN1.Tests/  TextParser, LogFileWatcher, Adapter
 |   |-- HearMe.Games.BGEE.Tests/  TextParser, LineTracker, Config, adapter orchestration
 |   |-- HearMe.Games.Morrowind.Tests/  Dialogue signature, normalization, orchestration
+|   |-- HearMe.Games.Fallout1.Tests/  Dialogue tracker change-detection, orchestration, config
 |   |-- HearMe.Runtime.Tests/     Engine/adapter factories, Piper catalog
 |
 |-- dictionaries/
@@ -620,7 +628,7 @@ The host uses the engine and game from your saved config; both can be overridden
 # Engine: --sapi, --piper, --kokoro, or --supertonic
 dotnet run --project src/HearMe.Host -- --piper
 
-# Game: NWN1, BG:EE, BG2:EE, or Morrowind
+# Game: NWN1, BG:EE, BG2:EE, Morrowind, or Fallout1
 dotnet run --project src/HearMe.Host -- --supertonic --game Morrowind
 ```
 
@@ -855,7 +863,13 @@ dotnet test
 - **MorrowindAdapterOrchestrationTests** — event emission, baseline suppression, batching, pipeline processing
 - **MorrowindConfigTests** — default values
 
-### HearMe.Runtime.Tests (16 tests)
+### HearMe.Games.Fallout1.Tests (19 tests)
+
+- **FalloutDialogTrackerTests** — change-detection (new/changed/duplicate lines), baseline priming and suppression, rejection of empty/garbage reads, no-repeat across a transient garbage read, trimming
+- **Fallout1AdapterOrchestrationTests** — event emission with configured voice, pipeline processing, empty-text suppression
+- **Fallout1ConfigTests** — default process names, reply-buffer RVA, voice
+
+### HearMe.Runtime.Tests (17 tests)
 
 - **TtsEngineFactoryTests** — default-voice heuristics per engine, Piper-not-installed failure
 - **GameAdapterFactoryTests** — adapter selection by key, BG:EE/BG2:EE naming

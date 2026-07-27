@@ -49,7 +49,7 @@ dotnet test tests/HearMe.Games.NWN1.Tests
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 ```
 
-**Test counts:** 292 total (127 Core + 91 NWN1 + 40 BGEE + 18 Morrowind + 16 Runtime)
+**Test counts:** 312 total (127 Core + 91 NWN1 + 40 BGEE + 18 Morrowind + 19 Fallout1 + 17 Runtime)
 
 ## Publish
 
@@ -83,6 +83,7 @@ HearMe.sln
 |   |-- HearMe.Games.NWN1        net8.0            Neverwinter Nights 1 EE adapter
 |   |-- HearMe.Games.BGEE        net8.0            Infinity Engine EE adapter — BG:EE + BG2:EE (experimental)
 |   |-- HearMe.Games.Morrowind   net8.0            Morrowind adapter (process-memory dialogue reader, experimental)
+|   |-- HearMe.Games.Fallout1     net8.0            Fallout 1 adapter (fixed-address process-memory reader, experimental)
 |   |-- HearMe.Runtime           net8.0-windows    Composition layer: engine/adapter factories shared by App and Host
 |   |-- HearMe.Host              net8.0-windows    Console host app
 |   |-- HearMe.App               net8.0-windows    WPF settings UI app
@@ -92,7 +93,8 @@ HearMe.sln
 |   |-- HearMe.Games.NWN1.Tests  net8.0            91 tests (parser, watcher, combat filter, segments, adapter)
 |   |-- HearMe.Games.BGEE.Tests  net8.0            40 tests (config, line tracker, adapter orchestration, mechanical filter)
 |   |-- HearMe.Games.Morrowind.Tests  net8.0       18 tests (config, dialogue signature, orchestration, fragment rejection)
-|   |-- HearMe.Runtime.Tests     net8.0-windows    16 tests (factories, voice heuristics, Piper catalog)
+|   |-- HearMe.Games.Fallout1.Tests   net8.0       19 tests (config, dialogue tracker change-detection, orchestration)
+|   |-- HearMe.Runtime.Tests     net8.0-windows    17 tests (factories, voice heuristics, Piper catalog)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
@@ -185,6 +187,27 @@ Morrowind writes no conversation log (only the quest journal), so dialogue is re
 The watcher baselines whatever is on screen at attach (recorded, not spoken) and then speaks each distinct response that appears afterward, de-duplicated by its normalized text (so a response — including one shared by many NPCs — is spoken once per session). It re-scans only the few regions that recently held dialogue each ~100ms poll for low latency, falling back to a full scan of private regions when those are quiet. Responses surfacing in one poll are reported as a batch and spoken as a single sequential utterance, so simultaneous lines (e.g. an NPC reply plus a journal/thought update) are read in order rather than interrupting each other.
 
 While rendering, the engine leaves null-split copies of a response in memory (e.g. `…Daedra? \0You know…`), which scan as shorter suffix/prefix runs of the real line. Each poll's candidates are therefore filtered with `MorrowindTextParser.IsFragment` (longest-first) against the session history and each other, so only the complete line is spoken — without it those fragments were heard as extra, mid-sentence-truncated phrases.
+
+### Memory Reading (Fallout 1)
+
+Fallout 1 writes no dialogue log (its `.MSG` text is packed in `MASTER.DAT`), so the
+on-screen line is read from the live process. Unlike Morrowind, the engine hands us a
+**fixed address**: it copies the current NPC reply, null-terminated, into a static
+buffer in the executable image at a constant module RVA (`0x18DAF8` for the Steam +
+Hi-Res Patch 4.1.8 build, `falloutwHR.exe`, image base `0x400000` → absolute
+`0x58DAF8`). `FalloutMemoryReader` reads `base + RVA` each ~120ms poll (one
+`ReadProcessMemory`, no scanning); `FalloutDialogTracker` speaks a line only when the
+buffer changes, so a re-read of the same line — or a transient garbage read — is
+ignored. The value resident at attach is the baseline (already on screen) and primes
+the tracker without being spoken; a game restart re-baselines via the reader's attach
+counter.
+
+The Hi-Res Patch injects through `DDRAW.dll` but does not rebase the EXE, so the RVA is
+stable for this build; the reader resolves the module base at runtime regardless.
+Vanilla `FALLOUTW.EXE`, FIXT, or Fallout et tu place the buffer elsewhere — override
+`Fallout1Config.ReplyBufferRva` (and `ProcessNames`) for those. The reply buffer has no
+speaker name attached, so every line uses one configured voice until per-NPC gender
+detection lands.
 
 ### Mixed Dialog/Narration
 

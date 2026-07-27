@@ -1,0 +1,78 @@
+using System.Diagnostics;
+using HearMe.Core.GameAdapter;
+using HearMe.Core.TextPipeline;
+
+namespace HearMe.Games.Fallout1;
+
+public class Fallout1Adapter : IGameAdapter, IDisposable
+{
+    private readonly Fallout1Config _config;
+    private readonly TextPipeline? _textPipeline;
+    private FalloutDialogWatcher? _watcher;
+    private Action<ITextEvent>? _onText;
+    private bool _disposed;
+
+    public string GameName => _config.GameName;
+
+    public Fallout1Adapter(Fallout1Config config, TextPipeline? textPipeline = null)
+    {
+        _config = config;
+        _textPipeline = textPipeline;
+    }
+
+    public bool CanAttach()
+    {
+        foreach (var name in _config.ProcessNames)
+        {
+            var procs = Process.GetProcessesByName(name);
+            foreach (var p in procs) p.Dispose();
+            if (procs.Length > 0) return true;
+        }
+        return false;
+    }
+
+    public Action<string>? OnStatus { get; set; }
+
+    public void Start(Action<ITextEvent> onText)
+    {
+        _onText = onText;
+        OnStatus?.Invoke("Waiting for Fallout process...");
+        _watcher = new FalloutDialogWatcher(OnLine, _config);
+        _watcher.OnStatus = msg => OnStatus?.Invoke(msg);
+        _watcher.OnError = ex => OnStatus?.Invoke($"Memory read error: {ex.Message}");
+        _watcher.Start();
+    }
+
+    public void Stop()
+    {
+        _watcher?.Stop();
+        _watcher?.Dispose();
+        _watcher = null;
+        _onText = null;
+    }
+
+    internal void OnLine(string raw)
+    {
+        var processed = _textPipeline != null ? _textPipeline.Process(raw) : raw;
+        if (string.IsNullOrWhiteSpace(processed)) return;
+
+        OnStatus?.Invoke(processed[..Math.Min(processed.Length, 60)] + (processed.Length > 60 ? "..." : ""));
+
+        _onText?.Invoke(new TextEvent
+        {
+            Text = processed,
+            Type = TextEventType.Dialog,
+            SuggestedVoice = _config.DialogueVoice
+        });
+    }
+
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            Stop();
+            _disposed = true;
+        }
+        GC.SuppressFinalize(this);
+    }
+}

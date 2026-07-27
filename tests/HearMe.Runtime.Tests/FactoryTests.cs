@@ -1,4 +1,5 @@
 using HearMe.Games.BGEE;
+using HearMe.Games.Fallout1;
 using HearMe.Games.Morrowind;
 using HearMe.Games.NWN1;
 using HearMe.Runtime;
@@ -131,6 +132,13 @@ public class GameAdapterFactoryTests
     {
         using var adapter = (IDisposable)GameAdapterFactory.Create(Settings("Morrowind"));
         Assert.IsType<MorrowindAdapter>(adapter);
+    }
+
+    [Fact]
+    public void Create_Fallout1_ReturnsFallout1Adapter()
+    {
+        using var adapter = (IDisposable)GameAdapterFactory.Create(Settings("Fallout1"));
+        Assert.IsType<Fallout1Adapter>(adapter);
     }
 
     [Fact]

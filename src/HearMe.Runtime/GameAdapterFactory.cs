@@ -2,6 +2,7 @@ using HearMe.Core.GameAdapter;
 using HearMe.Core.TextPipeline;
 using HearMe.Core.TTS;
 using HearMe.Games.BGEE;
+using HearMe.Games.Fallout1;
 using HearMe.Games.Morrowind;
 using HearMe.Games.NWN1;
 
@@ -38,7 +39,7 @@ public record GameSettings
 /// </summary>
 public static class GameAdapterFactory
 {
-    public static readonly string[] GameKeys = ["NWN1", "BG:EE", "BG2:EE", "Morrowind"];
+    public static readonly string[] GameKeys = ["NWN1", "BG:EE", "BG2:EE", "Morrowind", "Fallout1"];
 
     public static IGameAdapter Create(GameSettings settings)
     {
@@ -68,6 +69,14 @@ public static class GameAdapterFactory
             {
                 var adapter = new MorrowindAdapter(
                     new MorrowindConfig(),
+                    BuildPipeline(dictDir, "phonetic-common.json"));
+                adapter.OnStatus = settings.OnStatus;
+                return adapter;
+            }
+            case "Fallout1":
+            {
+                var adapter = new Fallout1Adapter(
+                    new Fallout1Config(),
                     BuildPipeline(dictDir, "phonetic-common.json"));
                 adapter.OnStatus = settings.OnStatus;
                 return adapter;
