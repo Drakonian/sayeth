@@ -12,6 +12,8 @@ public class FakeEngine : ITtsEngine
     public string Name => "Fake";
     public bool IsAvailable => true;
     public bool IsSpeaking { get; set; }
+    // Lets a test step through utterances: each Speak holds IsSpeaking until the test clears it
+    public bool HoldWhileSpeaking { get; init; }
     public int StopCount { get; private set; }
     public Action<Exception>? OnError { get; set; }
     public Action<string>? OnProgress { get; set; }
@@ -26,6 +28,7 @@ public class FakeEngine : ITtsEngine
     public void Speak(string text, VoiceProfile profile)
     {
         lock (_lock) _spokenItems.Add((text, profile));
+        if (HoldWhileSpeaking) IsSpeaking = true;
     }
 
     public void Stop()
@@ -465,5 +468,64 @@ public class TtsManagerTests
         // The queued second line must never be spoken once disposed
         Thread.Sleep(200);
         Assert.Single(engine.SpokenItems);
+    }
+
+    [Fact]
+    public void SpeakingVoice_IsNullBeforeAnythingIsSpoken()
+    {
+        var manager = new TtsManager(new FakeEngine());
+
+        Assert.Null(manager.SpeakingVoice);
+    }
+
+    [Fact]
+    public void SpeakingVoice_ReportsRoleWhileSpeaking_ThenClears()
+    {
+        var engine = new FakeEngine { IsSpeaking = true };
+        var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
+
+        manager.Speak("Welcome to Neverwinter", VoiceType.Female);
+        WaitFor(() => engine.SpokenItems.Count == 1);
+        Assert.Equal(VoiceType.Female, manager.SpeakingVoice);
+
+        engine.IsSpeaking = false;
+        WaitFor(() => manager.SpeakingVoice == null);
+        Assert.Null(manager.SpeakingVoice);
+    }
+
+    [Fact]
+    public void SpeakingVoice_FollowsSegmentRoles()
+    {
+        var engine = new FakeEngine { HoldWhileSpeaking = true };
+        var manager = new TtsManager(engine);
+
+        manager.SpeakSequence(
+        [
+            new TextSegment("She smiles.", VoiceType.Narrator),
+            new TextSegment("Welcome.", VoiceType.Female)
+        ]);
+        WaitFor(() => engine.SpokenItems.Count == 1);
+        Assert.Equal(VoiceType.Narrator, manager.SpeakingVoice);
+
+        engine.IsSpeaking = false;
+        WaitFor(() => engine.SpokenItems.Count == 2);
+        Assert.Equal(VoiceType.Female, manager.SpeakingVoice);
+
+        engine.IsSpeaking = false;
+        WaitFor(() => manager.SpeakingVoice == null);
+        Assert.Null(manager.SpeakingVoice);
+    }
+
+    [Fact]
+    public void SpeakingVoice_ClearsOnDispose()
+    {
+        var engine = new FakeEngine { IsSpeaking = true };
+        var manager = new TtsManager(engine);
+
+        manager.Speak("Hello", VoiceType.Male);
+        WaitFor(() => engine.SpokenItems.Count == 1);
+        manager.Dispose();
+
+        Assert.Null(manager.SpeakingVoice);
     }
 }

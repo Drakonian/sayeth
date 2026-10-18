@@ -50,7 +50,7 @@ Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental s
 - **Piper model browser** — browse, filter by language, and download neural TTS models directly from the app
 - **Speed and volume control** — adjustable speech speed (-10 to +10) and volume (0-100), works for both SAPI and Piper
 - **Interrupt mode** — new dialog immediately interrupts the current speech, so you never wait for stale lines to finish
-- **WPF settings UI** — tabbed interface for configuring everything: engine, voices, game settings, language, encoding
+- **WPF app** — dark theme shared with the HearMe website; a live cast indicator lights the bar of the voice role currently speaking; the Dialog Log shows each line with the role it was routed to, and any line can be replayed (double-click, Enter, or its play button); tabbed settings for engine, voices, game, language, encoding
 - **Console host** — headless alternative for command-line usage
 - **Persistent configuration** — all settings saved to JSON, survives restarts
 - **Plugin architecture** — adding new games only requires implementing a single `IGameAdapter` interface
@@ -169,11 +169,18 @@ HearMe.sln
 |   |   |-- Program.cs               CLI entry point (built on HearMe.Runtime)
 |   |
 |   |-- HearMe.App/               WPF settings UI (net8.0-windows)
-|       |-- MainWindow.xaml           Tabbed UI: TTS Engine, Game Settings, Dialog Log
+|       |-- MainWindow.xaml           Header, now-speaking panel, tabs: TTS Engine, Game Settings, Dialog Log
+|       |-- Themes/
+|       |   |-- Tokens.xaml           Colours, brushes, fonts, logo (mirrors the website design system)
+|       |   |-- Controls.xaml         Implicit/keyed styles and templates for every control used
+|       |-- Assets/                   App icon + embedded Fixel fonts
+|       |-- Converters/
+|       |   |-- EqualityConverter.cs  Multi-binding equality for role-bar triggers
 |       |-- ViewModels/
 |           |-- MainViewModel.cs      MVVM ViewModel (built on HearMe.Runtime)
+|           |-- DialogLogEntry.cs     One logged line: time, text, voice role, event type
 |           |-- BaseViewModel.cs      INotifyPropertyChanged base
-|           |-- RelayCommand.cs       RelayCommand + AsyncRelayCommand
+|           |-- RelayCommand.cs       RelayCommand + AsyncRelayCommand (+ typed variant)
 |
 |-- tests/
 |   |-- HearMe.Core.Tests/        TextPipeline, TtsManager, Config, PlaybackHost, engines
@@ -716,6 +723,8 @@ The orchestrator sits between game events and the TTS engine. It supports two mo
 
 Voice routing: the manager looks up the voice profile for the event's `SuggestedVoice`. If no profile is set for that type, it falls back to `Narrator`, then to a default empty profile.
 
+`SpeakingVoice` reports the role of the utterance being voiced (null when idle), including the synthesis gap before audio starts. The WPF app samples it to light up that role's bar in the cast indicator.
+
 ### NWN1 Adapter Pipeline
 
 ```
@@ -828,16 +837,16 @@ Finally, register the engine in `TtsEngineFactory` (`src/HearMe.Runtime`): add i
 
 ## Testing
 
-The project has 292 tests across five test projects:
+The project has 316 tests across six test projects:
 
 ```bash
 dotnet test
 ```
 
-### HearMe.Core.Tests (127 tests)
+### HearMe.Core.Tests (131 tests)
 
 - **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, FromJsonFile, edge cases
-- **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, concurrent access, disposal
+- **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, speaking-role tracking, concurrent access, disposal
 - **WaveOutPlaybackHostTests** — utterance-token lifecycle, Stop-vs-Play race guard
 - **RateScaleTests** — slider→length-scale/speed-multiplier mapping
 - **ConfigTests** — JSON round-trip, default values, legacy config migration, corrupt JSON recovery
@@ -883,6 +892,8 @@ dotnet test
 |-----------|---------|
 | .NET 8 (C#) | Runtime and language |
 | WPF | Settings UI (MVVM pattern) |
+| Fixel (MacPaw) | Embedded UI typeface, shared with the website |
+| Segoe Fluent Icons | UI icons (Segoe MDL2 Assets on Windows 10) |
 | System.Speech | Windows SAPI TTS |
 | PiperSharp | Piper neural TTS wrapper |
 | KokoroSharp | Kokoro neural TTS wrapper (ONNX-based) |
@@ -916,3 +927,4 @@ HearMe is open source. Third-party licenses are in the `LICENSES/` directory:
 | PiperSharp | MIT |
 | Supertonic (code) | MIT |
 | Supertonic 3 model weights | BigScience OpenRAIL-M |
+| Fixel font | SIL Open Font License 1.1 |

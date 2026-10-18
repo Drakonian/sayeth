@@ -57,3 +57,35 @@ public class AsyncRelayCommand : ICommand
 
     public void RaiseCanExecuteChanged() => CommandManager.InvalidateRequerySuggested();
 }
+
+public class AsyncRelayCommand<T> : ICommand
+{
+    private readonly Func<T, Task> _execute;
+    private bool _isExecuting;
+
+    public AsyncRelayCommand(Func<T, Task> execute)
+    {
+        _execute = execute;
+    }
+
+    public event EventHandler? CanExecuteChanged
+    {
+        add => CommandManager.RequerySuggested += value;
+        remove => CommandManager.RequerySuggested -= value;
+    }
+
+    public bool CanExecute(object? parameter) => !_isExecuting && parameter is T;
+
+    public async void Execute(object? parameter)
+    {
+        if (parameter is not T value) return;
+        _isExecuting = true;
+        CommandManager.InvalidateRequerySuggested();
+        try { await _execute(value); }
+        finally
+        {
+            _isExecuting = false;
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+}

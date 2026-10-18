@@ -11,10 +11,16 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\HearMe.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <Content Include="..\..\dictionaries\**\*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="dictionaries" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\HearMe.ico" />
+    <Resource Include="Assets\Fonts\*.ttf" />
   </ItemGroup>
 
 </Project>

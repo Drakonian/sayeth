@@ -239,7 +239,7 @@ Dialog lines with quoted speech are split into segments:
 |---------|-------|-----|
 | Build fails with locked DLL | HearMe.App is still running | Close the app, then rebuild |
 | Encoding 1251 not available | Missing CodePages provider | Call `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)` |
-| Piper sounds wrong for Russian | stdin encoding mismatch | Already fixed: uses BOM-less UTF-8 `StandardInputEncoding` |
+| Piper sounds wrong for Ukranian | stdin encoding mismatch | Already fixed: uses BOM-less UTF-8 `StandardInputEncoding` |
 | SAPI voices missing | Language pack not installed | Windows Settings > Time & Language > Speech > Add voices |
 | App crashes silently on start | `Console.InputEncoding` in WPF | Don't set `Console.InputEncoding` in WPF apps (no console attached) |
 | Lag/stutter with Piper | Orphaned piper.exe processes | Fixed: `Stop()` now kills piper.exe processes via `Process.Kill()` |

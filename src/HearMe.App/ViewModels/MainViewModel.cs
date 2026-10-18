@@ -55,11 +55,19 @@ public class MainViewModel : BaseViewModel, IDisposable
     private TtsManager? _ttsManager;
     private IGameAdapter? _adapter;
 
+    // TtsManager.SpeakingVoice has no change event; sampling it off the UI thread
+    // and marshalling only changes avoids ordering races between worker callbacks
+    private const int SpeakingPollMs = 100;
+    private readonly Timer _speakingPoll;
+    private VoiceType? _polledVoice;
+    private VoiceType? _speakingVoice;
+
     public MainViewModel() : this(null) { }
 
     internal MainViewModel(Action<Action>? dispatch)
     {
-        _dispatch = dispatch ?? (action => Application.Current.Dispatcher.BeginInvoke(action));
+        // Application.Current is null once shutdown begins, while timer callbacks may still be in flight
+        _dispatch = dispatch ?? (action => Application.Current?.Dispatcher.BeginInvoke(action));
         _configDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HearMe");
         _configPath = Path.Combine(_configDir, "config.json");
@@ -77,9 +85,12 @@ public class MainViewModel : BaseViewModel, IDisposable
         DownloadPiperModelCommand = new AsyncRelayCommand(DownloadPiperModel);
         FetchPiperModelsCommand = new AsyncRelayCommand(FetchPiperModels);
         BrowseLogPathCommand = new RelayCommand(BrowseLogPath);
+        ReplayCommand = new AsyncRelayCommand<DialogLogEntry>(Replay);
 
         LoadFromConfig();
         RefreshVoices();
+
+        _speakingPoll = new Timer(PollSpeakingVoice, null, SpeakingPollMs, SpeakingPollMs);
     }
 
     // Properties
@@ -89,6 +100,13 @@ public class MainViewModel : BaseViewModel, IDisposable
     public bool IsBusy { get => _isBusy; set => SetProperty(ref _isBusy, value); }
     public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
     public string LastDialog { get => _lastDialog; set => SetProperty(ref _lastDialog, value); }
+
+    public VoiceType? SpeakingVoice
+    {
+        get => _speakingVoice;
+        private set { if (SetProperty(ref _speakingVoice, value)) OnPropertyChanged(nameof(IsSpeaking)); }
+    }
+    public bool IsSpeaking => _speakingVoice != null;
 
     public string SelectedEngine
     {
@@ -181,7 +199,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     // BG2:EE settings — BG2 dialog is read from process memory (no mod / game path needed)
     public string Bg2eePlayerName { get => _bg2eePlayerName; set => SetProperty(ref _bg2eePlayerName, value); }
 
-    public ObservableCollection<string> DialogLog { get; } = new();
+    public ObservableCollection<DialogLogEntry> DialogLog { get; } = new();
 
     // Commands
     public ICommand StartCommand { get; }
@@ -196,6 +214,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public ICommand DownloadPiperModelCommand { get; }
     public ICommand FetchPiperModelsCommand { get; }
     public ICommand BrowseLogPathCommand { get; }
+    public ICommand ReplayCommand { get; }
 
     private void LoadFromConfig()
     {
@@ -437,22 +456,56 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private void OnTextEvent(ITextEvent textEvent)
     {
-        if (textEvent.Segments is { Count: > 1 })
+        var time = textEvent.Timestamp.ToLocalTime().ToString("HH:mm:ss");
+        var detail = textEvent.Type.ToString();
+        List<DialogLogEntry> entries;
+
+        if (textEvent.Segments is { Count: > 1 } segments)
         {
-            _ttsManager?.SpeakSequence(textEvent.Segments);
+            _ttsManager?.SpeakSequence(segments);
+            entries = segments.Select(s => new DialogLogEntry(time, s.Text, s.VoiceType, detail)).ToList();
         }
         else
         {
             var voiceType = textEvent.SuggestedVoice ?? VoiceType.Narrator;
             _ttsManager?.Speak(textEvent.Text, voiceType);
+            entries = [new DialogLogEntry(time, textEvent.Text, voiceType, detail)];
         }
 
         _dispatch(() =>
         {
             LastDialog = textEvent.Text;
-            DialogLog.Insert(0, $"[{textEvent.Type}] {textEvent.Text}");
+            // Newest event first, but an event's own segments keep their reading order
+            for (var i = entries.Count - 1; i >= 0; i--)
+                DialogLog.Insert(0, entries[i]);
             while (DialogLog.Count > 100) DialogLog.RemoveAt(DialogLog.Count - 1);
         });
+    }
+
+    private async Task Replay(DialogLogEntry entry)
+    {
+        IsBusy = true;
+        try
+        {
+            await EnsureEngineReady();
+            _ttsManager!.Speak(entry.Text, entry.Voice);
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Replay failed: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void PollSpeakingVoice(object? state)
+    {
+        var voice = _ttsManager?.SpeakingVoice;
+        if (voice == _polledVoice) return;
+        _polledVoice = voice;
+        _dispatch(() => SpeakingVoice = voice);
     }
 
     public void SaveConfig()
@@ -552,6 +605,7 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     public void Dispose()
     {
+        _speakingPoll.Dispose();
         Stop();
         GC.SuppressFinalize(this);
     }

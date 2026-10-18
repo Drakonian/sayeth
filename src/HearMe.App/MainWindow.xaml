@@ -2,83 +2,302 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:HearMe.App.ViewModels"
-        Title="HearMe" Height="680" Width="620" MinWidth="500" MinHeight="560"
-        WindowStartupLocation="CenterScreen" ResizeMode="CanResizeWithGrip">
+        xmlns:conv="clr-namespace:HearMe.App.Converters"
+        xmlns:tts="clr-namespace:HearMe.Core.TTS;assembly=HearMe.Core"
+        Title="HearMe" Height="760" Width="640" MinWidth="520" MinHeight="600"
+        Icon="pack://application:,,,/Assets/HearMe.ico"
+        Style="{StaticResource AppWindowStyle}"
+        WindowStartupLocation="CenterScreen">
     <Window.DataContext>
         <vm:MainViewModel/>
     </Window.DataContext>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
-        <Style TargetType="GroupBox">
-            <Setter Property="Margin" Value="4"/>
-            <Setter Property="Padding" Value="6"/>
+        <conv:EqualityConverter x:Key="Equality"/>
+
+        <!-- One bar of the cast. While its role speaks it pulses and the other bars dim;
+             the pulse is skipped when Windows animation effects are turned off -->
+        <Style x:Key="CastBar" TargetType="Rectangle">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="RadiusX" Value="4"/>
+            <Setter Property="RadiusY" Value="4"/>
+            <Setter Property="Margin" Value="0,0,5,0"/>
+            <Setter Property="VerticalAlignment" Value="Bottom"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,1"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSpeaking}" Value="True">
+                    <Setter Property="Opacity" Value="0.3"/>
+                </DataTrigger>
+                <DataTrigger Value="True">
+                    <DataTrigger.Binding>
+                        <MultiBinding Converter="{StaticResource Equality}">
+                            <Binding Path="SpeakingVoice"/>
+                            <Binding Path="Tag" RelativeSource="{RelativeSource Self}"/>
+                        </MultiBinding>
+                    </DataTrigger.Binding>
+                    <Setter Property="Opacity" Value="1"/>
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Value="True">
+                            <Condition.Binding>
+                                <MultiBinding Converter="{StaticResource Equality}">
+                                    <Binding Path="SpeakingVoice"/>
+                                    <Binding Path="Tag" RelativeSource="{RelativeSource Self}"/>
+                                </MultiBinding>
+                            </Condition.Binding>
+                        </Condition>
+                        <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <MultiDataTrigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard RepeatBehavior="Forever">
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)">
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.16" Value="0.55"><EasingDoubleKeyFrame.EasingFunction><SineEase/></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.32" Value="0.9"><EasingDoubleKeyFrame.EasingFunction><SineEase/></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.48" Value="0.65"><EasingDoubleKeyFrame.EasingFunction><SineEase/></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.64" Value="1"><EasingDoubleKeyFrame.EasingFunction><SineEase/></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.80" Value="0.5"><EasingDoubleKeyFrame.EasingFunction><SineEase/></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.96" Value="0.85"><EasingDoubleKeyFrame.EasingFunction><SineEase/></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:1.12" Value="1"><EasingDoubleKeyFrame.EasingFunction><SineEase/></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.EnterActions>
+                    <MultiDataTrigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                 To="1" Duration="0:0:0.2"/>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.ExitActions>
+                </MultiDataTrigger>
+            </Style.Triggers>
         </Style>
-        <Style TargetType="Label">
+
+        <Style x:Key="RoleName" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="8,0,0,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
+
+        <Style x:Key="FieldRow" TargetType="Grid">
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
     </Window.Resources>
-    <Grid Margin="8">
+
+    <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Status Bar Top -->
-        <Border Grid.Row="0" Background="#FF2D2D30" CornerRadius="4" Padding="10,6" Margin="0,0,0,4">
-            <StackPanel>
-                <DockPanel>
-                    <TextBlock Text="{Binding StatusText}" Foreground="White" FontSize="13" VerticalAlignment="Center"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
-                        <Button Content="▶ Start" Command="{Binding StartCommand}" Padding="12,4" Margin="4,0"
-                                IsEnabled="{Binding IsStopped}"/>
-                        <Button Content="■ Stop" Command="{Binding StopCommand}" Padding="12,4" Margin="4,0"
-                                IsEnabled="{Binding IsRunning}"/>
-                        <Button Content="🔇 Silence" Command="{Binding StopSpeechCommand}" Padding="12,4" Margin="4,0"/>
+        <DockPanel Grid.Row="0" Margin="20,16,20,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Style="{StaticResource PrimaryButton}" Command="{Binding StartCommand}"
+                        Visibility="{Binding IsStopped, Converter={StaticResource BoolToVis}}"
+                        AutomationProperties.Name="Start">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE768;" FontSize="12"/>
+                        <TextBlock Text="Start" Margin="8,0,0,0"/>
                     </StackPanel>
-                </DockPanel>
-                <ProgressBar Height="3" Margin="0,6,0,0"
+                </Button>
+                <Button Command="{Binding StopCommand}"
+                        Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"
+                        AutomationProperties.Name="Stop">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE71A;" FontSize="12"/>
+                        <TextBlock Text="Stop" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding StopSpeechCommand}" Margin="8,0,0,0"
+                        ToolTip="Cut off the line being spoken right now"
+                        AutomationProperties.Name="Silence">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE74F;"/>
+                        <TextBlock Text="Silence" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Image Source="{StaticResource LogoMark}" Width="30" Height="30"/>
+                <TextBlock Text="HearMe" Style="{StaticResource WordmarkText}" Margin="10,0,0,0"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Now panel: the cast bars show which role is speaking, beside the status and the latest line -->
+        <Border Grid.Row="1" Margin="20,16,20,0" Padding="18,14" CornerRadius="14"
+                Background="{StaticResource SurfacePanelBrush}"
+                BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Height="40" VerticalAlignment="Center"
+                            AutomationProperties.Name="Speaking role">
+                    <Rectangle Style="{StaticResource CastBar}" Tag="{x:Static tts:VoiceType.Male}"
+                               Height="25" Fill="{StaticResource RoleMaleBrush}">
+                        <Rectangle.RenderTransform><ScaleTransform/></Rectangle.RenderTransform>
+                    </Rectangle>
+                    <Rectangle Style="{StaticResource CastBar}" Tag="{x:Static tts:VoiceType.Female}"
+                               Height="40" Fill="{StaticResource RoleFemaleBrush}">
+                        <Rectangle.RenderTransform><ScaleTransform/></Rectangle.RenderTransform>
+                    </Rectangle>
+                    <Rectangle Style="{StaticResource CastBar}" Tag="{x:Static tts:VoiceType.Narrator}"
+                               Height="32" Fill="{StaticResource RoleNarratorBrush}">
+                        <Rectangle.RenderTransform><ScaleTransform/></Rectangle.RenderTransform>
+                    </Rectangle>
+                    <Rectangle Style="{StaticResource CastBar}" Tag="{x:Static tts:VoiceType.Protagonist}"
+                               Height="20" Fill="{StaticResource RoleProtagonistBrush}" Margin="0">
+                        <Rectangle.RenderTransform><ScaleTransform/></Rectangle.RenderTransform>
+                    </Rectangle>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
+                    <DockPanel>
+                        <Ellipse Width="8" Height="8" StrokeThickness="1.5" VerticalAlignment="Center">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Stroke" Value="{StaticResource TextMutedBrush}"/>
+                                    <Setter Property="Fill" Value="Transparent"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                            <Setter Property="Stroke" Value="{StaticResource TextPrimaryBrush}"/>
+                                            <Setter Property="Fill" Value="{StaticResource TextPrimaryBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="{Binding StatusText}" FontWeight="Medium" Margin="8,0,0,0"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusText}"/>
+                    </DockPanel>
+                    <TextBlock Margin="16,4,0,0" FontSize="13" TextWrapping="Wrap" TextTrimming="WordEllipsis"
+                               LineHeight="19" LineStackingStrategy="BlockLineHeight" MaxHeight="38">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="{Binding LastDialog}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LastDialog}" Value="">
+                                        <Setter Property="Text" Value="Press Start and play. Each line shows here as it is spoken."/>
+                                        <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+
+                <ProgressBar Grid.ColumnSpan="2" VerticalAlignment="Bottom" Margin="0,0,0,-9"
                              IsIndeterminate="{Binding IsBusy}"
                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
-            </StackPanel>
+            </Grid>
         </Border>
 
-        <!-- Tabs -->
-        <TabControl Grid.Row="1">
+        <TabControl Grid.Row="2" Margin="0,12,0,0">
 
-            <!-- TTS Tab -->
             <TabItem Header="TTS Engine">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
+                    <StackPanel Margin="20,16">
                         <GroupBox Header="Engine">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="100"/>
+                                    <ColumnDefinition Width="120"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Label Content="Engine:" Grid.Column="0"/>
+                                <Label Content="Engine"/>
                                 <ComboBox Grid.Column="1" ItemsSource="{Binding EngineOptions}"
-                                          SelectedItem="{Binding SelectedEngine}" Margin="0,2"/>
+                                          SelectedItem="{Binding SelectedEngine}"
+                                          AutomationProperties.Name="Engine"/>
                             </Grid>
                         </GroupBox>
 
                         <GroupBox Header="Voice Assignment">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="100"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Margin="0,6,0,0"
-                                           Text="No Piper voice models installed yet — click 'Install Piper' and 'Download Model' below, then the voices will appear here."
-                                           Foreground="#FFB06000" FontSize="11" TextWrapping="Wrap">
+                            <StackPanel>
+                                <Grid Style="{StaticResource FieldRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Style="{StaticResource RoleDot}" Fill="{StaticResource RoleMaleBrush}"/>
+                                        <TextBlock Text="Male" Style="{StaticResource RoleName}" Foreground="{StaticResource RoleMaleBrush}"/>
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableVoices}"
+                                              SelectedItem="{Binding SelectedMaleVoice}"
+                                              AutomationProperties.Name="Male voice"/>
+                                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Margin="8,0,0,0"
+                                            Command="{Binding TestMaleVoiceCommand}"
+                                            ToolTip="Test male voice" AutomationProperties.Name="Test male voice">
+                                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE768;" FontSize="11"/>
+                                    </Button>
+                                </Grid>
+                                <Grid Style="{StaticResource FieldRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Style="{StaticResource RoleDot}" Fill="{StaticResource RoleFemaleBrush}"/>
+                                        <TextBlock Text="Female" Style="{StaticResource RoleName}" Foreground="{StaticResource RoleFemaleBrush}"/>
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableVoices}"
+                                              SelectedItem="{Binding SelectedFemaleVoice}"
+                                              AutomationProperties.Name="Female voice"/>
+                                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Margin="8,0,0,0"
+                                            Command="{Binding TestFemaleVoiceCommand}"
+                                            ToolTip="Test female voice" AutomationProperties.Name="Test female voice">
+                                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE768;" FontSize="11"/>
+                                    </Button>
+                                </Grid>
+                                <Grid Style="{StaticResource FieldRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Style="{StaticResource RoleDot}" Fill="{StaticResource RoleNarratorBrush}"/>
+                                        <TextBlock Text="Narrator" Style="{StaticResource RoleName}" Foreground="{StaticResource RoleNarratorBrush}"/>
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableVoices}"
+                                              SelectedItem="{Binding SelectedNarratorVoice}"
+                                              AutomationProperties.Name="Narrator voice"/>
+                                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Margin="8,0,0,0"
+                                            Command="{Binding TestNarratorVoiceCommand}"
+                                            ToolTip="Test narrator voice" AutomationProperties.Name="Test narrator voice">
+                                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE768;" FontSize="11"/>
+                                    </Button>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Style="{StaticResource RoleDot}" Fill="{StaticResource RoleProtagonistBrush}"/>
+                                        <TextBlock Text="Your character" Style="{StaticResource RoleName}" Foreground="{StaticResource RoleProtagonistBrush}"/>
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableVoices}"
+                                              SelectedItem="{Binding SelectedProtagonistVoice}"
+                                              ToolTip="Voice for your own dialog choices (requires 'Read player choices')"
+                                              AutomationProperties.Name="Your character's voice"/>
+                                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Margin="8,0,0,0"
+                                            Command="{Binding TestProtagonistVoiceCommand}"
+                                            ToolTip="Test your character's voice" AutomationProperties.Name="Test your character's voice">
+                                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE768;" FontSize="11"/>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Margin="0,12,0,0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12.5" TextWrapping="Wrap"
+                                           Text="No Piper voice models installed yet — click 'Install Piper' and 'Download Model' below, then the voices will appear here.">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -94,59 +313,38 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                                <Label Content="Male Voice:" Grid.Row="0"/>
-                                <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding AvailableVoices}"
-                                          SelectedItem="{Binding SelectedMaleVoice}" Margin="0,2"/>
-                                <Button Grid.Row="0" Grid.Column="2" Content="&#9654;"
-                                        Command="{Binding TestMaleVoiceCommand}"
-                                        ToolTip="Test male voice" Padding="6,2" Margin="4,2,0,2" FontSize="10"/>
-                                <Label Content="Female Voice:" Grid.Row="1"/>
-                                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding AvailableVoices}"
-                                          SelectedItem="{Binding SelectedFemaleVoice}" Margin="0,2"/>
-                                <Button Grid.Row="1" Grid.Column="2" Content="&#9654;"
-                                        Command="{Binding TestFemaleVoiceCommand}"
-                                        ToolTip="Test female voice" Padding="6,2" Margin="4,2,0,2" FontSize="10"/>
-                                <Label Content="Narrator:" Grid.Row="2"/>
-                                <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding AvailableVoices}"
-                                          SelectedItem="{Binding SelectedNarratorVoice}" Margin="0,2"/>
-                                <Button Grid.Row="2" Grid.Column="2" Content="&#9654;"
-                                        Command="{Binding TestNarratorVoiceCommand}"
-                                        ToolTip="Test narrator voice" Padding="6,2" Margin="4,2,0,2" FontSize="10"/>
-                                <Label Content="Your Character:" Grid.Row="3"/>
-                                <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding AvailableVoices}"
-                                          SelectedItem="{Binding SelectedProtagonistVoice}" Margin="0,2"
-                                          ToolTip="Voice for your own dialog choices (requires 'Read player choices')"/>
-                                <Button Grid.Row="3" Grid.Column="2" Content="&#9654;"
-                                        Command="{Binding TestProtagonistVoiceCommand}"
-                                        ToolTip="Test your character's voice" Padding="6,2" Margin="4,2,0,2" FontSize="10"/>
-                            </Grid>
+                            </StackPanel>
                         </GroupBox>
 
                         <GroupBox Header="Speech Settings">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="100"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="40"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <Label Content="Speed:" Grid.Row="0"/>
-                                <Slider Grid.Row="0" Grid.Column="1" Minimum="-10" Maximum="10"
-                                        Value="{Binding SpeechRate}" TickFrequency="1" IsSnapToTickEnabled="True"
-                                        VerticalAlignment="Center"/>
-                                <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding SpeechRate}"
-                                           VerticalAlignment="Center" HorizontalAlignment="Center"/>
-
-                                <Label Content="Volume:" Grid.Row="1"/>
-                                <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="100"
-                                        Value="{Binding SpeechVolume}" TickFrequency="10" IsSnapToTickEnabled="True"
-                                        VerticalAlignment="Center"/>
-                                <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding SpeechVolume}"
-                                           VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                            </Grid>
+                            <StackPanel>
+                                <Grid Style="{StaticResource FieldRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="44"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="Speed"/>
+                                    <Slider Grid.Column="1" Minimum="-10" Maximum="10" Value="{Binding SpeechRate}"
+                                            TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Speed"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding SpeechRate}" FontFamily="{StaticResource MonoFont}"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="44"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="Volume"/>
+                                    <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding SpeechVolume}"
+                                            TickFrequency="10" IsSnapToTickEnabled="True" AutomationProperties.Name="Volume"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding SpeechVolume}" FontFamily="{StaticResource MonoFont}"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                </Grid>
+                            </StackPanel>
                         </GroupBox>
 
                         <GroupBox Header="Piper Neural TTS"
@@ -154,98 +352,117 @@
                             <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="120"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <Label Content="Model:"/>
+                                    <Label Content="Model"/>
                                     <ComboBox Grid.Column="1" IsEditable="True"
                                               Text="{Binding PiperModel, UpdateSourceTrigger=LostFocus}"
                                               ItemsSource="{Binding PiperAvailableModels}"
-                                              Margin="0,2"/>
-                                    <Button Grid.Column="2" Content="Browse"
+                                              AutomationProperties.Name="Piper model"/>
+                                    <Button Grid.Column="2" Content="Browse" Margin="8,0,0,0"
                                             Command="{Binding FetchPiperModelsCommand}"
-                                            Padding="8,2" Margin="4,2,0,2"/>
+                                            ToolTip="List the Piper models for your language"/>
                                 </Grid>
-                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                    <Button Content="Install Piper" Command="{Binding InstallPiperCommand}" Padding="8,4" Margin="0,0,8,0"/>
-                                    <Button Content="Download Model" Command="{Binding DownloadPiperModelCommand}" Padding="8,4"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <Button Command="{Binding InstallPiperCommand}" Margin="0,0,8,0" AutomationProperties.Name="Install Piper">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE896;"/>
+                                            <TextBlock Text="Install Piper" Margin="8,0,0,0"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Command="{Binding DownloadPiperModelCommand}" AutomationProperties.Name="Download Model">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE896;"/>
+                                            <TextBlock Text="Download Model" Margin="8,0,0,0"/>
+                                        </StackPanel>
+                                    </Button>
                                 </StackPanel>
-                                <TextBlock Text="{Binding PiperStatus}" Margin="0,4,0,0" Foreground="Gray"
-                                           TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding PiperStatus}" Margin="0,10,0,0" FontSize="12.5"
+                                           Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </GroupBox>
 
                         <GroupBox Header="Kokoro Neural TTS"
                                   Visibility="{Binding IsKokoroEngine, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
-                                <TextBlock Text="Kokoro 82M — high-quality neural TTS. Model downloads automatically (~320MB on first use)."
-                                           Foreground="#FF888888" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                                <TextBlock Text="Voices: American/British English, Japanese, Chinese, Spanish, French, Italian, Portuguese, Hindi"
-                                           Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource NoteText}" Margin="0,0,0,6"
+                                           Text="Kokoro 82M — high-quality neural TTS. Model downloads automatically (~320MB on first use)."/>
+                                <TextBlock Style="{StaticResource NoteText}"
+                                           Text="Voices: American/British English, Japanese, Chinese, Spanish, French, Italian, Portuguese, Hindi"/>
                             </StackPanel>
                         </GroupBox>
 
                         <GroupBox Header="Supertonic Neural TTS"
                                   Visibility="{Binding IsSupertonicEngine, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
-                                <TextBlock Text="Supertonic 3 (99M) — fast on-device neural TTS. Model downloads automatically (~400MB on first use)."
-                                           Foreground="#FF888888" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                                <TextBlock Text="31 languages including English, Ukrainian, Russian, Polish, Czech, German, French, Spanish. Voices M1–M5 are male, F1–F5 are female. Uses the language from Game Settings."
-                                           Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource NoteText}" Margin="0,0,0,6"
+                                           Text="Supertonic 3 (99M) — fast on-device neural TTS. Model downloads automatically (~400MB on first use)."/>
+                                <TextBlock Style="{StaticResource NoteText}"
+                                           Text="31 languages including English, Ukrainian, Polish, Czech, German, French, Spanish. Voices M1-M5 are male, F1-F5 are female. Uses the language from Game Settings."/>
                             </StackPanel>
                         </GroupBox>
-
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <!-- Game Tab -->
             <TabItem Header="Game Settings">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
+                    <StackPanel Margin="20,16">
                         <GroupBox Header="Game">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="100"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <Label Content="Game:" Grid.Row="0"/>
-                                <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding GameOptions}"
-                                          SelectedItem="{Binding SelectedGame}" Margin="0,2"/>
-                                <Label Content="Language:" Grid.Row="1"/>
-                                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding LanguageDisplayNames}"
-                                          SelectedItem="{Binding SelectedLanguageDisplay}" Margin="0,2"/>
-                            </Grid>
+                            <StackPanel>
+                                <Grid Style="{StaticResource FieldRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="Game"/>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding GameOptions}"
+                                              SelectedItem="{Binding SelectedGame}" AutomationProperties.Name="Game"/>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="Language"/>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding LanguageDisplayNames}"
+                                              SelectedItem="{Binding SelectedLanguageDisplay}" AutomationProperties.Name="Language"/>
+                                </Grid>
+                            </StackPanel>
                         </GroupBox>
 
                         <GroupBox Header="NWN1 Settings"
                                   Visibility="{Binding IsNwn1, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
-                                <Grid>
+                                <Grid Style="{StaticResource FieldRow}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="120"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <Label Content="Log Folder:" Grid.Row="0"/>
-                                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding LogFilePath}" Margin="0,2"/>
-                                    <Button Grid.Row="0" Grid.Column="2" Content="Browse..."
-                                            Command="{Binding BrowseLogPathCommand}" Padding="8,2" Margin="4,2,0,2"/>
-                                    <Label Content="Encoding:" Grid.Row="1"/>
-                                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding EncodingOptions}"
-                                              SelectedItem="{Binding LogEncoding}" Margin="0,2"/>
+                                    <Label Content="Log folder"/>
+                                    <TextBox Grid.Column="1" Text="{Binding LogFilePath}" AutomationProperties.Name="Log folder"/>
+                                    <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding BrowseLogPathCommand}"
+                                            AutomationProperties.Name="Browse for log folder">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE838;"/>
+                                            <TextBlock Text="Browse" Margin="8,0,0,0"/>
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
-                                <CheckBox Content="Read player choices" IsChecked="{Binding ReadPlayerChoices}" Margin="0,6,0,0"/>
-                                <CheckBox Content="Read system messages" IsChecked="{Binding ReadSystemMessages}" Margin="0,4,0,0"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="Encoding"/>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding EncodingOptions}"
+                                              SelectedItem="{Binding LogEncoding}" AutomationProperties.Name="Encoding"/>
+                                </Grid>
+                                <CheckBox Content="Read player choices" IsChecked="{Binding ReadPlayerChoices}" Margin="0,14,0,0"/>
+                                <CheckBox Content="Read system messages" IsChecked="{Binding ReadSystemMessages}" Margin="0,10,0,0"/>
                             </StackPanel>
                         </GroupBox>
 
@@ -254,21 +471,18 @@
                             <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="120"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <Label Content="Player Name:"/>
-                                    <TextBox Grid.Column="1" Text="{Binding BgeePlayerName}" Margin="0,2"
+                                    <Label Content="Player name"/>
+                                    <TextBox Grid.Column="1" Text="{Binding BgeePlayerName}" AutomationProperties.Name="Player name"
                                              ToolTip="Your character's name as it appears in dialogues — used to recognize your own phrases"/>
                                 </Grid>
                                 <CheckBox Content="Read my character's phrases (off = skip them)"
-                                          IsChecked="{Binding ReadPlayerChoices}" Margin="0,6,0,0"
+                                          IsChecked="{Binding ReadPlayerChoices}" Margin="0,14,0,0"
                                           ToolTip="When unchecked, your own dialog choices are not read aloud"/>
-                                <TextBlock Text="Note: BG:EE dialog is read directly from the game's memory — start Baldur's Gate: EE and press Start. No mod or game path is required."
-                                           Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource NoteText}" Margin="0,12,0,0"
+                                           Text="BG:EE dialog is read directly from the game's memory — start Baldur's Gate: EE and press Start. No mod or game path is required."/>
                             </StackPanel>
                         </GroupBox>
 
@@ -277,79 +491,146 @@
                             <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="120"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <Label Content="Player Name:"/>
-                                    <TextBox Grid.Column="1" Text="{Binding Bg2eePlayerName}" Margin="0,2"
+                                    <Label Content="Player name"/>
+                                    <TextBox Grid.Column="1" Text="{Binding Bg2eePlayerName}" AutomationProperties.Name="Player name"
                                              ToolTip="Your character's name as it appears in dialogues — used to recognize your own phrases"/>
                                 </Grid>
                                 <CheckBox Content="Read my character's phrases (off = skip them)"
-                                          IsChecked="{Binding ReadPlayerChoices}" Margin="0,6,0,0"
+                                          IsChecked="{Binding ReadPlayerChoices}" Margin="0,14,0,0"
                                           ToolTip="When unchecked, your own dialog choices are not read aloud"/>
-                                <TextBlock Text="Note: BG2:EE dialog is read directly from the game's memory — start Baldur's Gate II: EE and press Start. Same Infinity Engine as BG:EE, so no mod or game path is required."
-                                           Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource NoteText}" Margin="0,12,0,0"
+                                           Text="BG2:EE dialog is read directly from the game's memory — start Baldur's Gate II: EE and press Start. Same Infinity Engine as BG:EE, so no mod or game path is required."/>
                             </StackPanel>
                         </GroupBox>
 
                         <GroupBox Header="Morrowind Settings"
                                   Visibility="{Binding IsMorrowind, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
-                                <TextBlock Text="Morrowind dialog is read directly from the game's memory — start Morrowind and press Start. No mod or game path is required."
-                                           Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
-                                <TextBlock Text="Note: Morrowind's on-screen text carries no speaker name, so all dialog currently uses one voice (per-NPC gender is a planned follow-up). Only NPC responses are spoken; the keyword topics you click are not."
-                                           Margin="0,4,0,0" Foreground="#FF888888" FontSize="11" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource NoteText}"
+                                           Text="Morrowind dialog is read directly from the game's memory — start Morrowind and press Start. No mod or game path is required."/>
+                                <TextBlock Style="{StaticResource NoteText}" Margin="0,6,0,0"
+                                           Text="Note: Morrowind's on-screen text carries no speaker name, so all dialog currently uses one voice (per-NPC gender is a planned follow-up). Only NPC responses are spoken; the keyword topics you click are not."/>
                             </StackPanel>
                         </GroupBox>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <!-- Log Tab -->
             <TabItem Header="Dialog Log">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding LastDialog}" FontSize="14"
-                               FontWeight="SemiBold" TextWrapping="Wrap" Margin="4,4,4,8">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding LastDialog}" Value="">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <Grid>
-                        <ListBox ItemsSource="{Binding DialogLog}" FontFamily="Consolas" FontSize="11"/>
-                        <TextBlock Text="Dialog lines will appear here after you press Start."
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Foreground="Gray" IsHitTestVisible="False">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding DialogLog.Count}" Value="0">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Grid>
-                </DockPanel>
-            </TabItem>
+                <Grid Margin="20,16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,10">
+                        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="12"
+                                   FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource TextMutedBrush}"
+                                   Text="{Binding DialogLog.Count, StringFormat={}{0} lines}"/>
+                        <TextBlock Style="{StaticResource NoteText}" VerticalAlignment="Center"
+                                   Text="Newest first. Double-click a line, or press Enter on it, to hear it again."/>
+                    </DockPanel>
 
+                    <Border Grid.Row="1" Padding="6" CornerRadius="14"
+                            Background="{StaticResource SurfacePanelBrush}"
+                            BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="1">
+                        <Grid>
+                            <ListBox x:Name="LogList" ItemsSource="{Binding DialogLog}" AutomationProperties.Name="Dialog log">
+                                <ListBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding ReplayCommand}"
+                                                CommandParameter="{Binding SelectedItem, ElementName=LogList}"/>
+                                </ListBox.InputBindings>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:DialogLogEntry}">
+                                        <Grid Background="Transparent">
+                                            <Grid.InputBindings>
+                                                <MouseBinding Gesture="LeftDoubleClick"
+                                                              Command="{Binding DataContext.ReplayCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                              CommandParameter="{Binding}"/>
+                                            </Grid.InputBindings>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Time}" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                                       Foreground="{StaticResource TextMutedBrush}" Margin="0,2,14,0"/>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="20"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                    <Ellipse x:Name="Dot" Style="{StaticResource RoleDot}" Fill="{StaticResource TextMutedBrush}"/>
+                                                    <TextBlock x:Name="Role" Text="{Binding RoleLabel}" Style="{StaticResource RoleName}" FontSize="12.5"/>
+                                                    <TextBlock Text="{Binding Detail}" FontSize="12.5" Margin="12,0,0,0"
+                                                               Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <Button x:Name="Replay" Grid.Column="2" Style="{StaticResource IconButton}" Margin="12,0,0,0"
+                                                    VerticalAlignment="Top" Opacity="0"
+                                                    Command="{Binding DataContext.ReplayCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip="Hear this line again" AutomationProperties.Name="Hear this line again">
+                                                <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE768;" FontSize="11"/>
+                                            </Button>
+                                        </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Voice}" Value="Male">
+                                                <Setter TargetName="Dot" Property="Fill" Value="{StaticResource RoleMaleBrush}"/>
+                                                <Setter TargetName="Role" Property="Foreground" Value="{StaticResource RoleMaleBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Voice}" Value="Female">
+                                                <Setter TargetName="Dot" Property="Fill" Value="{StaticResource RoleFemaleBrush}"/>
+                                                <Setter TargetName="Role" Property="Foreground" Value="{StaticResource RoleFemaleBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Voice}" Value="Narrator">
+                                                <Setter TargetName="Dot" Property="Fill" Value="{StaticResource RoleNarratorBrush}"/>
+                                                <Setter TargetName="Role" Property="Foreground" Value="{StaticResource RoleNarratorBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Voice}" Value="Protagonist">
+                                                <Setter TargetName="Dot" Property="Fill" Value="{StaticResource RoleProtagonistBrush}"/>
+                                                <Setter TargetName="Role" Property="Foreground" Value="{StaticResource RoleProtagonistBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                <Setter TargetName="Replay" Property="Opacity" Value="1"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                <Setter TargetName="Replay" Property="Opacity" Value="1"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="Dialog lines will appear here after you press Start."
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{StaticResource TextMutedBrush}" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DialogLog.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
         </TabControl>
 
-        <!-- Bottom -->
-        <DockPanel Grid.Row="2" Margin="0,4,0,0">
-            <Button Content="💾 Save Config" Command="{Binding SaveCommand}" Padding="12,6"
-                    DockPanel.Dock="Right"/>
-            <TextBlock Text="HearMe v0.1" VerticalAlignment="Center" Foreground="Gray" FontSize="11"/>
-        </DockPanel>
+        <Border Grid.Row="3" Padding="20,10" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Command="{Binding SaveCommand}" AutomationProperties.Name="Save Config">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE74E;"/>
+                        <TextBlock Text="Save Config" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <TextBlock Text="HearMe v0.1" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>
+            </DockPanel>
+        </Border>
     </Grid>
 </Window>

@@ -18,11 +18,12 @@ public class TtsManager : IDisposable
 {
     private readonly ITtsEngine _engine;
     private readonly ConcurrentDictionary<VoiceType, VoiceProfile> _voiceProfiles = new();
-    private readonly Queue<(string Text, VoiceProfile Profile)> _queue = new();
+    private readonly Queue<(string Text, VoiceType Voice, VoiceProfile Profile)> _queue = new();
     private readonly object _lock = new();
     private readonly CancellationTokenSource _cts = new();
     private bool _processing;
     private bool _disposed;
+    private VoiceType? _speakingVoice;
 
     private const int SpeakingPollMs = 50;
     // Generous cap so a stuck engine IsSpeaking can never wedge the worker;
@@ -30,6 +31,16 @@ public class TtsManager : IDisposable
     private const int MaxUtteranceWaitMs = 120_000;
 
     public SpeakMode Mode { get; set; } = SpeakMode.Interrupt;
+
+    /// <summary>
+    /// Role of the utterance the worker is currently voicing, or null when idle.
+    /// Includes the synthesis gap before audio starts, so a UI polling it shows
+    /// whose line is up as soon as it is dequeued.
+    /// </summary>
+    public VoiceType? SpeakingVoice
+    {
+        get { lock (_lock) return _speakingVoice; }
+    }
 
     public TtsManager(ITtsEngine engine)
     {
@@ -56,7 +67,7 @@ public class TtsManager : IDisposable
             {
                 if (_disposed) return;
                 _queue.Clear();
-                _queue.Enqueue((text, profile));
+                _queue.Enqueue((text, voiceType, profile));
             }
             _engine.Stop();
         }
@@ -65,7 +76,7 @@ public class TtsManager : IDisposable
             lock (_lock)
             {
                 if (_disposed) return;
-                _queue.Enqueue((text, profile));
+                _queue.Enqueue((text, voiceType, profile));
             }
         }
         EnsureWorker();
@@ -84,7 +95,7 @@ public class TtsManager : IDisposable
             if (_disposed) return;
             _queue.Clear();
             foreach (var segment in segments)
-                _queue.Enqueue((segment.Text, ResolveProfile(segment.VoiceType)));
+                _queue.Enqueue((segment.Text, segment.VoiceType, ResolveProfile(segment.VoiceType)));
         }
         _engine.Stop();
         EnsureWorker();
@@ -147,9 +158,11 @@ public class TtsManager : IDisposable
                 if (_queue.Count == 0)
                 {
                     _processing = false;
+                    _speakingVoice = null;
                     return;
                 }
                 var item = _queue.Dequeue();
+                _speakingVoice = item.Voice;
                 try { _engine.Speak(item.Text, item.Profile); }
                 catch { /* engine errors surface via its own OnError callback */ }
             }
@@ -174,6 +187,7 @@ public class TtsManager : IDisposable
             if (_disposed) return;
             _disposed = true;
             _queue.Clear();
+            _speakingVoice = null;
         }
         _cts.Cancel();
         try { _engine.Stop(); } catch { }
