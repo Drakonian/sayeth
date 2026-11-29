@@ -11,7 +11,7 @@
 ```bash
 # Clone and build
 git clone <repo-url>
-cd HearMe
+cd Sayeth
 dotnet restore
 dotnet build
 ```
@@ -22,14 +22,14 @@ Build output goes to `bin/Debug/net8.0/` (or `net8.0-windows/` for Windows-speci
 
 ```bash
 # WPF app (main UI)
-dotnet run --project src/HearMe.App
+dotnet run --project src/Sayeth.App
 
 # Console host (headless, CLI)
-dotnet run --project src/HearMe.Host
+dotnet run --project src/Sayeth.Host
 
 # Console host with engine/game overrides
-dotnet run --project src/HearMe.Host -- --piper
-dotnet run --project src/HearMe.Host -- --supertonic --game Morrowind
+dotnet run --project src/Sayeth.Host -- --piper
+dotnet run --project src/Sayeth.Host -- --supertonic --game Morrowind
 ```
 
 ## Tests
@@ -42,8 +42,8 @@ dotnet test
 dotnet test -v normal
 
 # Run specific test project
-dotnet test tests/HearMe.Core.Tests
-dotnet test tests/HearMe.Games.NWN1.Tests
+dotnet test tests/Sayeth.Core.Tests
+dotnet test tests/Sayeth.Games.NWN1.Tests
 
 # Run a single test by name
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
@@ -55,46 +55,46 @@ dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 
 ```bash
 # Single-file self-contained executable
-dotnet publish src/HearMe.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+dotnet publish src/Sayeth.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 
 # Framework-dependent (smaller, requires .NET 8 runtime on target machine)
-dotnet publish src/HearMe.App -c Release -r win-x64
+dotnet publish src/Sayeth.App -c Release -r win-x64
 
 # Console host
-dotnet publish src/HearMe.Host -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+dotnet publish src/Sayeth.Host -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 ```
 
-Published output: `src/HearMe.App/bin/Release/net8.0-windows/win-x64/publish/`
+Published output: `src/Sayeth.App/bin/Release/net8.0-windows/win-x64/publish/`
 
 ---
 
 ## Solution Structure
 
 ```
-HearMe.sln
+Sayeth.sln
 |
 |-- src/
-|   |-- HearMe.Core              net8.0            Core library (interfaces, pipeline, config, watchers)
-|   |-- HearMe.TTS.Audio         net8.0            Shared NAudio playback host (Piper + Supertonic)
-|   |-- HearMe.TTS.Sapi          net8.0-windows    Windows SAPI TTS provider
-|   |-- HearMe.TTS.Piper         net8.0            Piper neural TTS provider
-|   |-- HearMe.TTS.Kokoro        net8.0            Kokoro neural TTS provider
-|   |-- HearMe.TTS.Supertonic    net8.0            Supertonic neural TTS provider
-|   |-- HearMe.Games.NWN1        net8.0            Neverwinter Nights 1 EE adapter
-|   |-- HearMe.Games.BGEE        net8.0            Infinity Engine EE adapter — BG:EE + BG2:EE (experimental)
-|   |-- HearMe.Games.Morrowind   net8.0            Morrowind adapter (process-memory dialogue reader, experimental)
-|   |-- HearMe.Games.Fallout1     net8.0            Fallout 1 adapter (fixed-address process-memory reader, experimental)
-|   |-- HearMe.Runtime           net8.0-windows    Composition layer: engine/adapter factories shared by App and Host
-|   |-- HearMe.Host              net8.0-windows    Console host app
-|   |-- HearMe.App               net8.0-windows    WPF settings UI app
+|   |-- Sayeth.Core              net8.0            Core library (interfaces, pipeline, config, watchers)
+|   |-- Sayeth.TTS.Audio         net8.0            Shared NAudio playback host (Piper + Supertonic)
+|   |-- Sayeth.TTS.Sapi          net8.0-windows    Windows SAPI TTS provider
+|   |-- Sayeth.TTS.Piper         net8.0            Piper neural TTS provider
+|   |-- Sayeth.TTS.Kokoro        net8.0            Kokoro neural TTS provider
+|   |-- Sayeth.TTS.Supertonic    net8.0            Supertonic neural TTS provider
+|   |-- Sayeth.Games.NWN1        net8.0            Neverwinter Nights 1 EE adapter
+|   |-- Sayeth.Games.BGEE        net8.0            Infinity Engine EE adapter — BG:EE + BG2:EE (experimental)
+|   |-- Sayeth.Games.Morrowind   net8.0            Morrowind adapter (process-memory dialogue reader, experimental)
+|   |-- Sayeth.Games.Fallout1     net8.0            Fallout 1 adapter (fixed-address process-memory reader, experimental)
+|   |-- Sayeth.Runtime           net8.0-windows    Composition layer: engine/adapter factories shared by App and Host
+|   |-- Sayeth.Host              net8.0-windows    Console host app
+|   |-- Sayeth.App               net8.0-windows    WPF settings UI app
 |
 |-- tests/
-|   |-- HearMe.Core.Tests        net8.0            127 tests (pipeline, TtsManager, playback host, config, engines)
-|   |-- HearMe.Games.NWN1.Tests  net8.0            91 tests (parser, watcher, combat filter, segments, adapter)
-|   |-- HearMe.Games.BGEE.Tests  net8.0            40 tests (config, line tracker, adapter orchestration, mechanical filter)
-|   |-- HearMe.Games.Morrowind.Tests  net8.0       18 tests (config, dialogue signature, orchestration, fragment rejection)
-|   |-- HearMe.Games.Fallout1.Tests   net8.0       19 tests (config, dialogue tracker change-detection, orchestration)
-|   |-- HearMe.Runtime.Tests     net8.0-windows    17 tests (factories, voice heuristics, Piper catalog)
+|   |-- Sayeth.Core.Tests        net8.0            127 tests (pipeline, TtsManager, playback host, config, engines)
+|   |-- Sayeth.Games.NWN1.Tests  net8.0            91 tests (parser, watcher, combat filter, segments, adapter)
+|   |-- Sayeth.Games.BGEE.Tests  net8.0            40 tests (config, line tracker, adapter orchestration, mechanical filter)
+|   |-- Sayeth.Games.Morrowind.Tests  net8.0       18 tests (config, dialogue signature, orchestration, fragment rejection)
+|   |-- Sayeth.Games.Fallout1.Tests   net8.0       19 tests (config, dialogue tracker change-detection, orchestration)
+|   |-- Sayeth.Runtime.Tests     net8.0-windows    17 tests (factories, voice heuristics, Piper catalog)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
@@ -130,22 +130,22 @@ HearMe.sln
 |---------|---------|
 | System.Text.Json | Config serialization (no Newtonsoft) |
 | System.Text.RegularExpressions | GeneratedRegex for compiled patterns |
-| WPF (WindowsDesktopApp SDK) | UI framework for HearMe.App |
+| WPF (WindowsDesktopApp SDK) | UI framework for Sayeth.App |
 
 ## Target Frameworks
 
 | Project | TFM | Why |
 |---------|-----|-----|
-| HearMe.Core | `net8.0` | Pure library (memory watchers are Windows-only at runtime) |
-| HearMe.TTS.Audio | `net8.0` | NAudio playback host |
-| HearMe.TTS.Sapi | `net8.0-windows` | System.Speech requires Windows |
-| HearMe.TTS.Piper | `net8.0` | Cross-platform (runs piper.exe) |
-| HearMe.TTS.Kokoro | `net8.0` | Cross-platform (ONNX Runtime) |
-| HearMe.TTS.Supertonic | `net8.0` | Cross-platform (ONNX Runtime) |
-| HearMe.Games.NWN1 | `net8.0` | Pure library, file I/O only |
-| HearMe.Runtime | `net8.0-windows` | References SAPI (Windows) |
-| HearMe.Host | `net8.0-windows` | References Runtime |
-| HearMe.App | `net8.0-windows` | WPF requires Windows |
+| Sayeth.Core | `net8.0` | Pure library (memory watchers are Windows-only at runtime) |
+| Sayeth.TTS.Audio | `net8.0` | NAudio playback host |
+| Sayeth.TTS.Sapi | `net8.0-windows` | System.Speech requires Windows |
+| Sayeth.TTS.Piper | `net8.0` | Cross-platform (runs piper.exe) |
+| Sayeth.TTS.Kokoro | `net8.0` | Cross-platform (ONNX Runtime) |
+| Sayeth.TTS.Supertonic | `net8.0` | Cross-platform (ONNX Runtime) |
+| Sayeth.Games.NWN1 | `net8.0` | Pure library, file I/O only |
+| Sayeth.Runtime | `net8.0-windows` | References SAPI (Windows) |
+| Sayeth.Host | `net8.0-windows` | References Runtime |
+| Sayeth.App | `net8.0-windows` | WPF requires Windows |
 
 ---
 
@@ -153,7 +153,7 @@ HearMe.sln
 
 ### Piper Engine
 
-Piper runs as an external process (`piper.exe`). HearMe invokes it directly (bypassing PiperSharp's `InferAsync`) to control stdin encoding:
+Piper runs as an external process (`piper.exe`). Sayeth invokes it directly (bypassing PiperSharp's `InferAsync`) to control stdin encoding:
 
 ```
 piper.exe --model "model.onnx" --config "model.onnx.json" --output-raw --length_scale 1.0
@@ -161,7 +161,7 @@ piper.exe --model "model.onnx" --config "model.onnx.json" --output-raw --length_
 
 - **Input:** text via stdin (UTF-8 encoded)
 - **Output:** raw PCM on stdout (16-bit, mono, at the model's declared `sample_rate` — read from the model config JSON)
-- HearMe wraps the raw PCM into a WAV header before playback via the shared `WaveOutPlaybackHost`
+- Sayeth wraps the raw PCM into a WAV header before playback via the shared `WaveOutPlaybackHost`
 - Speed control: `--length_scale` (0.5 = 2x fast, 2.0 = 2x slow), mapped from the rate slider via `RateScale`
 
 ### SAPI Engine
@@ -220,9 +220,9 @@ Dialog lines with quoted speech are split into segments:
 ### Configuration
 
 - Format: JSON via `System.Text.Json`
-- Location: `%AppData%/HearMe/config.json`
-- Piper models: `%AppData%/HearMe/models/`
-- Piper executable: `%AppData%/HearMe/piper/piper.exe`
+- Location: `%AppData%/Sayeth/config.json`
+- Piper models: `%AppData%/Sayeth/models/`
+- Piper executable: `%AppData%/Sayeth/piper/piper.exe`
 
 ### WPF App Architecture
 
@@ -237,7 +237,7 @@ Dialog lines with quoted speech are split into segments:
 
 | Problem | Cause | Fix |
 |---------|-------|-----|
-| Build fails with locked DLL | HearMe.App is still running | Close the app, then rebuild |
+| Build fails with locked DLL | Sayeth.App is still running | Close the app, then rebuild |
 | Encoding 1251 not available | Missing CodePages provider | Call `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)` |
 | Piper sounds wrong for Ukranian | stdin encoding mismatch | Already fixed: uses BOM-less UTF-8 `StandardInputEncoding` |
 | SAPI voices missing | Language pack not installed | Windows Settings > Time & Language > Speech > Add voices |

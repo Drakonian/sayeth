@@ -1,0 +1,94 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Values mirror the Sayeth website's design system so the app and the site read as one product.
+         The four role colours appear together as the cast, or alone to label their role. -->
+    <Color x:Key="SurfaceBaseColor">#FF0D1015</Color>
+    <Color x:Key="SurfaceSunkenColor">#FF0A0C10</Color>
+    <Color x:Key="SurfaceRaisedColor">#FF141820</Color>
+    <Color x:Key="SurfacePanelColor">#FF181D26</Color>
+    <Color x:Key="SurfaceHoverColor">#FF1E2430</Color>
+    <Color x:Key="BorderSubtleColor">#FF1F2530</Color>
+    <Color x:Key="BorderDefaultColor">#FF2A313D</Color>
+    <Color x:Key="BorderStrongColor">#FF3A4352</Color>
+    <Color x:Key="TextPrimaryColor">#FFE9ECF1</Color>
+    <Color x:Key="TextSecondaryColor">#FFB3BBC8</Color>
+    <Color x:Key="TextMutedColor">#FF8E98A8</Color>
+    <Color x:Key="AccentColor">#FFE9ECF1</Color>
+    <Color x:Key="AccentHoverColor">#FFFFFFFF</Color>
+    <Color x:Key="AccentPressedColor">#FFCFD5DE</Color>
+    <Color x:Key="AccentTextColor">#FF0D1015</Color>
+    <Color x:Key="RoleMaleColor">#FF63C5DA</Color>
+    <Color x:Key="RoleFemaleColor">#FFEE8FBF</Color>
+    <Color x:Key="RoleNarratorColor">#FFE0BB6A</Color>
+    <Color x:Key="RoleProtagonistColor">#FF7DD69B</Color>
+    <Color x:Key="StatusErrorColor">#FFF5A097</Color>
+    <!-- The logo kit's arrow amber for dark backgrounds; #F2A900 is its light-background variant -->
+    <Color x:Key="BrandAmberColor">#FFFFC94A</Color>
+
+    <SolidColorBrush x:Key="SurfaceBaseBrush" Color="{StaticResource SurfaceBaseColor}"/>
+    <SolidColorBrush x:Key="SurfaceSunkenBrush" Color="{StaticResource SurfaceSunkenColor}"/>
+    <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="{StaticResource SurfaceRaisedColor}"/>
+    <SolidColorBrush x:Key="SurfacePanelBrush" Color="{StaticResource SurfacePanelColor}"/>
+    <SolidColorBrush x:Key="SurfaceHoverBrush" Color="{StaticResource SurfaceHoverColor}"/>
+    <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtleColor}"/>
+    <SolidColorBrush x:Key="BorderDefaultBrush" Color="{StaticResource BorderDefaultColor}"/>
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="{StaticResource BorderStrongColor}"/>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}"/>
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="{StaticResource AccentPressedColor}"/>
+    <SolidColorBrush x:Key="AccentTextBrush" Color="{StaticResource AccentTextColor}"/>
+    <SolidColorBrush x:Key="FocusBrush" Color="{StaticResource TextPrimaryColor}"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="{StaticResource TextPrimaryColor}" Opacity="0.3"/>
+    <SolidColorBrush x:Key="RoleMaleBrush" Color="{StaticResource RoleMaleColor}"/>
+    <SolidColorBrush x:Key="RoleFemaleBrush" Color="{StaticResource RoleFemaleColor}"/>
+    <SolidColorBrush x:Key="RoleNarratorBrush" Color="{StaticResource RoleNarratorColor}"/>
+    <SolidColorBrush x:Key="RoleProtagonistBrush" Color="{StaticResource RoleProtagonistColor}"/>
+    <SolidColorBrush x:Key="StatusErrorBrush" Color="{StaticResource StatusErrorColor}"/>
+    <SolidColorBrush x:Key="BrandAmberBrush" Color="{StaticResource BrandAmberColor}"/>
+
+    <FontFamily x:Key="TextFont">pack://application:,,,/Assets/Fonts/#Fixel Text</FontFamily>
+    <FontFamily x:Key="DisplayFont">pack://application:,,,/Assets/Fonts/#Fixel Display</FontFamily>
+    <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
+    <!-- Segoe Fluent Icons ships with Windows 11; Windows 10 has the same code points in MDL2 Assets -->
+    <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <!-- Horizontal lockup from the logo kit (lockup-horizontal-white.svg, the variant for dark backgrounds).
+         The Pixelify Sans wordmark is kept as outlines so the font does not have to ship -->
+    <DrawingImage x:Key="LogoLockup">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M0,0 H302.7 V78 H0 Z"/>
+                <DrawingGroup>
+                    <DrawingGroup.Transform>
+                        <TranslateTransform X="-6" Y="-16"/>
+                    </DrawingGroup.Transform>
+                    <GeometryDrawing Geometry="M17 20H83Q90 20 90 27V69Q90 76 83 76H42L27 90L29 76H17Q10 76 10 69V27Q10 20 17 20Z">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="White" Thickness="6" LineJoin="Round"/>
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="White">
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry Rect="22,34,44,6" RadiusX="3" RadiusY="3"/>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="White">
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry Rect="22,48,30,6" RadiusX="3" RadiusY="3"/>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="{StaticResource BrandAmberBrush}" Geometry="M67 56H81L74 65Z">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="{StaticResource BrandAmberBrush}" Thickness="1" LineJoin="Round"/>
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+                <GeometryDrawing Brush="White" Geometry="M126.08 51.49L110.10 51.49L110.10 46.85L105.29 46.85L105.29 40.10L111.67 40.10L111.67 44.80L124.52 44.80L124.52 37.35L110.10 37.35L110.10 32.70L105.29 32.70L105.29 21.31L110.10 21.31L110.10 16.56L126.08 16.56L126.08 21.31L130.94 21.31L130.94 28.00L124.52 28.00L124.52 23.31L111.67 23.31L111.67 30.70L126.08 30.70L126.08 35.35L130.94 35.35L130.94 46.85L126.08 46.85L126.08 51.49ZM156.70 51.49L140.72 51.49L140.72 46.85L135.91 46.85L135.91 30.70L140.72 30.70L140.72 26.01L156.70 26.01L156.70 30.70L161.62 30.70L161.62 44.80L166.42 44.80L166.42 51.49L160.00 51.49L160.00 46.85L156.70 46.85L156.70 51.49ZM142.28 32.70L142.28 44.80L155.14 44.80L155.14 32.70L142.28 32.70ZM190.07 60.94L174.04 60.94L174.04 56.25L169.23 56.25L169.23 49.55L175.60 49.55L175.60 54.25L188.51 54.25L188.51 46.85L174.04 46.85L174.04 42.10L169.23 42.10L169.23 26.01L175.60 26.01L175.60 40.10L188.51 40.10L188.51 26.01L194.88 26.01L194.88 56.25L190.07 56.25L190.07 60.94ZM222.26 51.49L206.27 51.49L206.27 46.85L201.47 46.85L201.47 30.70L206.27 30.70L206.27 26.01L222.26 26.01L222.26 30.70L227.12 30.70L227.12 37.35L220.69 37.35L220.69 32.70L207.84 32.70L207.84 35.35L217.51 35.35L217.51 42.10L207.84 42.10L207.84 44.80L220.69 44.80L220.69 40.05L227.12 40.05L227.12 46.80L222.26 46.80L222.26 51.49ZM259.36 51.49L243.26 51.49L243.26 46.85L238.51 46.85L238.51 32.70L233.71 32.70L233.71 26.01L238.51 26.01L238.51 16.56L244.88 16.56L244.88 26.01L259.36 26.01L259.36 32.70L244.88 32.70L244.88 44.80L257.79 44.80L257.79 40.10L264.22 40.10L264.22 46.85L259.36 46.85L259.36 51.49ZM276.10 51.49L269.72 51.49L269.72 16.56L276.10 16.56L276.10 30.70L279.28 30.70L279.28 26.01L290.51 26.01L290.51 30.70L295.37 30.70L295.37 51.49L288.95 51.49L288.95 32.70L280.90 32.70L280.90 37.35L276.10 37.35L276.10 51.49Z"/>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>

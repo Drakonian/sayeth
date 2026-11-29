@@ -1,11 +1,11 @@
-# Rebuilds everything a player needs: the standalone HearMe app and, for each
+# Rebuilds everything a player needs: the standalone Sayeth app and, for each
 # Owlcat game that is installed, its in-game bridge modification.
-# Close HearMe.App and the games before running.
+# Close Sayeth and the games before running.
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "=== Publishing HearMe.App (standalone exe) ===" -ForegroundColor Cyan
-dotnet publish "$PSScriptRoot/src/HearMe.App" -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+Write-Host "=== Publishing Sayeth.App (standalone exe) ===" -ForegroundColor Cyan
+dotnet publish "$PSScriptRoot/src/Sayeth.App" -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 if ($LASTEXITCODE -ne 0) { throw "App publish failed" }
 
 # A bridge can only be built against its game's assemblies (each installer
@@ -24,4 +24,4 @@ foreach ($bridge in $bridges) {
 }
 
 Write-Host ""
-Write-Host "Done. App: src\HearMe.App\bin\Release\net8.0-windows\win-x64\publish\HearMe.App.exe" -ForegroundColor Green
+Write-Host "Done. App: src\Sayeth.App\bin\Release\net8.0-windows\win-x64\publish\Sayeth.exe" -ForegroundColor Green

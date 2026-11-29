@@ -1,0 +1,27 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sayeth.Core\Sayeth.Core.csproj" />
+    <ProjectReference Include="..\Sayeth.Runtime\Sayeth.Runtime.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Sayeth</AssemblyName>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\Sayeth.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\dictionaries\**\*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="dictionaries" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Sayeth.ico" />
+    <Resource Include="Assets\Fonts\*.ttf" />
+  </ItemGroup>
+
+</Project>

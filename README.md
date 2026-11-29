@@ -1,8 +1,8 @@
-# HearMe
+# Sayeth
 
 A local-first, game-agnostic Text-to-Speech engine for video games. Everything runs on your machine — no cloud APIs, no subscriptions, no internet required at runtime.
 
-HearMe reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro, Supertonic). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
+Sayeth reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro, Supertonic). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
 
 Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition** and **Baldur's Gate II: Enhanced Edition** (dialog read directly from game memory — same Infinity Engine, one shared adapter), **The Elder Scrolls III: Morrowind** (dialog read from game memory via its `@topic#` hyperlink markup), and **Fallout 1** (dialog read from a fixed engine buffer in game memory), and a plugin architecture designed for adding more games.
 
@@ -50,7 +50,7 @@ Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental s
 - **Piper model browser** — browse, filter by language, and download neural TTS models directly from the app
 - **Speed and volume control** — adjustable speech speed (-10 to +10) and volume (0-100), works for both SAPI and Piper
 - **Interrupt mode** — new dialog immediately interrupts the current speech, so you never wait for stale lines to finish
-- **WPF app** — dark theme shared with the HearMe website; a live cast indicator lights the bar of the voice role currently speaking; the Dialog Log shows each line with the role it was routed to, and any line can be replayed (double-click, Enter, or its play button); tabbed settings for engine, voices, game, language, encoding
+- **WPF app** — dark theme shared with the Sayeth website; a live cast indicator lights the bar of the voice role currently speaking; the Dialog Log shows each line with the role it was routed to, and any line can be replayed (double-click, Enter, or its play button); tabbed settings for engine, voices, game, language, encoding
 - **Console host** — headless alternative for command-line usage
 - **Persistent configuration** — all settings saved to JSON, survives restarts
 - **Plugin architecture** — adding new games only requires implementing a single `IGameAdapter` interface
@@ -90,10 +90,10 @@ When a game produces dialog, the adapter parses it into a structured `ITextEvent
 ## Project Structure
 
 ```
-HearMe.sln
+Sayeth.sln
 |
 |-- src/
-|   |-- HearMe.Core/              Core library (net8.0)
+|   |-- Sayeth.Core/              Core library (net8.0)
 |   |   |-- TTS/
 |   |   |   |-- ITtsEngine.cs        TTS provider interface
 |   |   |   |-- TtsManager.cs        Orchestrator: interrupt/queue, voice routing
@@ -112,83 +112,81 @@ HearMe.sln
 |   |   |   |-- TextEventType.cs     Enum: Dialog, Narration, Bark, Journal, System, UI
 |   |   |   |-- LogFileWatcher.cs    FileSystemWatcher + 500ms polling timer
 |   |   |-- Config/
-|   |       |-- HearMeConfig.cs   Root config model
+|   |       |-- SayethConfig.cs   Root config model
 |   |       |-- ConfigManager.cs     JSON load/save
 |   |
-|   |-- HearMe.TTS.Audio/         Shared playback host (net8.0)
+|   |-- Sayeth.TTS.Audio/         Shared playback host (net8.0)
 |   |   |-- WaveOutPlaybackHost.cs   NAudio playback + utterance cancellation,
 |   |                                used by Piper and Supertonic
 |   |
-|   |-- HearMe.TTS.Sapi/          Windows SAPI provider (net8.0-windows)
+|   |-- Sayeth.TTS.Sapi/          Windows SAPI provider (net8.0-windows)
 |   |   |-- SapiEngine.cs            System.Speech.Synthesis wrapper with SSML
 |   |
-|   |-- HearMe.TTS.Piper/         Piper neural TTS provider (net8.0)
+|   |-- Sayeth.TTS.Piper/         Piper neural TTS provider (net8.0)
 |   |   |-- PiperEngine.cs           piper.exe inference + WaveOutPlaybackHost
 |   |   |-- PiperModelManager.cs     Download/install Piper + voice models
 |   |
-|   |-- HearMe.TTS.Kokoro/        Kokoro neural TTS provider (net8.0)
+|   |-- Sayeth.TTS.Kokoro/        Kokoro neural TTS provider (net8.0)
 |   |   |-- KokoroEngine.cs          KokoroSharp wrapper with built-in playback
 |   |
-|   |-- HearMe.TTS.Supertonic/    Supertonic 3 neural TTS provider (net8.0)
+|   |-- Sayeth.TTS.Supertonic/    Supertonic 3 neural TTS provider (net8.0)
 |   |   |-- SupertonicEngine.cs      ITtsEngine with NAudio playback
 |   |   |-- SupertonicSynthesizer.cs ONNX inference pipeline (4 models)
 |   |   |-- SupertonicModelManager.cs Auto-download assets from HuggingFace
 |   |   |-- SupertonicTextProcessor.cs Text preprocessing + sentence chunking
 |   |   |-- SupertonicLanguages.cs   Language code mapping (31 languages)
 |   |
-|   |-- HearMe.Games.NWN1/        NWN1 EE adapter (net8.0)
+|   |-- Sayeth.Games.NWN1/        NWN1 EE adapter (net8.0)
 |   |   |-- Nwn1Adapter.cs           IGameAdapter implementation
 |   |   |-- Nwn1TextParser.cs        Log line parser with combat filtering
 |   |   |-- Nwn1Config.cs            NWN-specific settings
 |   |
-|   |-- HearMe.Games.BGEE/        Infinity Engine EE adapter — BG:EE + BG2:EE (net8.0, experimental)
+|   |-- Sayeth.Games.BGEE/        Infinity Engine EE adapter — BG:EE + BG2:EE (net8.0, experimental)
 |   |   |-- BgeeAdapter.cs           IGameAdapter implementation (GameName from config)
 |   |   |-- GameMemoryWatcher.cs     Reads dialog directly from game memory
 |   |   |-- BgeeTextParser.cs        Combat/mechanical line filter
 |   |   |-- BgeeConfig.cs            Per-game settings (name, player name, read toggles)
 |   |
-|   |-- HearMe.Games.Morrowind/   Morrowind adapter (net8.0, experimental)
+|   |-- Sayeth.Games.Morrowind/   Morrowind adapter (net8.0, experimental)
 |   |   |-- MorrowindAdapter.cs      IGameAdapter implementation
 |   |   |-- MorrowindMemoryWatcher.cs Reads dialog from game memory (@topic# signature)
 |   |   |-- MorrowindTextParser.cs   Dialogue detection + markup normalization
 |   |   |-- MorrowindConfig.cs       Per-game settings (name, dialogue voice)
 |   |
-|   |-- HearMe.Games.Fallout1/    Fallout 1 adapter (net8.0, experimental)
+|   |-- Sayeth.Games.Fallout1/    Fallout 1 adapter (net8.0, experimental)
 |   |   |-- Fallout1Adapter.cs       IGameAdapter implementation
 |   |   |-- FalloutMemoryReader.cs   Reads the fixed reply buffer (base + RVA)
 |   |   |-- FalloutDialogWatcher.cs  Poll loop + baseline priming
 |   |   |-- FalloutDialogTracker.cs  Change-detection (pure, testable)
 |   |   |-- Fallout1Config.cs        Per-game settings (process names, buffer RVA, voice)
 |   |
-|   |-- HearMe.Runtime/           Composition layer (net8.0-windows)
+|   |-- Sayeth.Runtime/           Composition layer (net8.0-windows)
 |   |   |-- TtsEngineFactory.cs      Engine construction by name + voice heuristics
 |   |   |-- GameAdapterFactory.cs    Adapter construction by game key (pipeline, voice map)
 |   |   |-- PiperCatalog.cs          Piper model browsing/downloading
 |   |
-|   |-- HearMe.Host/              Console app (net8.0-windows)
-|   |   |-- Program.cs               CLI entry point (built on HearMe.Runtime)
+|   |-- Sayeth.Host/              Console app (net8.0-windows)
+|   |   |-- Program.cs               CLI entry point (built on Sayeth.Runtime)
 |   |
-|   |-- HearMe.App/               WPF settings UI (net8.0-windows)
+|   |-- Sayeth.App/               WPF settings UI (net8.0-windows)
 |       |-- MainWindow.xaml           Header, now-speaking panel, tabs: TTS Engine, Game Settings, Dialog Log
 |       |-- Themes/
 |       |   |-- Tokens.xaml           Colours, brushes, fonts, logo (mirrors the website design system)
 |       |   |-- Controls.xaml         Implicit/keyed styles and templates for every control used
 |       |-- Assets/                   App icon + embedded Fixel fonts
-|       |-- Converters/
-|       |   |-- EqualityConverter.cs  Multi-binding equality for role-bar triggers
 |       |-- ViewModels/
-|           |-- MainViewModel.cs      MVVM ViewModel (built on HearMe.Runtime)
+|           |-- MainViewModel.cs      MVVM ViewModel (built on Sayeth.Runtime)
 |           |-- DialogLogEntry.cs     One logged line: time, text, voice role, event type
 |           |-- BaseViewModel.cs      INotifyPropertyChanged base
 |           |-- RelayCommand.cs       RelayCommand + AsyncRelayCommand (+ typed variant)
 |
 |-- tests/
-|   |-- HearMe.Core.Tests/        TextPipeline, TtsManager, Config, PlaybackHost, engines
-|   |-- HearMe.Games.NWN1.Tests/  TextParser, LogFileWatcher, Adapter
-|   |-- HearMe.Games.BGEE.Tests/  TextParser, LineTracker, Config, adapter orchestration
-|   |-- HearMe.Games.Morrowind.Tests/  Dialogue signature, normalization, orchestration
-|   |-- HearMe.Games.Fallout1.Tests/  Dialogue tracker change-detection, orchestration, config
-|   |-- HearMe.Runtime.Tests/     Engine/adapter factories, Piper catalog
+|   |-- Sayeth.Core.Tests/        TextPipeline, TtsManager, Config, PlaybackHost, engines
+|   |-- Sayeth.Games.NWN1.Tests/  TextParser, LogFileWatcher, Adapter
+|   |-- Sayeth.Games.BGEE.Tests/  TextParser, LineTracker, Config, adapter orchestration
+|   |-- Sayeth.Games.Morrowind.Tests/  Dialogue signature, normalization, orchestration
+|   |-- Sayeth.Games.Fallout1.Tests/  Dialogue tracker change-detection, orchestration, config
+|   |-- Sayeth.Runtime.Tests/     Engine/adapter factories, Piper catalog
 |
 |-- dictionaries/
     |-- phonetic-common.json          Shared pronunciation fixes (extensible)
@@ -216,11 +214,11 @@ HearMe.sln
 
 **SAPI:** Install additional language packs from Windows Settings > Time & Language > Speech.
 
-**Piper:** Requires the Piper executable and at least one voice model. Both are downloaded through the app UI. Models stored at `%AppData%/HearMe/models/`. Piper runs as a separate process (`piper.exe`) — CPU only.
+**Piper:** Requires the Piper executable and at least one voice model. Both are downloaded through the app UI. Models stored at `%AppData%/Sayeth/models/`. Piper runs as a separate process (`piper.exe`) — CPU only.
 
 **Kokoro:** The 320MB ONNX model downloads automatically on first use. Includes 54 built-in voices (no separate model downloads). Uses [KokoroSharp](https://github.com/Lyrcaxis/KokoroSharp) for inference. Runs on CPU.
 
-**Supertonic:** The ~400MB ONNX assets (4 models + 10 voice styles) download automatically from HuggingFace on first use. Inference is ported from the official [Supertonic C# example](https://github.com/supertone-inc/supertonic) and runs on CPU via ONNX Runtime. Models stored at `%AppData%/HearMe/supertonic/`.
+**Supertonic:** The ~400MB ONNX assets (4 models + 10 voice styles) download automatically from HuggingFace on first use. Inference is ported from the official [Supertonic C# example](https://github.com/supertone-inc/supertonic) and runs on CPU via ONNX Runtime. Models stored at `%AppData%/Sayeth/supertonic/`.
 
 ---
 
@@ -228,20 +226,20 @@ HearMe.sln
 
 ```bash
 git clone <repo-url>
-cd HearMe
+cd Sayeth
 dotnet build
 ```
 
 To run the WPF app:
 
 ```bash
-dotnet run --project src/HearMe.App
+dotnet run --project src/Sayeth.App
 ```
 
 To run the console host:
 
 ```bash
-dotnet run --project src/HearMe.Host
+dotnet run --project src/Sayeth.Host
 ```
 
 To run tests:
@@ -253,14 +251,14 @@ dotnet test
 To publish as a single-file executable:
 
 ```bash
-dotnet publish src/HearMe.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+dotnet publish src/Sayeth.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 ```
 
 ---
 
 ## Quick Start
 
-1. Build and launch the WPF app (`dotnet run --project src/HearMe.App`)
+1. Build and launch the WPF app (`dotnet run --project src/Sayeth.App`)
 2. Go to the **Game Settings** tab
 3. Select your **Language** (this auto-configures encoding and filters combat log patterns)
 4. Verify the **Log Folder** points to your NWN1 logs directory
@@ -269,7 +267,7 @@ dotnet publish src/HearMe.App -c Release -r win-x64 --self-contained -p:PublishS
 7. Select voices for Male, Female, and Narrator roles
 8. Adjust Speed and Volume sliders
 9. Click the **▶** button next to a voice to verify it works
-10. Click **Start** — HearMe will begin reading dialog from NWN1 in real time
+10. Click **Start** — Sayeth will begin reading dialog from NWN1 in real time
 11. Click **Save Config** to persist your settings
 
 ---
@@ -289,7 +287,7 @@ This tells NWN1 EE to write all dialog, chat, and system messages to `nwclientLo
 
 ### Step 2: Log File Location
 
-By default, HearMe looks for logs in:
+By default, Sayeth looks for logs in:
 
 ```
 Documents/Neverwinter Nights/logs/nwclientLog1.txt
@@ -299,7 +297,7 @@ If your installation is in a non-standard location, use the **Browse** button in
 
 ### Step 3: How Log Monitoring Works
 
-HearMe uses a dual monitoring strategy:
+Sayeth uses a dual monitoring strategy:
 
 1. **FileSystemWatcher** — provides instant notification when the log file changes
 2. **500ms polling timer** — reliable fallback because NWN1 buffers log writes and FileSystemWatcher doesn't always detect them immediately
@@ -350,7 +348,7 @@ High-quality neural text-to-speech using [Piper](https://github.com/OHF-Voice/pi
 4. Select a model from the dropdown (e.g., `en_US-lessac-medium`)
 5. Click **Download Model** — downloads the voice model files
 
-Models are stored in `%AppData%/HearMe/models/`. Installed models appear with a checkmark in the browser.
+Models are stored in `%AppData%/Sayeth/models/`. Installed models appear with a checkmark in the browser.
 
 #### Model Naming Convention
 
@@ -432,7 +430,7 @@ The speed slider maps to Supertonic's speed parameter (0.7–2.0, natural defaul
 
 ## Language Support
 
-HearMe supports 24 languages:
+Sayeth supports 24 languages:
 
 English, Ukrainian, German, French, Spanish, Russian, Portuguese, Italian, Polish, Czech, Dutch, Swedish, Danish, Norwegian, Finnish, Hungarian, Romanian, Greek, Turkish, Arabic, Chinese, Japanese, Korean, Vietnamese
 
@@ -461,7 +459,7 @@ Combat patterns are language-specific. English patterns (`attacks`, `damages`, `
 
 ## Voice Assignment
 
-HearMe routes dialog to different voices based on who is speaking:
+Sayeth routes dialog to different voices based on who is speaking:
 
 | Voice Type | Used For |
 |-----------|---------|
@@ -565,7 +563,7 @@ Edit the JSON files directly. Format: `"regex_pattern": "replacement_text"`. Cha
 
 ## Combat Log Filtering
 
-NWN1 logs combat mechanics alongside dialog. HearMe filters these out so you only hear actual speech.
+NWN1 logs combat mechanics alongside dialog. Sayeth filters these out so you only hear actual speech.
 
 ### Filtered Patterns (English)
 
@@ -587,7 +585,7 @@ NWN1 logs combat mechanics alongside dialog. HearMe filters these out so you onl
 
 ## Configuration
 
-Settings are stored at `%AppData%/HearMe/config.json`.
+Settings are stored at `%AppData%/Sayeth/config.json`.
 
 ### Example Config
 
@@ -611,12 +609,12 @@ Settings are stored at `%AppData%/HearMe/config.json`.
 
 | Item | Location |
 |------|----------|
-| Config file | `%AppData%/HearMe/config.json` |
-| Piper executable | `%AppData%/HearMe/piper/piper.exe` |
-| Piper voice models | `%AppData%/HearMe/models/{model-key}/` |
+| Config file | `%AppData%/Sayeth/config.json` |
+| Piper executable | `%AppData%/Sayeth/piper/piper.exe` |
+| Piper voice models | `%AppData%/Sayeth/models/{model-key}/` |
 | Kokoro ONNX model | `{app-dir}/kokoro.onnx` (auto-downloaded) |
 | Kokoro voices | `{app-dir}/voices/` (bundled with NuGet) |
-| Supertonic models + voices | `%AppData%/HearMe/supertonic/` (auto-downloaded) |
+| Supertonic models + voices | `%AppData%/Sayeth/supertonic/` (auto-downloaded) |
 | Phonetic dictionaries | `{app-dir}/dictionaries/` |
 
 ---
@@ -626,17 +624,17 @@ Settings are stored at `%AppData%/HearMe/config.json`.
 For headless/CLI usage, the console host provides the same functionality without a GUI:
 
 ```bash
-dotnet run --project src/HearMe.Host
+dotnet run --project src/Sayeth.Host
 ```
 
 The host uses the engine and game from your saved config; both can be overridden on the command line:
 
 ```bash
 # Engine: --sapi, --piper, --kokoro, or --supertonic
-dotnet run --project src/HearMe.Host -- --piper
+dotnet run --project src/Sayeth.Host -- --piper
 
 # Game: NWN1, BG:EE, BG2:EE, Morrowind, or Fallout1
-dotnet run --project src/HearMe.Host -- --supertonic --game Morrowind
+dotnet run --project src/Sayeth.Host -- --supertonic --game Morrowind
 ```
 
 ### Console Controls
@@ -649,7 +647,7 @@ dotnet run --project src/HearMe.Host -- --supertonic --game Morrowind
 The console host prints each dialog event as it's detected:
 
 ```
-HearMe - NWN1 TTS Companion
+Sayeth - NWN1 TTS Companion
 TTS Engine: SAPI (3 voices)
 Voices: Microsoft David Desktop, Microsoft Zira Desktop, Microsoft Mark
 Male voice: Microsoft David Desktop
@@ -686,7 +684,7 @@ public interface ITtsEngine
 }
 ```
 
-Implemented by `SapiEngine`, `PiperEngine`, `KokoroEngine`, and `SupertonicEngine`. Each engine handles its own audio output; Piper and Supertonic share the `WaveOutPlaybackHost` from `HearMe.TTS.Audio`. `Speak` is contractually non-blocking — `TtsManager` invokes it under its internal lock and polls `IsSpeaking` for completion. Failures are reported through `OnError`, never thrown from `Speak`.
+Implemented by `SapiEngine`, `PiperEngine`, `KokoroEngine`, and `SupertonicEngine`. Each engine handles its own audio output; Piper and Supertonic share the `WaveOutPlaybackHost` from `Sayeth.TTS.Audio`. `Speak` is contractually non-blocking — `TtsManager` invokes it under its internal lock and polls `IsSpeaking` for completion. Failures are reported through `OnError`, never thrown from `Speak`.
 
 #### IGameAdapter
 
@@ -759,8 +757,8 @@ The adapter reads the first 4KB of the log file and attempts to decode it as UTF
 
 To add support for a new game:
 
-1. Create a new project: `dotnet new classlib -n HearMe.Games.YourGame`
-2. Reference `HearMe.Core`
+1. Create a new project: `dotnet new classlib -n Sayeth.Games.YourGame`
+2. Reference `Sayeth.Core`
 3. Implement `IGameAdapter`:
 
 ```csharp
@@ -791,7 +789,7 @@ public class YourGameAdapter : IGameAdapter, IDisposable
 
 4. Add phonetic dictionary: `dictionaries/phonetic-yourgame.json`
 5. Add voice map: `dictionaries/voices-yourgame.json`
-6. Register the game in `GameAdapterFactory` (`src/HearMe.Runtime`): add its key to `GameKeys` and a construction case to `Create`. Both the WPF app and the console host select adapters through this factory, so one registration covers both.
+6. Register the game in `GameAdapterFactory` (`src/Sayeth.Runtime`): add its key to `GameKeys` and a construction case to `Create`. Both the WPF app and the console host select adapters through this factory, so one registration covers both.
 
 The adapter is responsible for producing `ITextEvent` objects. Everything downstream (text pipeline, TTS engine, voice routing) works automatically. If your game exposes text only in process memory (no log file), derive your watcher from `ProcessMemoryWatcher` in Core — it provides the poll loop, process-handle lifecycle, and candidate-region scanning; you supply the byte-signature extraction (see the BG:EE and Morrowind watchers).
 
@@ -799,8 +797,8 @@ The adapter is responsible for producing `ITextEvent` objects. Everything downst
 
 ## Adding a New TTS Engine
 
-1. Create a new project: `dotnet new classlib -n HearMe.TTS.YourEngine`
-2. Reference `HearMe.Core`
+1. Create a new project: `dotnet new classlib -n Sayeth.TTS.YourEngine`
+2. Reference `Sayeth.Core`
 3. Implement `ITtsEngine`:
 
 ```csharp
@@ -829,9 +827,9 @@ public class YourEngine : ITtsEngine, IDisposable
 }
 ```
 
-The `Speak` method must be non-blocking (start playback and return) — `TtsManager` relies on it. Report failures via `OnError` instead of throwing. The `IsSpeaking` property should reflect whether synthesis or playback is in progress; if you synthesize on a background task before playing, use `WaveOutPlaybackHost` from `HearMe.TTS.Audio`, which handles playback, interruption, and the synthesis-gap `IsSpeaking` logic for you.
+The `Speak` method must be non-blocking (start playback and return) — `TtsManager` relies on it. Report failures via `OnError` instead of throwing. The `IsSpeaking` property should reflect whether synthesis or playback is in progress; if you synthesize on a background task before playing, use `WaveOutPlaybackHost` from `Sayeth.TTS.Audio`, which handles playback, interruption, and the synthesis-gap `IsSpeaking` logic for you.
 
-Finally, register the engine in `TtsEngineFactory` (`src/HearMe.Runtime`): add its name to `EngineNames`, a construction case to `CreateAsync`, and its voice-naming heuristics to `GetVoices`/`PickDefaultVoices`.
+Finally, register the engine in `TtsEngineFactory` (`src/Sayeth.Runtime`): add its name to `EngineNames`, a construction case to `CreateAsync`, and its voice-naming heuristics to `GetVoices`/`PickDefaultVoices`.
 
 ---
 
@@ -843,7 +841,7 @@ The project has 316 tests across six test projects:
 dotnet test
 ```
 
-### HearMe.Core.Tests (131 tests)
+### Sayeth.Core.Tests (131 tests)
 
 - **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, FromJsonFile, edge cases
 - **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, speaking-role tracking, concurrent access, disposal
@@ -853,32 +851,32 @@ dotnet test
 - **PiperEngineTests** — error callback, stop safety, process management
 - **SupertonicEngineTests** — voice listing, error callback, stop safety, language mapping, text preprocessing, sentence chunking
 
-### HearMe.Games.NWN1.Tests (91 tests)
+### Sayeth.Games.NWN1.Tests (91 tests)
 
 - **Nwn1TextParserTests** — speaker dialog, player choices, DM narration, emotes, combat filtering (EN/UK/RU), voice map, mixed dialog/narration segments
 - **LogFileWatcherTests** — new line detection, file truncation, partial-line handling, encoding handling
 - **Nwn1AdapterTests** — pipeline processing of segments, encoding detection, voice map loading, config defaults
 
-### HearMe.Games.BGEE.Tests (40 tests)
+### Sayeth.Games.BGEE.Tests (40 tests)
 
 - **BgeeAdapterParseTests** — color-coded dialog parsing, semantic text colors, mechanical-line filtering, configurable GameName (BG:EE / BG2:EE)
 - **BgeeAdapterOrchestrationTests** — color→type→voice routing, journal/player-choice toggles, baseline suppression, segment batching
 - **BgeeLineTrackerTests** — cross-copy de-duplication, history alignment, echo suppression
 - **BgeeConfigTests** — defaults, configurable GameName
 
-### HearMe.Games.Morrowind.Tests (18 tests)
+### Sayeth.Games.Morrowind.Tests (18 tests)
 
 - **MorrowindTextParserTests** — `@topic#` markup stripping, near-duplicate copies normalizing to one de-dup key, rejection of plain ESM text / journal HTML / binary noise, suffix/prefix fragment detection
 - **MorrowindAdapterOrchestrationTests** — event emission, baseline suppression, batching, pipeline processing
 - **MorrowindConfigTests** — default values
 
-### HearMe.Games.Fallout1.Tests (19 tests)
+### Sayeth.Games.Fallout1.Tests (19 tests)
 
 - **FalloutDialogTrackerTests** — change-detection (new/changed/duplicate lines), baseline priming and suppression, rejection of empty/garbage reads, no-repeat across a transient garbage read, trimming
 - **Fallout1AdapterOrchestrationTests** — event emission with configured voice, pipeline processing, empty-text suppression
 - **Fallout1ConfigTests** — default process names, reply-buffer RVA, voice
 
-### HearMe.Runtime.Tests (17 tests)
+### Sayeth.Runtime.Tests (17 tests)
 
 - **TtsEngineFactoryTests** — default-voice heuristics per engine, Piper-not-installed failure
 - **GameAdapterFactoryTests** — adapter selection by key, BG:EE/BG2:EE naming
@@ -917,7 +915,7 @@ dotnet test
 
 ## License
 
-HearMe is open source. Third-party licenses are in the `LICENSES/` directory:
+Sayeth is open source. Third-party licenses are in the `LICENSES/` directory:
 
 | Component | License |
 |-----------|---------|

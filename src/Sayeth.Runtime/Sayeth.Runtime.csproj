@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sayeth.Core\Sayeth.Core.csproj" />
+    <ProjectReference Include="..\Sayeth.TTS.Sapi\Sayeth.TTS.Sapi.csproj" />
+    <ProjectReference Include="..\Sayeth.TTS.Piper\Sayeth.TTS.Piper.csproj" />
+    <ProjectReference Include="..\Sayeth.TTS.Kokoro\Sayeth.TTS.Kokoro.csproj" />
+    <ProjectReference Include="..\Sayeth.TTS.Supertonic\Sayeth.TTS.Supertonic.csproj" />
+    <ProjectReference Include="..\Sayeth.Games.NWN1\Sayeth.Games.NWN1.csproj" />
+    <ProjectReference Include="..\Sayeth.Games.BGEE\Sayeth.Games.BGEE.csproj" />
+    <ProjectReference Include="..\Sayeth.Games.Morrowind\Sayeth.Games.Morrowind.csproj" />
+    <ProjectReference Include="..\Sayeth.Games.Fallout1\Sayeth.Games.Fallout1.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
