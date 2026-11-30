@@ -11,7 +11,7 @@ var configDir = Path.Combine(
 var configPath = Path.Combine(configDir, "config.json");
 var config = ConfigManager.Load(configPath);
 
-// CLI overrides: --sapi/--piper/--kokoro/--supertonic and --game <key>
+// CLI overrides: --sapi/--piper/--kokoro/--supertonic/--qwen3 and --game <key>
 var engineName = TtsEngineFactory.EngineNames
     .FirstOrDefault(n => args.Contains("--" + n.ToLowerInvariant()))
     ?? (TtsEngineFactory.EngineNames.Contains(config.TtsEngine, StringComparer.OrdinalIgnoreCase)
@@ -48,6 +48,7 @@ var engine = await TtsEngineFactory.CreateAsync(new EngineSettings
     Language = config.Language,
     PiperModelKeys = piperModelKeys,
     DownloadPiperIfMissing = true,
+    Qwen3ModelKey = config.AdapterSettings.TryGetValue("qwen3Model", out var qwen3Model) ? qwen3Model : "0.6B",
     OnError = ex => Console.WriteLine($"{engineName} error: {ex.Message}"),
     OnProgress = Console.WriteLine
 });

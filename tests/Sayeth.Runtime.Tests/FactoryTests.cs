@@ -13,6 +13,7 @@ public class TtsEngineFactoryTests
     [InlineData("Piper")]
     [InlineData("Kokoro")]
     [InlineData("Supertonic")]
+    [InlineData("Qwen3")]
     public void EngineNames_ContainsAllKnownEngines(string name)
     {
         Assert.Contains(name, TtsEngineFactory.EngineNames);
@@ -59,6 +60,15 @@ public class TtsEngineFactoryTests
 
         Assert.Equal("M1", male);
         Assert.Equal("F1", female);
+    }
+
+    [Fact]
+    public void PickDefaultVoices_Qwen3_UsesSpeakerGenders()
+    {
+        var (male, female) = TtsEngineFactory.PickDefaultVoices("Qwen3", TtsEngineFactory.GetVoices("Qwen3"));
+
+        Assert.Equal("Ryan", male);
+        Assert.Equal("Serena", female);
     }
 
     [Fact]

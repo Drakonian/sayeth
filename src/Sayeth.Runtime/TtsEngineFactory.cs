@@ -1,6 +1,7 @@
 using Sayeth.Core.TTS;
 using Sayeth.TTS.Kokoro;
 using Sayeth.TTS.Piper;
+using Sayeth.TTS.Qwen3;
 using Sayeth.TTS.Sapi;
 using Sayeth.TTS.Supertonic;
 
@@ -14,7 +15,7 @@ public record EngineSettings
     /// <summary>Root for downloaded models/executables; %AppData%\Sayeth when null.</summary>
     public string? BaseDir { get; init; }
 
-    /// <summary>Sayeth language code, used by engines that synthesize per-language (Supertonic).</summary>
+    /// <summary>Sayeth language code, used by engines that synthesize per-language (Supertonic, Qwen3).</summary>
     public string Language { get; init; } = "en";
 
     /// <summary>Piper model keys to load — one per distinct voice role.</summary>
@@ -25,6 +26,9 @@ public record EngineSettings
     /// The UI keeps this off because it has explicit install/download buttons.
     /// </summary>
     public bool DownloadPiperIfMissing { get; init; }
+
+    /// <summary>Qwen3-TTS checkpoint key, see <see cref="Qwen3Model"/>; unknown keys use the 0.6B model.</summary>
+    public string Qwen3ModelKey { get; init; } = Qwen3Model.Small.Key;
 
     public Action<Exception>? OnError { get; init; }
     public Action<string>? OnProgress { get; init; }
@@ -37,7 +41,7 @@ public record EngineSettings
 /// </summary>
 public static class TtsEngineFactory
 {
-    public static readonly string[] EngineNames = ["SAPI", "Piper", "Kokoro", "Supertonic"];
+    public static readonly string[] EngineNames = ["SAPI", "Piper", "Kokoro", "Supertonic", "Qwen3"];
 
     /// <summary>
     /// Creates the engine and finishes any first-use initialization (model
@@ -96,6 +100,26 @@ public static class TtsEngineFactory
                 await engine.EnsureModelLoaded();
                 return engine;
             }
+            case "Qwen3":
+            {
+                var engine = new Qwen3Engine(
+                    new Qwen3ModelManager(settings.BaseDir), Qwen3Model.FromKey(settings.Qwen3ModelKey))
+                {
+                    Language = settings.Language,
+                    OnError = settings.OnError,
+                    OnProgress = settings.OnProgress
+                };
+                try
+                {
+                    await engine.EnsureModelLoaded();
+                }
+                catch
+                {
+                    engine.Dispose();
+                    throw;
+                }
+                return engine;
+            }
             default:
             {
                 return new SapiEngine
@@ -136,6 +160,8 @@ public static class TtsEngineFactory
                 var installed = new SupertonicModelManager(baseDir).GetInstalledVoiceStyles();
                 return installed.Length > 0 ? installed : SupertonicModelManager.DefaultVoices;
             }
+            case "Qwen3":
+                return Qwen3Voices.All;
             default:
             {
                 if (_cachedSapiVoices == null)
@@ -171,6 +197,9 @@ public static class TtsEngineFactory
                 // Supertonic naming: M1-M5 = male, F1-F5 = female
                 voices.FirstOrDefault(v => v.StartsWith('M')) ?? first,
                 voices.FirstOrDefault(v => v.StartsWith('F')) ?? first),
+            "Qwen3" => (
+                voices.FirstOrDefault(Qwen3Voices.IsMale) ?? first,
+                voices.FirstOrDefault(Qwen3Voices.IsFemale) ?? first),
             "SAPI" => (
                 voices.FirstOrDefault(v => v.Contains("David", StringComparison.OrdinalIgnoreCase))
                     ?? voices.FirstOrDefault(v => v.Contains("Mark", StringComparison.OrdinalIgnoreCase))

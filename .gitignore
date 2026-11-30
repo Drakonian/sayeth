@@ -43,3 +43,6 @@ x86/
 *.onnx
 voices/
 espeak/
+
+## qwentts.cpp native build (native/build-qwentts.ps1)
+native/qwentts/

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sayeth.Core\Sayeth.Core.csproj" />
+    <ProjectReference Include="..\Sayeth.TTS.Audio\Sayeth.TTS.Audio.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sayeth.Core.Tests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!--
+    qwentts.cpp native libraries, produced by native/build-qwentts.ps1. They
+    go next to the executable (not under runtimes/): ggml loads its backend
+    DLLs (ggml-cpu-*, ggml-cuda, ggml-vulkan) from the executable's folder.
+  -->
+  <PropertyGroup>
+    <QwenNativeDir>$(MSBuildThisFileDirectory)..\..\native\qwentts\win-x64\</QwenNativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(QwenNativeDir)*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+</Project>

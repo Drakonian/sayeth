@@ -8,6 +8,7 @@ using Sayeth.Core.TTS;
 using Sayeth.Games.NWN1;
 using Sayeth.Runtime;
 using Sayeth.TTS.Piper;
+using Sayeth.TTS.Qwen3;
 using Sayeth.TTS.Supertonic;
 
 namespace Sayeth.App.ViewModels;
@@ -36,6 +37,8 @@ public class MainViewModel : BaseViewModel, IDisposable
     private int _speechVolume = 100;
     private string _piperModel = "en_US-lessac-medium";
     private string _piperStatus = "";
+    private string _selectedQwen3Model = Qwen3Model.Small.Key;
+    private string _qwen3Status = "";
 
     // General Settings
     private string _selectedLanguage = "en";
@@ -118,6 +121,7 @@ public class MainViewModel : BaseViewModel, IDisposable
                 OnPropertyChanged(nameof(IsPiperEngine));
                 OnPropertyChanged(nameof(IsKokoroEngine));
                 OnPropertyChanged(nameof(IsSupertonicEngine));
+                OnPropertyChanged(nameof(IsQwen3Engine));
                 RefreshVoices();
             }
         }
@@ -126,6 +130,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public bool IsPiperEngine => SelectedEngine == "Piper";
     public bool IsKokoroEngine => SelectedEngine == "Kokoro";
     public bool IsSupertonicEngine => SelectedEngine == "Supertonic";
+    public bool IsQwen3Engine => SelectedEngine == "Qwen3";
 
     public ObservableCollection<string> AvailableVoices { get; } = new();
     public string SelectedMaleVoice { get => _selectedMaleVoice; set => SetProperty(ref _selectedMaleVoice, value); }
@@ -142,6 +147,18 @@ public class MainViewModel : BaseViewModel, IDisposable
     }
     public string PiperStatus { get => _piperStatus; set => SetProperty(ref _piperStatus, value); }
     public ObservableCollection<string> PiperAvailableModels { get; } = new();
+
+    public string[] Qwen3ModelOptions => Qwen3Model.All.Select(m => m.Key).ToArray();
+    public string SelectedQwen3Model
+    {
+        get => _selectedQwen3Model;
+        set
+        {
+            if (SetProperty(ref _selectedQwen3Model, Qwen3Model.FromKey(value).Key))
+                RefreshQwen3Status();
+        }
+    }
+    public string Qwen3Status { get => _qwen3Status; set => SetProperty(ref _qwen3Status, value); }
 
     public string SelectedLanguage
     {
@@ -233,6 +250,10 @@ public class MainViewModel : BaseViewModel, IDisposable
 
         if (_config.AdapterSettings.TryGetValue("piperModel", out var pm))
             PiperModel = pm;
+        if (_config.AdapterSettings.TryGetValue("qwen3Model", out var qm))
+            _selectedQwen3Model = Qwen3Model.FromKey(qm).Key;
+        OnPropertyChanged(nameof(SelectedQwen3Model));
+        RefreshQwen3Status();
         if (_config.AdapterSettings.TryGetValue("game", out var game))
             _selectedGame = game;
         OnPropertyChanged(nameof(SelectedGame));
@@ -324,6 +345,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         _ttsManager = null;
         IsRunning = false;
         StatusText = "Stopped";
+        if (IsQwen3Engine) RefreshQwen3Status();
     }
 
     private void StopSpeech()
@@ -379,6 +401,8 @@ public class MainViewModel : BaseViewModel, IDisposable
         if (_engine.Name != SelectedEngine) return true;
         if (_engine is PiperEngine piper)
             return RequiredPiperModelKeys().Any(k => !piper.HasModel(k));
+        if (_engine is Qwen3Engine qwen)
+            return !qwen.IsAvailable || qwen.Model.Key != SelectedQwen3Model;
         return false;
     }
 
@@ -398,16 +422,34 @@ public class MainViewModel : BaseViewModel, IDisposable
     {
         var oldEngine = _engineDisposable;
         var engineName = SelectedEngine;
+        // Qwen3's download, device choice, GPU fallback and slow-PC notice also
+        // go to its settings panel, where they stay put instead of being
+        // overwritten in the status bar a moment later
+        var mirrorToQwen3Panel = engineName == "Qwen3";
 
-        var newEngine = await TtsEngineFactory.CreateAsync(new EngineSettings
+        ITtsEngine newEngine;
+        try
         {
-            EngineName = engineName,
-            BaseDir = _configDir,
-            Language = SelectedLanguage,
-            PiperModelKeys = RequiredPiperModelKeys(),
-            OnError = ex => _dispatch(() => StatusText = $"{engineName} error: {ex.Message}"),
-            OnProgress = msg => _dispatch(() => StatusText = msg)
-        });
+            newEngine = await TtsEngineFactory.CreateAsync(new EngineSettings
+            {
+                EngineName = engineName,
+                BaseDir = _configDir,
+                Language = SelectedLanguage,
+                PiperModelKeys = RequiredPiperModelKeys(),
+                Qwen3ModelKey = SelectedQwen3Model,
+                OnError = ex => _dispatch(() => StatusText = $"{engineName} error: {ex.Message}"),
+                OnProgress = msg => _dispatch(() =>
+                {
+                    StatusText = msg;
+                    if (mirrorToQwen3Panel) Qwen3Status = msg;
+                })
+            });
+        }
+        catch (Exception ex) when (mirrorToQwen3Panel)
+        {
+            Qwen3Status = ex.Message;
+            throw;
+        }
 
         // Swap before disposing: a running adapter callback may hold the old
         // manager, and both the manager and engines tolerate use-after-Dispose
@@ -418,6 +460,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         ApplyVoiceProfiles();
         oldManager?.Dispose();
         oldEngine?.Dispose();
+        if (newEngine is Qwen3Engine) RefreshQwen3Status();
     }
 
     private void ApplyVoiceProfiles()
@@ -426,6 +469,8 @@ public class MainViewModel : BaseViewModel, IDisposable
 
         if (_engine is SupertonicEngine supertonic)
             supertonic.Language = SelectedLanguage;
+        if (_engine is Qwen3Engine qwen)
+            qwen.Language = SelectedLanguage;
 
         var maleProfile = new VoiceProfile { VoiceName = SelectedMaleVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _ttsManager.SetVoiceProfile(VoiceType.Male, maleProfile);
@@ -518,6 +563,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         if (!string.IsNullOrEmpty(SelectedProtagonistVoice))
             _config.VoiceProfiles[VoiceType.Protagonist] = new VoiceProfile { VoiceName = SelectedProtagonistVoice, Rate = SpeechRate, Volume = SpeechVolume };
         _config.AdapterSettings["piperModel"] = PiperModel;
+        _config.AdapterSettings["qwen3Model"] = SelectedQwen3Model;
         _config.AdapterSettings["game"] = SelectedGame;
         _config.AdapterSettings["bgeePlayerName"] = BgeePlayerName;
         _config.AdapterSettings["bg2eePlayerName"] = Bg2eePlayerName;
@@ -591,6 +637,19 @@ public class MainViewModel : BaseViewModel, IDisposable
         {
             IsBusy = false;
         }
+    }
+
+    private void RefreshQwen3Status()
+    {
+        var model = Qwen3Model.FromKey(SelectedQwen3Model);
+        if (!Qwen3ModelManager.IsNativeRuntimeAvailable(out var error))
+            Qwen3Status = error ?? "Qwen3-TTS engine files could not be loaded. Reinstall Sayeth.";
+        else if (_engine is Qwen3Engine { IsAvailable: true } running && running.Model.Key == model.Key)
+            Qwen3Status = $"{model.Key} model running on {running.DeviceSummary}.";
+        else if (new Qwen3ModelManager(_configDir).IsDownloaded(model))
+            Qwen3Status = $"{model.Key} model downloaded. Loads when you press Start or a ▶ button.";
+        else
+            Qwen3Status = $"The {model.Key} model (~{model.DownloadBytes / 1e9:F1}GB) downloads automatically when you press Start or a ▶ button.";
     }
 
     private void BrowseLogPath()

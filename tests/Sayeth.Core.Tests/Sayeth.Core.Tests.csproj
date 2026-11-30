@@ -7,6 +7,7 @@
 
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,6 +25,7 @@
     <ProjectReference Include="..\..\src\Sayeth.Core\Sayeth.Core.csproj" />
     <ProjectReference Include="..\..\src\Sayeth.TTS.Piper\Sayeth.TTS.Piper.csproj" />
     <ProjectReference Include="..\..\src\Sayeth.TTS.Supertonic\Sayeth.TTS.Supertonic.csproj" />
+    <ProjectReference Include="..\..\src\Sayeth.TTS.Qwen3\Sayeth.TTS.Qwen3.csproj" />
   </ItemGroup>
 
 </Project>

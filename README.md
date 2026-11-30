@@ -2,7 +2,7 @@
 
 A local-first, game-agnostic Text-to-Speech engine for video games. Everything runs on your machine — no cloud APIs, no subscriptions, no internet required at runtime.
 
-Sayeth reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro, Supertonic). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
+Sayeth reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro, Supertonic, Qwen3-TTS). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
 
 Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition** and **Baldur's Gate II: Enhanced Edition** (dialog read directly from game memory — same Infinity Engine, one shared adapter), **The Elder Scrolls III: Morrowind** (dialog read from game memory via its `@topic#` hyperlink markup), and **Fallout 1** (dialog read from a fixed engine buffer in game memory), and a plugin architecture designed for adding more games.
 
@@ -37,11 +37,12 @@ Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental s
 
 ## Features
 
-- **Four TTS engines:**
+- **Five TTS engines:**
   - **Windows SAPI** — uses system-installed voices, zero setup, works out of the box
   - **Piper Neural TTS** — natural-sounding neural voices, downloadable from HuggingFace, 30+ languages
   - **Kokoro Neural TTS** — premium quality (#1 on HuggingFace TTS Arena), 54 built-in voices, 9 languages, auto-downloads on first use
   - **Supertonic Neural TTS** — fast on-device neural TTS (Supertonic 3, 99M), 10 built-in voices, 31 languages including Ukrainian, auto-downloads on first use
+  - **Qwen3-TTS** — expressive LLM-based neural TTS (Alibaba Qwen, 0.6B / 1.7B) running natively via qwentts.cpp, 9 preset voices, 10 languages, streams speech within milliseconds on a GPU, auto-downloads on first use
 - **Real-time dialog reading** — monitors the game's log file and speaks new dialog lines as they appear
 - **Voice gender assignment** — separate voices for male NPCs, female NPCs, narrator, and the player character, with a character-to-gender mapping dictionary
 - **Combat log filtering** — automatically skips attack rolls, damage numbers, saving throws, skill checks, and other mechanical messages (English, Ukrainian)
@@ -117,7 +118,8 @@ Sayeth.sln
 |   |
 |   |-- Sayeth.TTS.Audio/         Shared playback host (net8.0)
 |   |   |-- WaveOutPlaybackHost.cs   NAudio playback + utterance cancellation,
-|   |                                used by Piper and Supertonic
+|   |   |                            used by Piper, Supertonic and Qwen3
+|   |   |-- PcmStreamWriter.cs       Streamed playback for engines that synthesize in chunks
 |   |
 |   |-- Sayeth.TTS.Sapi/          Windows SAPI provider (net8.0-windows)
 |   |   |-- SapiEngine.cs            System.Speech.Synthesis wrapper with SSML
@@ -135,6 +137,14 @@ Sayeth.sln
 |   |   |-- SupertonicModelManager.cs Auto-download assets from HuggingFace
 |   |   |-- SupertonicTextProcessor.cs Text preprocessing + sentence chunking
 |   |   |-- SupertonicLanguages.cs   Language code mapping (31 languages)
+|   |
+|   |-- Sayeth.TTS.Qwen3/         Qwen3-TTS provider via qwentts.cpp (net8.0)
+|   |   |-- Qwen3Engine.cs           ITtsEngine with streaming playback
+|   |   |-- Qwen3Synthesizer.cs      Native context: load, streamed synthesis, cancellation
+|   |   |-- Qwen3Native.cs           P/Invoke bindings for qwen.h (C ABI)
+|   |   |-- Qwen3ModelManager.cs     GGUF download from HuggingFace (resumable)
+|   |   |-- Qwen3Model.cs            0.6B / 1.7B CustomVoice checkpoints
+|   |   |-- Qwen3Voices.cs           Preset speakers, language mapping, speed instructions
 |   |
 |   |-- Sayeth.Games.NWN1/        NWN1 EE adapter (net8.0)
 |   |   |-- Nwn1Adapter.cs           IGameAdapter implementation
@@ -188,6 +198,9 @@ Sayeth.sln
 |   |-- Sayeth.Games.Fallout1.Tests/  Dialogue tracker change-detection, orchestration, config
 |   |-- Sayeth.Runtime.Tests/     Engine/adapter factories, Piper catalog
 |
+|-- native/
+|   |-- build-qwentts.ps1         Builds the qwentts.cpp native libraries (CPU, optional CUDA/Vulkan)
+|
 |-- dictionaries/
     |-- phonetic-common.json          Shared pronunciation fixes (extensible)
     |-- phonetic-nwn1.json            28 Faerun name pronunciations
@@ -211,6 +224,7 @@ Sayeth.sln
 | **Piper** | Click "Install Piper" + download a model | ~20MB + 20-80MB per model | 30+ languages | Good (neural) |
 | **Kokoro** | None (auto-downloads on first use) | ~320MB model (one-time) | 9 languages (EN, JP, ZH, ES, FR, IT, PT, HI) | Excellent (neural, #1 on HuggingFace) |
 | **Supertonic** | None (auto-downloads on first use) | ~400MB model (one-time) | 31 languages (incl. UK, RU, PL, CS) | Excellent (neural, 44.1kHz) |
+| **Qwen3** | None for players (auto-downloads on first use); developers build the native runtime once | ~1.3GB (0.6B) or ~2.3GB (1.7B) model (one-time) | 10 languages (EN, ZH, JA, KO, DE, FR, RU, PT, ES, IT) | Excellent (LLM-based neural, expressive) |
 
 **SAPI:** Install additional language packs from Windows Settings > Time & Language > Speech.
 
@@ -220,6 +234,8 @@ Sayeth.sln
 
 **Supertonic:** The ~400MB ONNX assets (4 models + 10 voice styles) download automatically from HuggingFace on first use. Inference is ported from the official [Supertonic C# example](https://github.com/supertone-inc/supertonic) and runs on CPU via ONNX Runtime. Models stored at `%AppData%/Sayeth/supertonic/`.
 
+**Qwen3:** Runs in-process through [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp), a C++/GGML port of Qwen3-TTS; no Python involved. The GGUF model downloads automatically on first use to `%AppData%/Sayeth/qwen3/`. It runs on the GPU through Vulkan (any vendor, needs only the graphics driver), otherwise on the CPU. The native libraries ship next to `Sayeth.exe`; when building from source, create them once with `native/build-qwentts.ps1` (see [BUILD.md](BUILD.md#qwen3-tts-engine)).
+
 ---
 
 ## Building from Source
@@ -228,6 +244,12 @@ Sayeth.sln
 git clone <repo-url>
 cd Sayeth
 dotnet build
+```
+
+The Qwen3 engine additionally needs its native runtime, built once with Visual Studio C++ build tools, CMake and Ninja (`-Vulkan` needs the [Vulkan SDK](https://vulkan.lunarg.com/); without it the build is CPU only). Every other engine works without it:
+
+```powershell
+./native/build-qwentts.ps1 -Vulkan
 ```
 
 To run the WPF app:
@@ -263,7 +285,7 @@ dotnet publish src/Sayeth.App -c Release -r win-x64 --self-contained -p:PublishS
 3. Select your **Language** (this auto-configures encoding and filters combat log patterns)
 4. Verify the **Log Folder** points to your NWN1 logs directory
 5. Go to the **TTS Engine** tab
-6. Choose **SAPI** (instant, uses system voices), **Piper** (good quality, 30+ languages), **Kokoro** (best quality, auto-downloads), or **Supertonic** (fast neural, 31 languages incl. Ukrainian, auto-downloads)
+6. Choose **SAPI** (instant, uses system voices), **Piper** (good quality, 30+ languages), **Kokoro** (best quality, auto-downloads), **Supertonic** (fast neural, 31 languages incl. Ukrainian, auto-downloads), or **Qwen3** (expressive LLM-based voices, best with a GPU, auto-downloads)
 7. Select voices for Male, Female, and Narrator roles
 8. Adjust Speed and Volume sliders
 9. Click the **▶** button next to a voice to verify it works
@@ -425,6 +447,57 @@ Synthesis uses the **Language** selected in Game Settings. Languages outside Sup
 #### Speed Control for Supertonic
 
 The speed slider maps to Supertonic's speed parameter (0.7–2.0, natural default 1.05): slider 0 = 1.05, +10 = 2.0, -10 = 0.7.
+
+### Qwen3-TTS (Expressive LLM-based Neural TTS)
+
+[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) CustomVoice models (Alibaba Qwen), run in-process through [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp) — a C++/GGML port — rather than the official PyTorch package, which is slower than real time even on a high-end GPU.
+
+- **Pros:** Very natural, expressive delivery; streams audio, so speech starts almost immediately; runs on any GPU through Vulkan, or the CPU
+- **Cons:** Larger download than Kokoro/Supertonic; 9 voices; 10 languages (no Ukrainian/Polish/Czech — those fall back to auto-detection with a foreign accent); speed control only on the 1.7B model
+
+Measured on an RTX 4090 and a 12-thread Intel CPU. Vulkan and CUDA perform the same on the 4090, so releases ship Vulkan, which works on NVIDIA, AMD and Intel GPUs alike:
+
+| Model | Download | GPU (Vulkan or CUDA) | CPU only |
+|-------|----------|----------------------|----------|
+| 0.6B | ~1.3GB | ~11× faster than real time, first audio in ~15-30ms | ~1.7× faster than real time, first audio in ~80ms |
+| 1.7B | ~2.3GB | ~9.5× faster than real time, first audio in ~15-30ms | ~1.3× faster than real time, first audio in ~150ms |
+
+The very first launch on a machine (and typically again after a graphics-driver update) takes ~10 seconds longer while the driver compiles Qwen3's GPU shaders; this happens during "Preparing Qwen3-TTS…", before any dialog plays, and later launches are instant.
+
+#### Setting Up Qwen3-TTS
+
+1. In the **TTS Engine** tab, select "Qwen3" as the engine and pick the **Model**: 0.6B (faster, smaller) or 1.7B (higher quality, follows the Speed slider)
+2. Select voices for Male, Female, and Narrator
+3. Click a play button to test — the model downloads automatically on first use; the status bar then shows the device it runs on
+
+#### Qwen3 Voices
+
+| Voice | Gender | Native language |
+|-------|--------|-----------------|
+| `Ryan`, `Aiden` | Male | English |
+| `Uncle_Fu` | Male | Chinese |
+| `Dylan`, `Eric` | Male | Chinese (Beijing / Sichuan dialect) |
+| `Serena`, `Vivian` | Female | Chinese |
+| `Ono_Anna` | Female | Japanese |
+| `Sohee` | Female | Korean |
+
+Every voice speaks every supported language, but sounds most natural in its native one. Synthesis uses the **Language** selected in Game Settings.
+
+#### Which Device Qwen3 Uses
+
+Nothing needs configuring: Sayeth picks the GPU automatically if its driver supports Vulkan 1.2, and otherwise the CPU. The Qwen3 panel in the **TTS Engine** tab shows what it chose, e.g. "0.6B model running on NVIDIA GeForce RTX 4090 (Vulkan0)". Messages you may see there:
+
+| Message | Meaning |
+|---------|---------|
+| *running on the CPU (no supported GPU found)* | No GPU with a Vulkan 1.2 driver; Qwen3 works, just slower. Updating the graphics driver can help |
+| *can't use the GPU (… doesn't have enough free video memory); switching to the CPU* | The GPU was found but couldn't hold the model, so Sayeth fell back to the CPU automatically. Close other GPU-heavy programs, or pick the 0.6B model |
+| *… is slower than real time on this PC …* | This PC can't generate speech as fast as it plays, so each line waits until it's complete. Kokoro or Supertonic will feel faster here |
+| *engine files are missing from the Sayeth folder* | Reinstall Sayeth; if it happens again, check your antivirus quarantine |
+| *the Microsoft Visual C++ Redistributable (x64) is missing* | Install it from the link in the message, then restart Sayeth |
+
+#### Speed Control for Qwen3
+
+Qwen3-TTS has no numeric speed parameter; speaking rate follows a natural-language instruction, which only the 1.7B model accepts. The slider maps to "Speak slowly." (-2 to -5), "Speak very slowly." (-6 and below), and the matching "quickly" instructions on the positive side; -1 to +1 leaves the delivery untouched. On the 0.6B model the slider has no effect.
 
 ---
 
@@ -615,6 +688,8 @@ Settings are stored at `%AppData%/Sayeth/config.json`.
 | Kokoro ONNX model | `{app-dir}/kokoro.onnx` (auto-downloaded) |
 | Kokoro voices | `{app-dir}/voices/` (bundled with NuGet) |
 | Supertonic models + voices | `%AppData%/Sayeth/supertonic/` (auto-downloaded) |
+| Qwen3 GGUF models | `%AppData%/Sayeth/qwen3/` (auto-downloaded) |
+| Qwen3 native runtime (`qwen.dll`, `ggml*.dll`) | `{app-dir}/` |
 | Phonetic dictionaries | `{app-dir}/dictionaries/` |
 
 ---
@@ -630,7 +705,7 @@ dotnet run --project src/Sayeth.Host
 The host uses the engine and game from your saved config; both can be overridden on the command line:
 
 ```bash
-# Engine: --sapi, --piper, --kokoro, or --supertonic
+# Engine: --sapi, --piper, --kokoro, --supertonic, or --qwen3
 dotnet run --project src/Sayeth.Host -- --piper
 
 # Game: NWN1, BG:EE, BG2:EE, Morrowind, or Fallout1
@@ -684,7 +759,7 @@ public interface ITtsEngine
 }
 ```
 
-Implemented by `SapiEngine`, `PiperEngine`, `KokoroEngine`, and `SupertonicEngine`. Each engine handles its own audio output; Piper and Supertonic share the `WaveOutPlaybackHost` from `Sayeth.TTS.Audio`. `Speak` is contractually non-blocking — `TtsManager` invokes it under its internal lock and polls `IsSpeaking` for completion. Failures are reported through `OnError`, never thrown from `Speak`.
+Implemented by `SapiEngine`, `PiperEngine`, `KokoroEngine`, `SupertonicEngine`, and `Qwen3Engine`. Each engine handles its own audio output; Piper, Supertonic and Qwen3 share the `WaveOutPlaybackHost` from `Sayeth.TTS.Audio` (Qwen3 through its streaming `OpenStream` path). `Speak` is contractually non-blocking — `TtsManager` invokes it under its internal lock and polls `IsSpeaking` for completion. Failures are reported through `OnError`, never thrown from `Speak`.
 
 #### IGameAdapter
 
@@ -835,13 +910,13 @@ Finally, register the engine in `TtsEngineFactory` (`src/Sayeth.Runtime`): add i
 
 ## Testing
 
-The project has 316 tests across six test projects:
+The project has 371 tests across six test projects:
 
 ```bash
 dotnet test
 ```
 
-### Sayeth.Core.Tests (131 tests)
+### Sayeth.Core.Tests (184 tests)
 
 - **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, FromJsonFile, edge cases
 - **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, speaking-role tracking, concurrent access, disposal
@@ -850,6 +925,9 @@ dotnet test
 - **ConfigTests** — JSON round-trip, default values, legacy config migration, corrupt JSON recovery
 - **PiperEngineTests** — error callback, stop safety, process management
 - **SupertonicEngineTests** — voice listing, error callback, stop safety, language mapping, text preprocessing, sentence chunking
+- **Qwen3EngineTests** — voice listing, error callback, stop safety, model download and resume state, speaker/language mapping, speed instructions, frame budget, GPU-failure explanations, slow-PC detection
+- **Qwen3NativeLayoutTests** — P/Invoke struct sizes and field offsets pinned to the C compiler's layout of `qwen.h`
+- **StreamingWaveProviderTests** — silence padding while streaming, chunk ordering, end of playback on completion
 
 ### Sayeth.Games.NWN1.Tests (91 tests)
 
@@ -876,7 +954,7 @@ dotnet test
 - **Fallout1AdapterOrchestrationTests** — event emission with configured voice, pipeline processing, empty-text suppression
 - **Fallout1ConfigTests** — default process names, reply-buffer RVA, voice
 
-### Sayeth.Runtime.Tests (17 tests)
+### Sayeth.Runtime.Tests (19 tests)
 
 - **TtsEngineFactoryTests** — default-voice heuristics per engine, Piper-not-installed failure
 - **GameAdapterFactoryTests** — adapter selection by key, BG:EE/BG2:EE naming
@@ -896,7 +974,8 @@ dotnet test
 | PiperSharp | Piper neural TTS wrapper |
 | KokoroSharp | Kokoro neural TTS wrapper (ONNX-based) |
 | Microsoft.ML.OnnxRuntime | Supertonic inference (CPU) |
-| NAudio | Audio playback for Piper and Supertonic (shared `WaveOutPlaybackHost`) |
+| qwentts.cpp + GGML | Qwen3-TTS inference (Vulkan / CUDA / CPU), called via P/Invoke |
+| NAudio | Audio playback for Piper, Supertonic and Qwen3 (shared `WaveOutPlaybackHost`) |
 | System.Text.Json | Configuration serialization |
 | GeneratedRegex | Compiled regex for text processing (zero-allocation) |
 | xUnit | Test framework |
@@ -909,6 +988,7 @@ dotnet test
 - **NWN1 + experimental BG:EE / BG2:EE** — Neverwinter Nights: Enhanced Edition is fully supported. Baldur's Gate: Enhanced Edition and Baldur's Gate II: Enhanced Edition support is experimental: dialog is read directly from the game's process memory (no mod required). Both share the same Infinity Engine, message-window memory format, and `Baldur.exe` process, so a single adapter serves both — selected via the **Game** dropdown. Voice-gender routing and combat-line filtering are tuned for English; in other localizations (e.g. Russian) speaker names won't match the voice map and all NPCs fall back to the Male voice. The architecture supports adding more games via new adapter projects.
 - **SAPI skips foreign text silently** — if you play in Ukranian but only have English SAPI voices, the engine silently skips Cyrillic text. Install Ukranian voice packs from Windows Settings, or use Piper with a Ukranian model.
 - **Piper latency** — neural inference takes ~200-500ms per utterance depending on text length and model quality. SAPI is near-instant.
+- **Qwen3 GPU support** — the GPU path uses Vulkan, which needs a GPU whose driver supports Vulkan (most NVIDIA, AMD and Intel GPUs); without one Qwen3 runs on the CPU. Only an NVIDIA GPU has been tested so far. A CUDA backend can be added (`build-release.ps1 -QwenCuda`) but only loads where NVIDIA's cuBLAS libraries (~500MB) are installed, and was not faster than Vulkan.
 - **No hotkey support yet** — global hotkeys for stop/pause are planned but not implemented.
 
 ---
@@ -925,4 +1005,7 @@ Sayeth is open source. Third-party licenses are in the `LICENSES/` directory:
 | PiperSharp | MIT |
 | Supertonic (code) | MIT |
 | Supertonic 3 model weights | BigScience OpenRAIL-M |
+| Qwen3-TTS model weights | Apache 2.0 |
+| qwentts.cpp | MIT |
+| ggml | MIT |
 | Fixel font | SIL Open Font License 1.1 |

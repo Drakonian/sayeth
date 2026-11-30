@@ -18,6 +18,12 @@ dotnet build
 
 Build output goes to `bin/Debug/net8.0/` (or `net8.0-windows/` for Windows-specific projects).
 
+The Qwen3 engine also needs its native runtime, built once (see [Qwen3-TTS Engine](#qwen3-tts-engine)); without it every other engine still works:
+
+```powershell
+./native/build-qwentts.ps1 -Vulkan    # needs the Vulkan SDK; without -Vulkan the build is CPU only
+```
+
 ## Run
 
 ```bash
@@ -30,6 +36,7 @@ dotnet run --project src/Sayeth.Host
 # Console host with engine/game overrides
 dotnet run --project src/Sayeth.Host -- --piper
 dotnet run --project src/Sayeth.Host -- --supertonic --game Morrowind
+dotnet run --project src/Sayeth.Host -- --qwen3        # needs native/build-qwentts.ps1 first; downloads the model on first run
 ```
 
 ## Tests
@@ -75,11 +82,12 @@ Sayeth.sln
 |
 |-- src/
 |   |-- Sayeth.Core              net8.0            Core library (interfaces, pipeline, config, watchers)
-|   |-- Sayeth.TTS.Audio         net8.0            Shared NAudio playback host (Piper + Supertonic)
+|   |-- Sayeth.TTS.Audio         net8.0            Shared NAudio playback host (Piper, Supertonic, Qwen3)
 |   |-- Sayeth.TTS.Sapi          net8.0-windows    Windows SAPI TTS provider
 |   |-- Sayeth.TTS.Piper         net8.0            Piper neural TTS provider
 |   |-- Sayeth.TTS.Kokoro        net8.0            Kokoro neural TTS provider
 |   |-- Sayeth.TTS.Supertonic    net8.0            Supertonic neural TTS provider
+|   |-- Sayeth.TTS.Qwen3         net8.0            Qwen3-TTS provider (qwentts.cpp via P/Invoke)
 |   |-- Sayeth.Games.NWN1        net8.0            Neverwinter Nights 1 EE adapter
 |   |-- Sayeth.Games.BGEE        net8.0            Infinity Engine EE adapter — BG:EE + BG2:EE (experimental)
 |   |-- Sayeth.Games.Morrowind   net8.0            Morrowind adapter (process-memory dialogue reader, experimental)
@@ -89,12 +97,12 @@ Sayeth.sln
 |   |-- Sayeth.App               net8.0-windows    WPF settings UI app
 |
 |-- tests/
-|   |-- Sayeth.Core.Tests        net8.0            127 tests (pipeline, TtsManager, playback host, config, engines)
+|   |-- Sayeth.Core.Tests        net8.0            184 tests (pipeline, TtsManager, playback host, streaming, config, engines, Qwen3 native layout)
 |   |-- Sayeth.Games.NWN1.Tests  net8.0            91 tests (parser, watcher, combat filter, segments, adapter)
 |   |-- Sayeth.Games.BGEE.Tests  net8.0            40 tests (config, line tracker, adapter orchestration, mechanical filter)
 |   |-- Sayeth.Games.Morrowind.Tests  net8.0       18 tests (config, dialogue signature, orchestration, fragment rejection)
 |   |-- Sayeth.Games.Fallout1.Tests   net8.0       19 tests (config, dialogue tracker change-detection, orchestration)
-|   |-- Sayeth.Runtime.Tests     net8.0-windows    17 tests (factories, voice heuristics, Piper catalog)
+|   |-- Sayeth.Runtime.Tests     net8.0-windows    19 tests (factories, voice heuristics, Piper catalog)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
@@ -142,6 +150,7 @@ Sayeth.sln
 | Sayeth.TTS.Piper | `net8.0` | Cross-platform (runs piper.exe) |
 | Sayeth.TTS.Kokoro | `net8.0` | Cross-platform (ONNX Runtime) |
 | Sayeth.TTS.Supertonic | `net8.0` | Cross-platform (ONNX Runtime) |
+| Sayeth.TTS.Qwen3 | `net8.0` | P/Invoke into qwentts.cpp; native libraries are built for win-x64 only |
 | Sayeth.Games.NWN1 | `net8.0` | Pure library, file I/O only |
 | Sayeth.Runtime | `net8.0-windows` | References SAPI (Windows) |
 | Sayeth.Host | `net8.0-windows` | References Runtime |
@@ -163,6 +172,35 @@ piper.exe --model "model.onnx" --config "model.onnx.json" --output-raw --length_
 - **Output:** raw PCM on stdout (16-bit, mono, at the model's declared `sample_rate` — read from the model config JSON)
 - Sayeth wraps the raw PCM into a WAV header before playback via the shared `WaveOutPlaybackHost`
 - Speed control: `--length_scale` (0.5 = 2x fast, 2.0 = 2x slow), mapped from the rate slider via `RateScale`
+
+### Qwen3-TTS Engine
+
+Qwen3-TTS runs in-process through [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp), a C++/GGML port with a plain C ABI (`qwen.h`). The official release is PyTorch-only, and that route was measured at 1.5× *slower* than real time on an RTX 4090; qwentts.cpp runs 9–11× faster than real time on the same GPU.
+
+**Native libraries.** qwentts.cpp publishes no binaries, so `native/build-qwentts.ps1` builds them from a pinned commit into `native/qwentts/win-x64/` (gitignored). `Sayeth.TTS.Qwen3.csproj` copies them next to the executable, which is where ggml looks for its backend DLLs:
+
+| DLL | Role | Runtime requirement |
+|-----|------|---------------------|
+| `qwen.dll`, `ggml.dll`, `ggml-base.dll` | qwentts.cpp + ggml core | VC++ 2015-2022 runtime (already needed by ONNX Runtime) |
+| `ggml-cpu-*.dll` | CPU backend, one per instruction-set level; ggml picks the best at runtime | — |
+| `ggml-cuda.dll` (`-Cuda`) | NVIDIA backend | cuBLAS (`cublas64_*`, `cublasLt64_*`, ~500MB): CUDA toolkit on PATH, or bundled with `-BundleCudaRuntime` |
+| `ggml-vulkan.dll` (`-Vulkan`) | Any-vendor GPU backend | GPU driver only |
+
+A GPU backend that cannot load (e.g. no cuBLAS) is skipped silently; with both present ggml prefers CUDA, then Vulkan, then the CPU. Building needs Visual Studio C++ build tools, CMake 3.24+ and Ninja; `-Cuda` needs the CUDA toolkit and `-Vulkan` the Vulkan SDK.
+
+On an RTX 4090 Vulkan and CUDA measured the same (0.6B: ~11-12× real time; 1.7B: ~9×), so `build-release.ps1` ships CPU + Vulkan, and CUDA for architectures 75–120 only with `-QwenCuda`. It calls the script with `-SkipIfCurrent`, which keeps an existing build only if its stamp (`qwentts-version.txt`: commit + backend options) matches, so a developer's local build — e.g. CUDA for just their own GPU — is rebuilt rather than shipped.
+
+**First-run shader compilation.** On Vulkan the driver compiles every shader pipeline the first time an executable uses them (~10s, cached per executable afterwards; a driver update typically invalidates the cache). `Qwen3Engine` therefore warms up during loading with a short line and a 48-frame typical-length line — prompt processing picks kernels by prompt length, and the streamed codec decode steps through 1/2/4/8-frame chunks — so no compilation lands on a dialog line. On the CPU only the short line runs.
+
+**Models.** GGUF conversions from `Serveurperso/Qwen3-TTS-GGUF` at a pinned revision, downloaded on first use into `%AppData%/Sayeth/qwen3/<revision>/` with resumable `.part` files: a talker GGUF per checkpoint (0.6B ~970MB, 1.7B ~2GB, Q8_0) plus the shared 12 Hz codec GGUF (~290MB).
+
+**Interop** (`Qwen3Native`, `Qwen3Synthesizer`):
+
+- Structs are blittable mirrors of `qwen.h` (UTF-8 `byte*` strings, C `bool` as `byte`); `Qwen3NativeLayoutTests` pins every size and offset to the values MSVC reports, so bump `Qwen3Native.AbiVersion` and those numbers together with the pinned commit
+- **Streaming:** the `on_chunk` callback (an `[UnmanagedCallersOnly]` function pointer, state passed as a `GCHandle`) hands audio to `WaveOutPlaybackHost.OpenStream`; playback starts after ~0.3s of buffered audio when synthesis is faster than real time, otherwise when the line is complete, so slow CPUs never stutter
+- **Cancellation:** the `cancel` callback reads the utterance's `CancellationToken`; the library polls it once per audio frame (~80ms)
+- **Errors:** `qt_last_error` is thread-local and synthesis runs on the library's worker thread, so failures are also captured from the error-level log callback
+- **Speed control:** there is no numeric speed parameter; on the 1.7B model the rate slider maps to an instruction ("Speak slowly."), which the 0.6B model ignores
 
 ### SAPI Engine
 

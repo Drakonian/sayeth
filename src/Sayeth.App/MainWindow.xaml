@@ -329,6 +329,29 @@
                                            Text="31 languages including English, Ukrainian, Polish, Czech, German, French, Spanish. Voices M1-M5 are male, F1-F5 are female. Uses the language from Game Settings."/>
                             </StackPanel>
                         </GroupBox>
+
+                        <GroupBox Header="Qwen3 Neural TTS"
+                                  Visibility="{Binding IsQwen3Engine, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource NoteText}" Margin="0,0,0,12"
+                                           Text="Qwen3-TTS — expressive LLM-based neural TTS via qwentts.cpp. Runs on the GPU (Vulkan) when available, otherwise on the CPU. The model downloads automatically on first use."/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="Model"/>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding Qwen3ModelOptions}"
+                                              SelectedItem="{Binding SelectedQwen3Model}"
+                                              ToolTip="0.6B: faster, ~1.3GB download. 1.7B: higher quality and follows the Speed slider, ~2.3GB download."
+                                              AutomationProperties.Name="Qwen3 model"/>
+                                </Grid>
+                                <TextBlock Text="{Binding Qwen3Status}" Margin="0,10,0,0" FontSize="12.5"
+                                           Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource NoteText}" Margin="0,10,0,0"
+                                           Text="Voices: Ryan, Aiden (English), Uncle_Fu, Dylan, Eric (male); Serena, Vivian, Ono_Anna, Sohee (female). Languages: English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian; others use auto-detection. The Speed slider works with the 1.7B model only."/>
+                            </StackPanel>
+                        </GroupBox>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

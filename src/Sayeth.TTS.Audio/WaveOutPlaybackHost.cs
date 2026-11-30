@@ -4,7 +4,7 @@ namespace Sayeth.TTS.Audio;
 
 /// <summary>
 /// Shared NAudio playback and utterance-cancellation host for engines that
-/// synthesize audio on a background task (Piper, Supertonic). One utterance
+/// synthesize audio on a background task (Piper, Supertonic, Qwen3). One utterance
 /// at a time: BeginUtterance cancels the previous one, the Play methods
 /// refuse to start audio for a cancelled token, and Stop cancels synthesis
 /// and playback together.
@@ -17,14 +17,17 @@ namespace Sayeth.TTS.Audio;
 ///       catch (Exception ex) { OnError?.Invoke(ex); }
 ///       finally { _playback.EndUtterance(token); }
 ///   });
+///
+/// A streaming synthesizer writes chunks to <see cref="OpenStream"/> instead
+/// of calling a Play method, and completes the stream before EndUtterance.
 /// </summary>
 public sealed class WaveOutPlaybackHost : IDisposable
 {
     private readonly object _playLock = new();
     private readonly object _ctsLock = new();
     private WaveOutEvent? _waveOut;
-    private WaveStream? _reader;
-    private MemoryStream? _stream;
+    private IDisposable? _reader;
+    private IDisposable? _stream;
     private CancellationTokenSource? _utteranceCts;
     // Covers the synthesis gap before playback starts; without it callers see
     // IsSpeaking == false mid-utterance and a queued follow-up Speak would
@@ -73,7 +76,8 @@ public sealed class WaveOutPlaybackHost : IDisposable
         StartPlayback(() =>
         {
             var stream = new MemoryStream(wavBytes);
-            return (stream, new WaveFileReader(stream));
+            var reader = new WaveFileReader(stream);
+            return (stream, reader, reader);
         }, volume, token);
     }
 
@@ -83,24 +87,27 @@ public sealed class WaveOutPlaybackHost : IDisposable
         StartPlayback(() =>
         {
             var stream = new MemoryStream(pcm);
-            return (stream, new RawSourceWaveStream(stream, new WaveFormat(sampleRate, 16, 1)));
+            var reader = new RawSourceWaveStream(stream, new WaveFormat(sampleRate, 16, 1));
+            return (stream, reader, reader);
         }, volume, token);
     }
 
     /// <summary>Plays mono float samples in [-1, 1], converting to 16-bit PCM.</summary>
-    public void PlayPcmFloat(float[] samples, int sampleRate, int volume, CancellationToken token)
-    {
-        var pcm = new byte[samples.Length * 2];
-        for (int i = 0; i < samples.Length; i++)
-        {
-            var s = (short)(Math.Clamp(samples[i], -1f, 1f) * 32767);
-            pcm[i * 2] = (byte)(s & 0xFF);
-            pcm[i * 2 + 1] = (byte)((s >> 8) & 0xFF);
-        }
-        PlayPcm16(pcm, sampleRate, volume, token);
-    }
+    public void PlayPcmFloat(float[] samples, int sampleRate, int volume, CancellationToken token) =>
+        PlayPcm16(Pcm16.FromFloat(samples), sampleRate, volume, token);
 
-    private void StartPlayback(Func<(MemoryStream Stream, WaveStream Reader)> create, int volume, CancellationToken token)
+    /// <summary>
+    /// Opens a stream for an utterance whose audio arrives in chunks; the
+    /// writer starts playback itself. Cancelling the token (Stop, or the
+    /// next BeginUtterance) silences it like any other utterance.
+    /// </summary>
+    public PcmStreamWriter OpenStream(int sampleRate, int volume, CancellationToken token) =>
+        new(this, sampleRate, volume, token);
+
+    internal void StartPlayback(IWaveProvider provider, int volume, CancellationToken token) =>
+        StartPlayback(() => (null, null, provider), volume, token);
+
+    private void StartPlayback(Func<(IDisposable? Stream, IDisposable? Reader, IWaveProvider Provider)> create, int volume, CancellationToken token)
     {
         lock (_playLock)
         {
@@ -111,12 +118,12 @@ public sealed class WaveOutPlaybackHost : IDisposable
                 return;
 
             StopPlaybackLocked();
-            var (stream, reader) = create();
+            var (stream, reader, provider) = create();
             _stream = stream;
             _reader = reader;
             _waveOut = new WaveOutEvent();
             _waveOut.Volume = Math.Clamp(volume / 100f, 0f, 1f);
-            _waveOut.Init(_reader);
+            _waveOut.Init(provider);
             _waveOut.PlaybackStopped += OnPlaybackStopped;
             _waveOut.Play();
         }
