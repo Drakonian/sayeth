@@ -32,6 +32,13 @@ public record GameSettings
     public Action<string>? OnStatus { get; init; }
 }
 
+/// <param name="Key">Stable identifier: saved in the config and accepted by the console host's --game.</param>
+public sealed record GameOption(string Key, string DisplayName)
+{
+    // Screen readers announce a drop-down item by its ToString
+    public override string ToString() => DisplayName;
+}
+
 /// <summary>
 /// The one place that knows how to construct each game adapter with its text
 /// pipeline and voice map. Adding a game means adding a case here; callers
@@ -39,7 +46,18 @@ public record GameSettings
 /// </summary>
 public static class GameAdapterFactory
 {
-    public static readonly string[] GameKeys = ["NWN1", "BG:EE", "BG2:EE", "Morrowind", "Fallout1"];
+    public static readonly GameOption[] Games =
+    [
+        new("NWN1", "Neverwinter Nights: Enhanced Edition"),
+        new("BG:EE", "Baldur's Gate: Enhanced Edition"),
+        new("BG2:EE", "Baldur's Gate II: Enhanced Edition"),
+        new("Morrowind", "The Elder Scrolls III: Morrowind"),
+        new("Fallout1", "Fallout")
+    ];
+
+    public static readonly string[] GameKeys = Games.Select(g => g.Key).ToArray();
+
+    public static string DisplayName(string key) => Games.FirstOrDefault(g => g.Key == key)?.DisplayName ?? key;
 
     public static IGameAdapter Create(GameSettings settings)
     {

@@ -51,7 +51,7 @@ Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental s
 - **Piper model browser** — browse, filter by language, and download neural TTS models directly from the app
 - **Speed and volume control** — adjustable speech speed (-10 to +10) and volume (0-100), works for both SAPI and Piper
 - **Interrupt mode** — new dialog immediately interrupts the current speech, so you never wait for stale lines to finish
-- **WPF app** — dark theme shared with the Sayeth website; a live cast indicator lights the bar of the voice role currently speaking; the Dialog Log shows each line with the role it was routed to, and any line can be replayed (double-click, Enter, or its play button); tabbed settings for engine, voices, game, language, encoding
+- **WPF app** — dark theme with the logo's amber as its accent; the status dot takes the colour of the voice role currently speaking, and errors show in red; the Dialog Log shows each line with the role it was routed to, and any line can be replayed (double-click, Enter, or its play button); tabbed settings for engine, voices, game, language, encoding
 - **Console host** — headless alternative for command-line usage
 - **Persistent configuration** — all settings saved to JSON, survives restarts
 - **Plugin architecture** — adding new games only requires implementing a single `IGameAdapter` interface
@@ -195,7 +195,7 @@ Sayeth.sln
 |   |-- Sayeth.App/               WPF settings UI (net10.0-windows)
 |       |-- MainWindow.xaml           Header, now-speaking panel, tabs: TTS Engine, Game Settings, Dialog Log
 |       |-- Themes/
-|       |   |-- Tokens.xaml           Colours, brushes, fonts, logo (mirrors the website design system)
+|       |   |-- Tokens.xaml           Colours, brushes, fonts, logo (contrast rules are noted in the file)
 |       |   |-- Controls.xaml         Implicit/keyed styles and templates for every control used
 |       |-- Assets/                   App icon + embedded Fixel fonts
 |       |-- ViewModels/
@@ -830,7 +830,7 @@ The orchestrator sits between game events and the TTS engine. It supports two mo
 
 Voice routing: the manager looks up the voice profile for the event's `SuggestedVoice`. If no profile is set for that type, it falls back to `Narrator`, then to a default empty profile.
 
-`SpeakingVoice` reports the role of the utterance being voiced (null when idle), including the synthesis gap before audio starts. The WPF app samples it to light up that role's bar in the cast indicator.
+`SpeakingVoice` reports the role of the utterance being voiced (null when idle), including the synthesis gap before audio starts. The WPF app samples it to colour the status dot and to enable **Silence** only while something is being spoken.
 
 ### NWN1 Adapter Pipeline
 
@@ -900,7 +900,7 @@ public class YourGameAdapter : IGameAdapter, IDisposable
 
 4. Add phonetic dictionary: `dictionaries/phonetic-yourgame.json`
 5. Add voice map: `dictionaries/voices-yourgame.json`
-6. Register the game in `GameAdapterFactory` (`src/Sayeth.Runtime`): add its key to `GameKeys` and a construction case to `Create`. Both the WPF app and the console host select adapters through this factory, so one registration covers both.
+6. Register the game in `GameAdapterFactory` (`src/Sayeth.Runtime`): add its key and display name to `Games` and a construction case to `Create`. Both the WPF app and the console host select adapters through this factory, so one registration covers both.
 
 The adapter is responsible for producing `ITextEvent` objects. Everything downstream (text pipeline, TTS engine, voice routing) works automatically. If your game exposes text only in process memory (no log file), derive your watcher from `ProcessMemoryWatcher` in Core — it provides the poll loop, process-handle lifecycle, and candidate-region scanning; you supply the byte-signature extraction (see the BG:EE and Morrowind watchers).
 
@@ -946,7 +946,7 @@ Finally, register the engine in `TtsEngineFactory` (`src/Sayeth.Runtime`): add i
 
 ## Testing
 
-The project has 435 tests across seven test projects:
+The project has 438 tests across seven test projects:
 
 ```bash
 dotnet test
@@ -999,16 +999,16 @@ dotnet test
 - **FalloutBuildCheckTests** — PE timestamp parsing, refusal of unsupported builds, reading the speaker
 - **FalloutCharactersTests** — archive reading, decompression, genders, loose-file overrides
 
-### Sayeth.Runtime.Tests (22 tests)
+### Sayeth.Runtime.Tests (23 tests)
 
 - **TtsEngineFactoryTests** — default-voice heuristics per engine, Piper-not-installed failure
-- **GameAdapterFactoryTests** — adapter selection by key, BG:EE/BG2:EE naming
+- **GameAdapterFactoryTests** — adapter selection by key, BG:EE/BG2:EE naming, display names
 - **PiperCatalogTests** — installed-marker handling, models required by the voice roles
 - **KokoroModelManagerTests** — model lookup, legacy locations
 
-### Sayeth.App.Tests (6 tests)
+### Sayeth.App.Tests (8 tests)
 
-- **MainViewModelTests** — one engine load at a time, cancelling a load, Piper models per role, keeping voice choices when the list refreshes
+- **MainViewModelTests** — one engine load at a time, cancelling a load, Piper models per role, keeping voice choices when the list refreshes, error status, when Silence is available
 
 ---
 

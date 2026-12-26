@@ -11,9 +11,9 @@ public partial class MainWindow : Window
     private const int DwmwaBorderColor = 34;
     private const int DwmwaCaptionColor = 35;
 
-    // COLORREF is 0x00BBGGRR: SurfaceBase #0D1015 and BorderSubtle #1F2530
-    private const int CaptionColor = 0x0015100D;
-    private const int BorderColor = 0x0030251F;
+    // COLORREF is 0x00BBGGRR: SurfaceBase #0B0E13 and BorderDefault #3A4556
+    private const int CaptionColor = 0x00130E0B;
+    private const int BorderColor = 0x0056453A;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

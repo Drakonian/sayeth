@@ -26,6 +26,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     // State
     private bool _isRunning;
     private string _statusText = "Stopped";
+    private bool _hasError;
     private string _lastDialog = "";
 
     // TTS Settings
@@ -88,7 +89,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         // collide on the same download, and one of the engines would leak
         StartCommand = new AsyncRelayCommand(StartAsync, () => !IsRunning && !IsBusy);
         StopCommand = new RelayCommand(Stop, () => IsRunning);
-        StopSpeechCommand = new RelayCommand(StopSpeech);
+        StopSpeechCommand = new RelayCommand(StopSpeech, () => IsSpeaking);
         CancelLoadCommand = new RelayCommand(CancelLoad, () => IsLoadingEngine);
         TestMaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Male), () => !IsBusy);
         TestFemaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Female), () => !IsBusy);
@@ -114,13 +115,19 @@ public class MainViewModel : BaseViewModel, IDisposable
     public bool IsBusy { get => _isBusy; set => SetProperty(ref _isBusy, value); }
     private bool _isLoadingEngine;
     public bool IsLoadingEngine { get => _isLoadingEngine; private set => SetProperty(ref _isLoadingEngine, value); }
-    public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
+    public string StatusText { get => _statusText; set { SetProperty(ref _statusText, value); HasError = false; } }
+    public bool HasError { get => _hasError; private set => SetProperty(ref _hasError, value); }
     public string LastDialog { get => _lastDialog; set => SetProperty(ref _lastDialog, value); }
 
     public VoiceType? SpeakingVoice
     {
         get => _speakingVoice;
-        private set { if (SetProperty(ref _speakingVoice, value)) OnPropertyChanged(nameof(IsSpeaking)); }
+        private set
+        {
+            if (!SetProperty(ref _speakingVoice, value)) return;
+            OnPropertyChanged(nameof(IsSpeaking));
+            CommandManager.InvalidateRequerySuggested();
+        }
     }
     public bool IsSpeaking => _speakingVoice != null;
 
@@ -131,6 +138,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         {
             if (SetProperty(ref _selectedEngine, value))
             {
+                OnPropertyChanged(nameof(IsSapiEngine));
                 OnPropertyChanged(nameof(IsPiperEngine));
                 OnPropertyChanged(nameof(IsKokoroEngine));
                 OnPropertyChanged(nameof(IsSupertonicEngine));
@@ -140,6 +148,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
     }
     public string[] EngineOptions => TtsEngineFactory.EngineNames;
+    public bool IsSapiEngine => SelectedEngine == "SAPI";
     public bool IsPiperEngine => SelectedEngine == "Piper";
     public bool IsKokoroEngine => SelectedEngine == "Kokoro";
     public bool IsSupertonicEngine => SelectedEngine == "Supertonic";
@@ -215,13 +224,14 @@ public class MainViewModel : BaseViewModel, IDisposable
     public string SelectedGame
     {
         get => _selectedGame;
-        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsBgee)); OnPropertyChanged(nameof(IsBg2ee)); OnPropertyChanged(nameof(IsMorrowind)); } }
+        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsBgee)); OnPropertyChanged(nameof(IsBg2ee)); OnPropertyChanged(nameof(IsMorrowind)); OnPropertyChanged(nameof(IsFallout1)); } }
     }
-    public string[] GameOptions => GameAdapterFactory.GameKeys;
+    public GameOption[] GameOptions => GameAdapterFactory.Games;
     public bool IsNwn1 => SelectedGame == "NWN1";
     public bool IsBgee => SelectedGame == "BG:EE";
     public bool IsBg2ee => SelectedGame == "BG2:EE";
     public bool IsMorrowind => SelectedGame == "Morrowind";
+    public bool IsFallout1 => SelectedGame == "Fallout1";
 
     // BG:EE settings
     public string BgeePlayerName { get => _bgeePlayerName; set => SetProperty(ref _bgeePlayerName, value); }
@@ -275,6 +285,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         OnPropertyChanged(nameof(IsBgee));
         OnPropertyChanged(nameof(IsBg2ee));
         OnPropertyChanged(nameof(IsMorrowind));
+        OnPropertyChanged(nameof(IsFallout1));
 
         LogFilePath = _config.AdapterSettings.TryGetValue("nwn1LogFolder", out var lf) && !string.IsNullOrEmpty(lf)
             ? lf
@@ -329,7 +340,7 @@ public class MainViewModel : BaseViewModel, IDisposable
             else ApplyVoiceProfiles();
             InitAdapter();
             IsRunning = true;
-            StatusText = $"Running — listening for {SelectedGame} dialog...";
+            StatusText = $"Running — listening for {GameAdapterFactory.DisplayName(SelectedGame)} dialog...";
         }
         catch (OperationCanceledException)
         {
@@ -337,12 +348,18 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
         catch (Exception ex)
         {
-            StatusText = $"Error: {ex.Message}";
+            ReportError($"Error: {ex.Message}");
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    private void ReportError(string message)
+    {
+        StatusText = message;
+        HasError = true;
     }
 
     private void CancelLoad() => _engineLoadCts?.Cancel();
@@ -362,7 +379,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     private void StopSpeech()
     {
         try { _ttsManager?.Stop(); }
-        catch (Exception ex) { StatusText = $"Stop failed: {ex.Message}"; }
+        catch (Exception ex) { ReportError($"Stop failed: {ex.Message}"); }
     }
 
     private async Task TestVoiceForRole(VoiceType role)
@@ -387,7 +404,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
         catch (Exception ex)
         {
-            StatusText = $"Test failed: {ex.Message}";
+            ReportError($"Test failed: {ex.Message}");
         }
         finally
         {
@@ -447,7 +464,7 @@ public class MainViewModel : BaseViewModel, IDisposable
                 Language = SelectedLanguage,
                 PiperModelKeys = RequiredPiperModelKeys(),
                 Qwen3ModelKey = SelectedQwen3Model,
-                OnError = ex => _dispatch(() => StatusText = $"{engineName} error: {ex.Message}"),
+                OnError = ex => _dispatch(() => ReportError($"{engineName} error: {ex.Message}")),
                 OnProgress = msg => _dispatch(() =>
                 {
                     StatusText = msg;
@@ -587,7 +604,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
         catch (Exception ex)
         {
-            StatusText = $"Replay failed: {ex.Message}";
+            ReportError($"Replay failed: {ex.Message}");
         }
         finally
         {
@@ -706,7 +723,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog
         {
-            Title = "Select NWN1 Log Directory"
+            Title = "Select the Neverwinter Nights log folder"
         };
         if (dialog.ShowDialog() == true)
             LogFilePath = dialog.FolderName;

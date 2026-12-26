@@ -78,7 +78,7 @@
             <Grid>
                 <StackPanel VerticalAlignment="Center">
                     <DockPanel>
-                        <Ellipse Width="8" Height="8" StrokeThickness="1.5" VerticalAlignment="Center">
+                        <Ellipse Width="8" Height="8" StrokeThickness="1.5" VerticalAlignment="Top" Margin="0,6,0,0">
                             <Ellipse.Style>
                                 <Style TargetType="Ellipse">
                                     <Setter Property="Stroke" Value="{StaticResource TextMutedBrush}"/>
@@ -87,6 +87,10 @@
                                         <DataTrigger Binding="{Binding IsRunning}" Value="True">
                                             <Setter Property="Stroke" Value="{StaticResource TextPrimaryBrush}"/>
                                             <Setter Property="Fill" Value="{StaticResource TextPrimaryBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding HasError}" Value="True">
+                                            <Setter Property="Stroke" Value="{StaticResource StatusErrorBrush}"/>
+                                            <Setter Property="Fill" Value="{StaticResource StatusErrorBrush}"/>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding SpeakingVoice}" Value="Male">
                                             <Setter Property="Stroke" Value="{StaticResource RoleMaleBrush}"/>
@@ -108,8 +112,20 @@
                                 </Style>
                             </Ellipse.Style>
                         </Ellipse>
-                        <TextBlock Text="{Binding StatusText}" FontWeight="Medium" Margin="8,0,0,0"
-                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusText}"/>
+                        <TextBlock Text="{Binding StatusText}" Margin="8,0,0,0" MaxHeight="60"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusText}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasError}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource StatusErrorBrush}"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </DockPanel>
                     <TextBlock Margin="16,4,0,0" FontSize="13" TextWrapping="Wrap" TextTrimming="WordEllipsis"
                                LineHeight="19" LineStackingStrategy="BlockLineHeight" MaxHeight="38">
@@ -137,26 +153,78 @@
         <TabControl Grid.Row="2" Margin="0,12,0,0">
 
             <TabItem Header="TTS Engine">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ScrollViewer Style="{StaticResource PageScroller}">
                     <StackPanel Margin="20,16">
                         <GroupBox Header="Engine">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="120"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Label Content="Engine"/>
-                                <ComboBox Grid.Column="1" ItemsSource="{Binding EngineOptions}"
+                            <StackPanel>
+                                <ComboBox ItemsSource="{Binding EngineOptions}"
                                           SelectedItem="{Binding SelectedEngine}"
                                           AutomationProperties.Name="Engine"/>
-                            </Grid>
+                                <TextBlock Style="{StaticResource NoteText}" Margin="0,10,0,0" Visibility="{Binding IsSapiEngine, Converter={StaticResource BoolToVis}}"
+                                           Text="Uses the voices installed in Windows. Starts instantly, nothing to download."/>
+                                <TextBlock Style="{StaticResource NoteText}" Margin="0,10,0,0" Visibility="{Binding IsKokoroEngine, Converter={StaticResource BoolToVis}}"
+                                           Text="High-quality voices in 9 languages, including English, Japanese, Chinese, Spanish and French. Downloads about 320MB on first use."/>
+                                <TextBlock Style="{StaticResource NoteText}" Margin="0,10,0,0" Visibility="{Binding IsSupertonicEngine, Converter={StaticResource BoolToVis}}"
+                                           Text="Fast voices in 31 languages, including Ukrainian, Polish and Czech. M1–M5 are male, F1–F5 are female. Downloads about 400MB on first use."/>
+                                <StackPanel Margin="0,14,0,0" Visibility="{Binding IsPiperEngine, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Style="{StaticResource NoteText}" Margin="0,0,0,12"
+                                               Text="Natural voices in 30+ languages. Install Piper once, then download a model for each voice you want."/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="132"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Label Content="Model"/>
+                                        <ComboBox Grid.Column="1" IsEditable="True"
+                                                  Text="{Binding PiperModel, UpdateSourceTrigger=LostFocus}"
+                                                  ItemsSource="{Binding PiperAvailableModels}"
+                                                  AutomationProperties.Name="Piper model"/>
+                                        <Button Grid.Column="2" Content="Browse" Margin="8,0,0,0"
+                                                Command="{Binding FetchPiperModelsCommand}"
+                                                ToolTip="List the Piper models for your language"/>
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <Button Command="{Binding InstallPiperCommand}" Margin="0,0,8,0" AutomationProperties.Name="Install Piper">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE896;"/>
+                                                <TextBlock Text="Install Piper" Margin="8,0,0,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Command="{Binding DownloadPiperModelCommand}" AutomationProperties.Name="Download Model">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE896;"/>
+                                                <TextBlock Text="Download Model" Margin="8,0,0,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding PiperStatus}" Margin="0,10,0,0" FontSize="12.5"
+                                               Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,10,0,0" Visibility="{Binding IsQwen3Engine, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Style="{StaticResource NoteText}" Margin="0,0,0,12"
+                                               Text="The most expressive voices, in 10 languages. Best with a graphics card; also runs on the CPU. The Speed slider needs the 1.7B model."/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="132"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Label Content="Model"/>
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding Qwen3ModelOptions}"
+                                                  SelectedItem="{Binding SelectedQwen3Model}"
+                                                  ToolTip="0.6B: faster, ~1.3GB download. 1.7B: higher quality and follows the Speed slider, ~2.3GB download."
+                                                  AutomationProperties.Name="Qwen3 model"/>
+                                    </Grid>
+                                    <TextBlock Style="{StaticResource NoteText}" Text="{Binding Qwen3Status}" Margin="0,10,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
                         </GroupBox>
 
                         <GroupBox Header="Voice Assignment">
                             <StackPanel>
                                 <Grid Style="{StaticResource FieldRow}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
@@ -175,7 +243,7 @@
                                 </Grid>
                                 <Grid Style="{StaticResource FieldRow}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
@@ -194,7 +262,7 @@
                                 </Grid>
                                 <Grid Style="{StaticResource FieldRow}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
@@ -213,7 +281,7 @@
                                 </Grid>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
@@ -232,7 +300,7 @@
                                     </Button>
                                 </Grid>
                                 <TextBlock Margin="0,12,0,0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12.5" TextWrapping="Wrap"
-                                           Text="No Piper voice models installed yet — click 'Install Piper' and 'Download Model' below, then the voices will appear here.">
+                                           Text="No Piper voice models installed yet — use 'Install Piper' and 'Download Model' above, then the voices will appear here.">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -255,7 +323,7 @@
                             <StackPanel>
                                 <Grid Style="{StaticResource FieldRow}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="44"/>
                                     </Grid.ColumnDefinitions>
@@ -268,7 +336,7 @@
                                 </Grid>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="44"/>
                                     </Grid.ColumnDefinitions>
@@ -281,107 +349,28 @@
                                 </Grid>
                             </StackPanel>
                         </GroupBox>
-
-                        <GroupBox Header="Piper Neural TTS"
-                                  Visibility="{Binding IsPiperEngine, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Label Content="Model"/>
-                                    <ComboBox Grid.Column="1" IsEditable="True"
-                                              Text="{Binding PiperModel, UpdateSourceTrigger=LostFocus}"
-                                              ItemsSource="{Binding PiperAvailableModels}"
-                                              AutomationProperties.Name="Piper model"/>
-                                    <Button Grid.Column="2" Content="Browse" Margin="8,0,0,0"
-                                            Command="{Binding FetchPiperModelsCommand}"
-                                            ToolTip="List the Piper models for your language"/>
-                                </Grid>
-                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                    <Button Command="{Binding InstallPiperCommand}" Margin="0,0,8,0" AutomationProperties.Name="Install Piper">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE896;"/>
-                                            <TextBlock Text="Install Piper" Margin="8,0,0,0"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Command="{Binding DownloadPiperModelCommand}" AutomationProperties.Name="Download Model">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE896;"/>
-                                            <TextBlock Text="Download Model" Margin="8,0,0,0"/>
-                                        </StackPanel>
-                                    </Button>
-                                </StackPanel>
-                                <TextBlock Text="{Binding PiperStatus}" Margin="0,10,0,0" FontSize="12.5"
-                                           Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </GroupBox>
-
-                        <GroupBox Header="Kokoro Neural TTS"
-                                  Visibility="{Binding IsKokoroEngine, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource NoteText}" Margin="0,0,0,6"
-                                           Text="Kokoro 82M — high-quality neural TTS. Model downloads automatically (~320MB on first use)."/>
-                                <TextBlock Style="{StaticResource NoteText}"
-                                           Text="Voices: American/British English, Japanese, Chinese, Spanish, French, Italian, Portuguese, Hindi"/>
-                            </StackPanel>
-                        </GroupBox>
-
-                        <GroupBox Header="Supertonic Neural TTS"
-                                  Visibility="{Binding IsSupertonicEngine, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource NoteText}" Margin="0,0,0,6"
-                                           Text="Supertonic 3 (99M) — fast on-device neural TTS. Model downloads automatically (~400MB on first use)."/>
-                                <TextBlock Style="{StaticResource NoteText}"
-                                           Text="31 languages including English, Ukrainian, Polish, Czech, German, French, Spanish. Voices M1-M5 are male, F1-F5 are female. Uses the language from Game Settings."/>
-                            </StackPanel>
-                        </GroupBox>
-
-                        <GroupBox Header="Qwen3 Neural TTS"
-                                  Visibility="{Binding IsQwen3Engine, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource NoteText}" Margin="0,0,0,12"
-                                           Text="Qwen3-TTS — expressive LLM-based neural TTS via qwentts.cpp. Runs on the GPU (Vulkan) when available, otherwise on the CPU. The model downloads automatically on first use."/>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Label Content="Model"/>
-                                    <ComboBox Grid.Column="1" ItemsSource="{Binding Qwen3ModelOptions}"
-                                              SelectedItem="{Binding SelectedQwen3Model}"
-                                              ToolTip="0.6B: faster, ~1.3GB download. 1.7B: higher quality and follows the Speed slider, ~2.3GB download."
-                                              AutomationProperties.Name="Qwen3 model"/>
-                                </Grid>
-                                <TextBlock Text="{Binding Qwen3Status}" Margin="0,10,0,0" FontSize="12.5"
-                                           Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                                <TextBlock Style="{StaticResource NoteText}" Margin="0,10,0,0"
-                                           Text="Voices: Ryan, Aiden (English), Uncle_Fu, Dylan, Eric (male); Serena, Vivian, Ono_Anna, Sohee (female). Languages: English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian; others use auto-detection. The Speed slider works with the 1.7B model only."/>
-                            </StackPanel>
-                        </GroupBox>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
             <TabItem Header="Game Settings">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ScrollViewer Style="{StaticResource PageScroller}">
                     <StackPanel Margin="20,16">
-                        <GroupBox Header="Game">
+                        <GroupBox Header="Game and Language">
                             <StackPanel>
                                 <Grid Style="{StaticResource FieldRow}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Label Content="Game"/>
                                     <ComboBox Grid.Column="1" ItemsSource="{Binding GameOptions}"
-                                              SelectedItem="{Binding SelectedGame}" AutomationProperties.Name="Game"/>
+                                              DisplayMemberPath="DisplayName" SelectedValuePath="Key"
+                                              SelectedValue="{Binding SelectedGame}" AutomationProperties.Name="Game"/>
                                 </Grid>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Label Content="Language"/>
@@ -391,12 +380,12 @@
                             </StackPanel>
                         </GroupBox>
 
-                        <GroupBox Header="NWN1 Settings"
+                        <GroupBox Header="Neverwinter Nights Settings"
                                   Visibility="{Binding IsNwn1, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <Grid Style="{StaticResource FieldRow}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
@@ -412,7 +401,7 @@
                                 </Grid>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Label Content="Encoding"/>
@@ -424,12 +413,12 @@
                             </StackPanel>
                         </GroupBox>
 
-                        <GroupBox Header="BG:EE Settings"
+                        <GroupBox Header="Baldur's Gate Settings"
                                   Visibility="{Binding IsBgee, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Label Content="Player name"/>
@@ -440,16 +429,16 @@
                                           IsChecked="{Binding ReadPlayerChoices}" Margin="0,14,0,0"
                                           ToolTip="When unchecked, your own dialog choices are not read aloud"/>
                                 <TextBlock Style="{StaticResource NoteText}" Margin="0,12,0,0"
-                                           Text="BG:EE dialog is read directly from the game's memory — start Baldur's Gate: EE and press Start. No mod or game path is required."/>
+                                           Text="Baldur's Gate dialog is read directly from the game's memory — start the game and press Start. No mod or game path is required."/>
                             </StackPanel>
                         </GroupBox>
 
-                        <GroupBox Header="BG2:EE Settings"
+                        <GroupBox Header="Baldur's Gate II Settings"
                                   Visibility="{Binding IsBg2ee, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="132"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Label Content="Player name"/>
@@ -460,7 +449,7 @@
                                           IsChecked="{Binding ReadPlayerChoices}" Margin="0,14,0,0"
                                           ToolTip="When unchecked, your own dialog choices are not read aloud"/>
                                 <TextBlock Style="{StaticResource NoteText}" Margin="0,12,0,0"
-                                           Text="BG2:EE dialog is read directly from the game's memory — start Baldur's Gate II: EE and press Start. Same Infinity Engine as BG:EE, so no mod or game path is required."/>
+                                           Text="Baldur's Gate II dialog is read directly from the game's memory — start the game and press Start. No mod or game path is required."/>
                             </StackPanel>
                         </GroupBox>
 
@@ -470,8 +459,14 @@
                                 <TextBlock Style="{StaticResource NoteText}"
                                            Text="Morrowind dialog is read directly from the game's memory — start Morrowind and press Start. No mod or game path is required."/>
                                 <TextBlock Style="{StaticResource NoteText}" Margin="0,6,0,0"
-                                           Text="Note: Morrowind's on-screen text carries no speaker name, so all dialog currently uses one voice (per-NPC gender is a planned follow-up). Only NPC responses are spoken; the keyword topics you click are not."/>
+                                           Text="Each character gets the male or female voice from the game's own data. Only their replies are spoken; the topics you click are not."/>
                             </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="Fallout Settings"
+                                  Visibility="{Binding IsFallout1, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource NoteText}"
+                                       Text="Fallout dialog is read directly from the game's memory — start Fallout and press Start. Each character gets the male or female voice from the game's own data. No mod or game path is required."/>
                         </GroupBox>
                     </StackPanel>
                 </ScrollViewer>
@@ -525,7 +520,7 @@
                                                 </StackPanel>
                                             </StackPanel>
                                             <Button x:Name="Replay" Grid.Column="2" Style="{StaticResource IconButton}" Margin="12,0,0,0"
-                                                    VerticalAlignment="Top" Opacity="0"
+                                                    VerticalAlignment="Top" Opacity="0.6"
                                                     Command="{Binding DataContext.ReplayCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                     CommandParameter="{Binding}"
                                                     ToolTip="Hear this line again" AutomationProperties.Name="Hear this line again">
@@ -579,7 +574,7 @@
             </TabItem>
         </TabControl>
 
-        <Border Grid.Row="3" Padding="20,10" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Padding="20,10" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="0,1,0,0">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Command="{Binding SaveCommand}" AutomationProperties.Name="Save Config">
                     <StackPanel Orientation="Horizontal">

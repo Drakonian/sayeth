@@ -171,4 +171,28 @@ public sealed class MainViewModelTests : IDisposable
         box.SetBinding(ItemsControl.ItemsSourceProperty, new Binding(nameof(vm.AvailableVoices)));
         box.SetBinding(ComboBox.SelectedItemProperty, new Binding(property));
     }
+
+    [Fact]
+    public void FailedLoad_ShowsAsError_UntilTheNextStatus()
+    {
+        _load = _ => throw new InvalidOperationException("model file is missing");
+        using var vm = CreateViewModel(new SayethConfig { TtsEngine = "Kokoro" });
+
+        vm.TestMaleVoiceCommand.Execute(null);
+
+        Assert.True(vm.HasError);
+        Assert.Contains("model file is missing", vm.StatusText);
+
+        vm.SaveCommand.Execute(null);
+
+        Assert.False(vm.HasError);
+    }
+
+    [Fact]
+    public void Silence_IsUnavailable_WhenNothingIsSpoken()
+    {
+        using var vm = CreateViewModel(new SayethConfig { TtsEngine = "Kokoro" });
+
+        Assert.False(vm.StopSpeechCommand.CanExecute(null));
+    }
 }

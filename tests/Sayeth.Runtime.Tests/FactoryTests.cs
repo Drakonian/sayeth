@@ -112,6 +112,13 @@ public class TtsEngineFactoryTests
 
 public class GameAdapterFactoryTests
 {
+    [Fact]
+    public void DisplayName_IsTheFullTitle_AndUnknownKeysShowAsTheyAre()
+    {
+        Assert.Equal("Baldur's Gate II: Enhanced Edition", GameAdapterFactory.DisplayName("BG2:EE"));
+        Assert.Equal("Unknown", GameAdapterFactory.DisplayName("Unknown"));
+    }
+
     private static readonly string EmptyDictDir =
         Path.Combine(Path.GetTempPath(), "sayeth-no-dictionaries");
 
