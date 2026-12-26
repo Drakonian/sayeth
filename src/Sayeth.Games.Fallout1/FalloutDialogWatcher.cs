@@ -15,17 +15,18 @@ public sealed class FalloutDialogWatcher : IDisposable
 {
     private readonly FalloutMemoryReader _reader;
     private readonly FalloutDialogTracker _tracker = new();
-    private readonly Action<string> _onLine;
+    private readonly Action<string, int?> _onLine;
     private readonly int _pollIntervalMs;
     private Timer? _timer;
     private int _polling;
     private int _lastAttachId;
     private bool _disposed;
 
-    public FalloutDialogWatcher(Action<string> onLine, Fallout1Config config, int pollIntervalMs = 120)
+    /// <param name="onLine">Receives each line and its speaker's prototype id, when known.</param>
+    public FalloutDialogWatcher(Action<string, int?> onLine, Fallout1Config config, int pollIntervalMs = 120)
     {
         _onLine = onLine;
-        _reader = new FalloutMemoryReader(config.ProcessNames, config.ReplyBufferRva, config.BuildTimestamp);
+        _reader = new FalloutMemoryReader(config.ProcessNames, config.Builds);
         _reader.OnStatus = msg => OnStatus?.Invoke(msg);
         _pollIntervalMs = pollIntervalMs;
     }
@@ -71,7 +72,7 @@ public sealed class FalloutDialogWatcher : IDisposable
             }
 
             if (_tracker.TryAccept(raw, out var line))
-                _onLine(line);
+                _onLine(line, _reader.ReadSpeakerPrototype());
         }
         catch (Exception ex)
         {

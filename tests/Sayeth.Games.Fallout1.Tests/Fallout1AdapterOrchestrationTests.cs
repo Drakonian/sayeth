@@ -37,6 +37,25 @@ public class Fallout1AdapterOrchestrationTests : IDisposable
         Assert.Null(evt.Segments);
     }
 
+    [Theory]
+    [InlineData(0x01000001, VoiceType.Female)]
+    [InlineData(0x01000002, VoiceType.Male)]
+    [InlineData(0x02000001, VoiceType.Narrator)]
+    [InlineData(null, VoiceType.Narrator)]
+    public void OnLine_UsesTheSpeakersGender_OrTheConfiguredVoice(int? speaker, VoiceType expected)
+    {
+        var adapter = CreateStarted(new Fallout1Config { DialogueVoice = VoiceType.Narrator });
+        adapter.UseVoices(new Dictionary<int, VoiceType>
+        {
+            [0x01000001] = VoiceType.Female,
+            [0x01000002] = VoiceType.Male
+        });
+
+        adapter.OnLine("What do you want?", speaker);
+
+        Assert.Equal(expected, Assert.Single(_events).SuggestedVoice);
+    }
+
     [Fact]
     public void OnLine_RunsTextPipeline()
     {

@@ -6,6 +6,9 @@ public class Nwn1Config
     public string? LogDirectoryPath { get; set; }
     public string LogFileName { get; set; } = "nwclientLog1.txt";
     public string LogEncoding { get; set; } = "auto";
+
+    /// <summary>Read the characters' genders from the installed game's files.</summary>
+    public bool ReadGameFiles { get; set; }
     public bool ReadPlayerChoices { get; set; } = false;
     public bool ReadSystemMessages { get; set; } = false;
     public HashSet<string> IgnoredPrefixes { get; set; } = ["[Server]", "[Error]"];

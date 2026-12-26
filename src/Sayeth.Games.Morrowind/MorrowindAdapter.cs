@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Sayeth.Core.GameAdapter;
 using Sayeth.Core.TextPipeline;
 using Sayeth.Core.TTS;
@@ -9,7 +10,7 @@ public class MorrowindAdapter : IGameAdapter, IDisposable
 {
     private readonly MorrowindConfig _config;
     private readonly TextPipeline? _textPipeline;
-    private MorrowindMemoryWatcher? _watcher;
+    private MorrowindDialogWatcher? _watcher;
     private Action<ITextEvent>? _onText;
     private bool _disposed;
 
@@ -34,40 +35,38 @@ public class MorrowindAdapter : IGameAdapter, IDisposable
     {
         _onText = onText;
         OnStatus?.Invoke("Waiting for Morrowind process...");
-        _watcher = new MorrowindMemoryWatcher(OnDialog);
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var encoding = Encoding.GetEncoding(WindowsCodePage.For(_config.Language));
+        _watcher = new MorrowindDialogWatcher(OnDialog, encoding);
         _watcher.OnStatus = msg => OnStatus?.Invoke(msg);
-        _watcher.OnError = ex => OnStatus?.Invoke($"Memory scan error: {ex.Message}");
+        _watcher.OnError = ex => OnStatus?.Invoke($"Memory read error: {ex.Message}");
         _watcher.Start();
     }
 
     public void Stop()
     {
-        _watcher?.Stop();
         _watcher?.Dispose();
         _watcher = null;
         _onText = null;
     }
 
-    internal void OnDialog(IReadOnlyList<string> lines, bool isBaseline)
+    internal void OnDialog(IReadOnlyList<string> lines, VoiceType? speaker = null)
     {
-        // Baseline lines are the dialogue already on screen when we attached;
-        // record them as seen without speaking
-        if (isBaseline) return;
-
-        // Lines surfacing in one poll appeared together (e.g. an NPC reply plus
-        // a journal/thought update); speak them as one sequential utterance so
-        // interrupt-mode playback reads all of them instead of only the last
+        // Lines surfacing in one poll appeared together; speak them as one
+        // sequential utterance so interrupt-mode playback reads all of them
+        // instead of only the last
+        var voice = speaker ?? _config.DialogueVoice;
         var segments = new List<TextSegment>();
         foreach (var raw in lines)
         {
             var processed = _textPipeline != null ? _textPipeline.Process(raw) : raw;
             if (!string.IsNullOrWhiteSpace(processed))
-                segments.Add(new TextSegment(processed, _config.DialogueVoice));
+                segments.Add(new TextSegment(processed, voice));
         }
         if (segments.Count == 0) return;
 
         var first = segments[0].Text;
-        OnStatus?.Invoke(first[..Math.Min(first.Length, 60)] + (first.Length > 60 ? "..." : ""));
+        OnStatus?.Invoke($"[{speaker?.ToString() ?? "Unknown speaker"}] " + first[..Math.Min(first.Length, 60)] + (first.Length > 60 ? "..." : ""));
 
         _onText?.Invoke(new TextEvent
         {

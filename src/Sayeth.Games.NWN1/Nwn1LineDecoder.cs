@@ -1,4 +1,5 @@
 using System.Text;
+using Sayeth.Core.GameAdapter;
 
 namespace Sayeth.Games.NWN1;
 
@@ -28,7 +29,7 @@ internal sealed class Nwn1LineDecoder
 
     public Nwn1LineDecoder(string language)
     {
-        _codePage = Encoding.GetEncoding(CodePageFor(language));
+        _codePage = Encoding.GetEncoding(WindowsCodePage.For(language));
     }
 
     public string Decode(byte[] line)
@@ -51,18 +52,4 @@ internal sealed class Nwn1LineDecoder
         _codePageSeen = false;
         return text;
     }
-
-    internal static int CodePageFor(string language) => language switch
-    {
-        "ru" or "uk" => 1251,
-        "pl" or "cs" or "hu" or "ro" => 1250,
-        "el" => 1253,
-        "tr" => 1254,
-        "ar" => 1256,
-        "vi" => 1258,
-        "ja" => 932,
-        "zh" => 936,
-        "ko" => 949,
-        _ => 1252
-    };
 }

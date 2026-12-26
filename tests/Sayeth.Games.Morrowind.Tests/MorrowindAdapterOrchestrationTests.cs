@@ -27,7 +27,7 @@ public class MorrowindAdapterOrchestrationTests : IDisposable
     {
         var adapter = CreateStarted(new MorrowindConfig { DialogueVoice = VoiceType.Female });
 
-        adapter.OnDialog(["You must go to Balmora and find Caius Cosades."], isBaseline: false);
+        adapter.OnDialog(["You must go to Balmora and find Caius Cosades."]);
 
         var evt = Assert.Single(_events);
         Assert.Equal(TextEventType.Dialog, evt.Type);
@@ -36,13 +36,15 @@ public class MorrowindAdapterOrchestrationTests : IDisposable
     }
 
     [Fact]
-    public void OnDialog_Baseline_IsNotSpoken()
+    public void OnDialog_KnownSpeaker_UsesTheirGenderForEveryLine()
     {
         var adapter = CreateStarted();
 
-        adapter.OnDialog(["Old dialogue already on screen."], isBaseline: true);
+        adapter.OnDialog(["An NPC reply line.", "Another reply line."], VoiceType.Female);
 
-        Assert.Empty(_events);
+        var evt = Assert.Single(_events);
+        Assert.Equal(VoiceType.Female, evt.SuggestedVoice);
+        Assert.All(evt.Segments!, s => Assert.Equal(VoiceType.Female, s.VoiceType));
     }
 
     [Fact]
@@ -50,7 +52,7 @@ public class MorrowindAdapterOrchestrationTests : IDisposable
     {
         var adapter = CreateStarted();
 
-        adapter.OnDialog(["An NPC reply line.", "A journal update line."], isBaseline: false);
+        adapter.OnDialog(["An NPC reply line.", "A journal update line."]);
 
         var evt = Assert.Single(_events);
         Assert.NotNull(evt.Segments);
@@ -64,7 +66,7 @@ public class MorrowindAdapterOrchestrationTests : IDisposable
         var pipeline = new TextPipeline(new HtmlStripper(), new WhitespaceNormalizer());
         var adapter = CreateStarted(pipeline: pipeline);
 
-        adapter.OnDialog(["<b>Bold</b>   dialogue text.", "<p></p>"], isBaseline: false);
+        adapter.OnDialog(["<b>Bold</b>   dialogue text.", "<p></p>"]);
 
         var evt = Assert.Single(_events);
         Assert.Equal("Bold dialogue text.", evt.Text);
@@ -76,7 +78,7 @@ public class MorrowindAdapterOrchestrationTests : IDisposable
     {
         var adapter = CreateStarted();
 
-        adapter.OnDialog(["   ", ""], isBaseline: false);
+        adapter.OnDialog(["   ", ""]);
 
         Assert.Empty(_events);
     }

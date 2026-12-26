@@ -10,6 +10,12 @@ public class BgeeConfig
     /// </summary>
     public string GameName { get; set; } = "Baldur's Gate: Enhanced Edition";
 
+    /// <summary>
+    /// The game's folder name under steamapps/common, used to read the
+    /// characters' genders before the game runs; null turns that reading off.
+    /// </summary>
+    public string? SteamFolder { get; set; }
+
     // Player phrases are skipped by default — the player just clicked the
     // reply, so hearing it again is usually noise
     public bool ReadPlayerChoices { get; set; } = false;

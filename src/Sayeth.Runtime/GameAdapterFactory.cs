@@ -57,6 +57,7 @@ public static class GameAdapterFactory
                     new BgeeConfig
                     {
                         GameName = isBg2 ? "Baldur's Gate II: Enhanced Edition" : "Baldur's Gate: Enhanced Edition",
+                        SteamFolder = isBg2 ? "Baldur's Gate II Enhanced Edition" : "Baldur's Gate Enhanced Edition",
                         ReadPlayerChoices = settings.ReadPlayerChoices,
                         PlayerName = string.IsNullOrWhiteSpace(settings.PlayerName) ? "PlayerName" : settings.PlayerName.Trim()
                     },
@@ -68,7 +69,7 @@ public static class GameAdapterFactory
             case "Morrowind":
             {
                 var adapter = new MorrowindAdapter(
-                    new MorrowindConfig(),
+                    new MorrowindConfig { Language = settings.Language },
                     BuildPipeline(dictDir, "phonetic-common.json"));
                 adapter.OnStatus = settings.OnStatus;
                 return adapter;
@@ -76,24 +77,27 @@ public static class GameAdapterFactory
             case "Fallout1":
             {
                 var adapter = new Fallout1Adapter(
-                    new Fallout1Config(),
+                    new Fallout1Config { ReadGameFiles = true },
                     BuildPipeline(dictDir, "phonetic-common.json"));
                 adapter.OnStatus = settings.OnStatus;
                 return adapter;
             }
             default:
             {
-                return new Nwn1Adapter(
+                var adapter = new Nwn1Adapter(
                     new Nwn1Config
                     {
                         Language = settings.Language,
                         LogDirectoryPath = string.IsNullOrEmpty(settings.LogDirectory) ? null : settings.LogDirectory,
                         LogEncoding = settings.LogEncoding,
+                        ReadGameFiles = true,
                         ReadPlayerChoices = settings.ReadPlayerChoices,
                         ReadSystemMessages = settings.ReadSystemMessages
                     },
                     BuildPipeline(dictDir, "phonetic-nwn1.json"),
                     TryLoadVoiceMap(dictDir, "voices-nwn1.json"));
+                adapter.OnStatus = settings.OnStatus;
+                return adapter;
             }
         }
     }

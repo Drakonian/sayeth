@@ -7,7 +7,7 @@ namespace Sayeth.Games.NWN1;
 public partial class Nwn1TextParser
 {
     private readonly Nwn1Config _config;
-    private readonly Dictionary<string, VoiceType> _voiceMap = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SpeakerVoices _voices;
 
     // [CHAT WINDOW TEXT] [Sun 03/06/2026 12:00:00] Aribeth: Welcome to Neverwinter.
     [GeneratedRegex(@"^\[CHAT WINDOW TEXT\]\s*\[[^\]]+\]\s*(.+)$")]
@@ -55,14 +55,13 @@ public partial class Nwn1TextParser
     }
 
     public Nwn1TextParser(Nwn1Config config, Dictionary<string, VoiceType>? voiceMap = null)
+        : this(config, new SpeakerVoices(voiceMap)) { }
+
+    public Nwn1TextParser(Nwn1Config config, SpeakerVoices voices)
     {
         _config = config;
         _combatLineRegex = BuildCombatRegex(config.Language);
-        if (voiceMap != null)
-        {
-            foreach (var (name, type) in voiceMap)
-                _voiceMap[name] = type;
-        }
+        _voices = voices;
     }
 
     public TextEvent? Parse(string rawLine)
@@ -133,7 +132,7 @@ public partial class Nwn1TextParser
         {
             var speaker = speakerMatch.Groups[1].Value.Trim();
             var text = speakerMatch.Groups[2].Value.Trim();
-            var voiceType = GuessVoiceType(speaker);
+            var voiceType = _voices.Resolve(speaker);
             var segments = SplitSegments(text, voiceType);
 
             return new TextEvent
@@ -195,13 +194,5 @@ public partial class Nwn1TextParser
         }
 
         return segments;
-    }
-
-    private VoiceType GuessVoiceType(string speaker)
-    {
-        if (_voiceMap.TryGetValue(speaker, out var voiceType))
-            return voiceType;
-
-        return VoiceType.Male;
     }
 }

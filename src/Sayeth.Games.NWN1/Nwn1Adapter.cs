@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Sayeth.Core.GameAdapter;
+using Sayeth.Core.GameData;
 using Sayeth.Core.TextPipeline;
 using Sayeth.Core.TTS;
 
@@ -9,18 +10,23 @@ namespace Sayeth.Games.NWN1;
 public class Nwn1Adapter : IGameAdapter, IDisposable
 {
     private readonly Nwn1Config _config;
+    private readonly SpeakerVoices _voices;
     private readonly Nwn1TextParser _parser;
     private readonly TextPipeline? _textPipeline;
     private LogFileWatcher? _watcher;
+    private GameVoiceLoader<string>? _voiceLoader;
     private Action<ITextEvent>? _onText;
     private bool _disposed;
 
     public string GameName => "Neverwinter Nights: Enhanced Edition";
 
+    public Action<string>? OnStatus { get; set; }
+
     public Nwn1Adapter(Nwn1Config config, TextPipeline? textPipeline = null, Dictionary<string, VoiceType>? voiceMap = null)
     {
         _config = config;
-        _parser = new Nwn1TextParser(config, voiceMap);
+        _voices = new SpeakerVoices(voiceMap);
+        _parser = new Nwn1TextParser(config, _voices);
         _textPipeline = textPipeline;
     }
 
@@ -47,6 +53,17 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
 
         _watcher = new LogFileWatcher(logPath, OnNewLogLines, CreateDecoder());
         _watcher.Start();
+
+        if (_config.ReadGameFiles)
+        {
+            // The log folder sits in the player's game folder, next to modules
+            var userDir = Path.GetDirectoryName(dir);
+            _voiceLoader = new GameVoiceLoader<string>(
+                () => GameFolder.Find(["nwmain"], "Neverwinter Nights", AuroraCharacters.IsGameFolder),
+                (gameDir, ct) => AuroraCharacters.Read(gameDir, userDir, _config.Language, ct),
+                _voices.UseGameData,
+                msg => OnStatus?.Invoke(msg));
+        }
     }
 
     public void Stop()
@@ -54,6 +71,8 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
         _watcher?.Stop();
         _watcher?.Dispose();
         _watcher = null;
+        _voiceLoader?.Dispose();
+        _voiceLoader = null;
         _onText = null;
     }
 

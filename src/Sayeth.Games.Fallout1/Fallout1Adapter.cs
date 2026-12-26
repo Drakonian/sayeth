@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using Sayeth.Core.GameAdapter;
+using Sayeth.Core.GameData;
 using Sayeth.Core.TextPipeline;
+using Sayeth.Core.TTS;
 
 namespace Sayeth.Games.Fallout1;
 
@@ -9,6 +11,8 @@ public class Fallout1Adapter : IGameAdapter, IDisposable
     private readonly Fallout1Config _config;
     private readonly TextPipeline? _textPipeline;
     private FalloutDialogWatcher? _watcher;
+    private GameVoiceLoader<int>? _voiceLoader;
+    private volatile IReadOnlyDictionary<int, VoiceType> _voices = new Dictionary<int, VoiceType>();
     private Action<ITextEvent>? _onText;
     private bool _disposed;
 
@@ -41,6 +45,13 @@ public class Fallout1Adapter : IGameAdapter, IDisposable
         _watcher.OnStatus = msg => OnStatus?.Invoke(msg);
         _watcher.OnError = ex => OnStatus?.Invoke($"Memory read error: {ex.Message}");
         _watcher.Start();
+
+        if (_config.ReadGameFiles)
+            _voiceLoader = new GameVoiceLoader<int>(
+                () => GameFolder.Find(_config.ProcessNames, "Fallout", FalloutCharacters.IsGameFolder),
+                FalloutCharacters.Read,
+                UseVoices,
+                msg => OnStatus?.Invoke(msg));
     }
 
     public void Stop()
@@ -48,10 +59,14 @@ public class Fallout1Adapter : IGameAdapter, IDisposable
         _watcher?.Stop();
         _watcher?.Dispose();
         _watcher = null;
+        _voiceLoader?.Dispose();
+        _voiceLoader = null;
         _onText = null;
     }
 
-    internal void OnLine(string raw)
+    internal void UseVoices(IReadOnlyDictionary<int, VoiceType> voices) => _voices = voices;
+
+    internal void OnLine(string raw, int? speakerPrototype = null)
     {
         var processed = _textPipeline != null ? _textPipeline.Process(raw) : raw;
         if (string.IsNullOrWhiteSpace(processed)) return;
@@ -62,7 +77,9 @@ public class Fallout1Adapter : IGameAdapter, IDisposable
         {
             Text = processed,
             Type = TextEventType.Dialog,
-            SuggestedVoice = _config.DialogueVoice
+            SuggestedVoice = speakerPrototype is { } id && _voices.TryGetValue(id, out var voice)
+                ? voice
+                : _config.DialogueVoice
         });
     }
 

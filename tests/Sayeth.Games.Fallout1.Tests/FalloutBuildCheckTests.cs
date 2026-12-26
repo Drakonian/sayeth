@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Sayeth.Games.Fallout1;
 
 namespace Sayeth.Games.Fallout1.Tests;
@@ -38,9 +39,8 @@ public class FalloutBuildCheckTests
     [Fact]
     public void Reader_OtherBuild_IsRefusedAndReportedOnce()
     {
-        using var self = Process.GetCurrentProcess();
         var messages = new List<string>();
-        using var reader = new FalloutMemoryReader([self.ProcessName], 0, buildTimestamp: 1) { OnStatus = messages.Add };
+        using var reader = new FalloutMemoryReader(Process.GetCurrentProcess, [new FalloutBuild("other", 1, 0, 0)]) { OnStatus = messages.Add };
 
         Assert.Null(reader.ReadCurrentReply());
         Assert.Null(reader.ReadCurrentReply());
@@ -48,4 +48,46 @@ public class FalloutBuildCheckTests
         Assert.Equal(0, reader.AttachId);
         Assert.Contains("Unsupported Fallout build", Assert.Single(messages));
     }
+
+    /// <summary>
+    /// Plays the game with this test process: its own build is "supported",
+    /// and the dialogue state lives in memory the test allocates.
+    /// </summary>
+    [Fact]
+    public void Reader_FollowsTheDialogTargetToItsPrototype()
+    {
+        using var self = Process.GetCurrentProcess();
+        var module = self.MainModule!;
+        var header = new byte[1024];
+        Marshal.Copy(module.BaseAddress, header, 0, header.Length);
+
+        // The game is 32-bit, so its pointers must fit in 4 bytes
+        var memory = VirtualAlloc(0x20000000, 4096, 0x3000, 0x04);
+        Assert.NotEqual(0, memory);
+        try
+        {
+            var target = memory + 0x100;
+            Marshal.WriteInt32(target + 0x64, 0x0100002A);
+            Marshal.Copy("Hello, stranger.\0"u8.ToArray(), 0, memory + 0x10, 17);
+            var build = new FalloutBuild("test", FalloutMemoryReader.ParseBuildTimestamp(header)!.Value,
+                memory + 0x10 - module.BaseAddress, memory - module.BaseAddress);
+            using var reader = new FalloutMemoryReader(Process.GetCurrentProcess, [build]);
+
+            Assert.Equal("Hello, stranger.", reader.ReadCurrentReply());
+            Assert.Null(reader.ReadSpeakerPrototype());
+
+            Marshal.WriteInt32(memory, (int)target);
+            Assert.Equal(0x0100002A, reader.ReadSpeakerPrototype());
+        }
+        finally
+        {
+            VirtualFree(memory, 0, 0x8000);
+        }
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern nint VirtualAlloc(nint address, nint size, uint type, uint protect);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool VirtualFree(nint address, nint size, uint type);
 }

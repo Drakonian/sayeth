@@ -56,7 +56,7 @@ dotnet test tests/Sayeth.Games.NWN1.Tests
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 ```
 
-**Test counts:** 396 total (190 Core + 94 NWN1 + 40 BGEE + 18 Morrowind + 26 Fallout1 + 22 Runtime + 6 App)
+**Test counts:** 435 total (203 Core + 97 NWN1 + 43 BGEE + 30 Morrowind + 34 Fallout1 + 22 Runtime + 6 App)
 
 ## Publish
 
@@ -97,11 +97,11 @@ Sayeth.sln
 |   |-- Sayeth.App               net10.0-windows    WPF settings UI app
 |
 |-- tests/
-|   |-- Sayeth.Core.Tests        net10.0            190 tests (pipeline, TtsManager, playback host, streaming, config, engines, Qwen3 native layout)
-|   |-- Sayeth.Games.NWN1.Tests  net10.0            94 tests (parser, watcher, combat filter, segments, adapter)
-|   |-- Sayeth.Games.BGEE.Tests  net10.0            40 tests (config, line tracker, adapter orchestration, mechanical filter)
-|   |-- Sayeth.Games.Morrowind.Tests  net10.0       18 tests (config, dialogue signature, orchestration, fragment rejection)
-|   |-- Sayeth.Games.Fallout1.Tests   net10.0       26 tests (config, build check, dialogue tracker change-detection, orchestration)
+|   |-- Sayeth.Core.Tests        net10.0            203 tests (pipeline, speaker voices, TtsManager, playback host, streaming, config, engines, Qwen3 native layout)
+|   |-- Sayeth.Games.NWN1.Tests  net10.0            97 tests (game-file genders, parser, watcher, combat filter, segments, adapter)
+|   |-- Sayeth.Games.BGEE.Tests  net10.0            43 tests (game-file genders, config, line tracker, adapter orchestration, mechanical filter)
+|   |-- Sayeth.Games.Morrowind.Tests  net10.0       30 tests (config, dialogue window, repeated replies, placeholders, speaker gender, orchestration, fragment rejection)
+|   |-- Sayeth.Games.Fallout1.Tests   net10.0       34 tests (config, build check, character genders, dialogue tracker change-detection, orchestration)
 |   |-- Sayeth.Runtime.Tests     net10.0-windows    22 tests (factories, voice heuristics, Piper catalog, Kokoro model lookup)
 |   |-- Sayeth.App.Tests         net10.0-windows    6 tests (MainViewModel)
 |
@@ -220,11 +220,14 @@ File opened with `FileShare.ReadWrite` so NWN1 can keep writing. Seeks to end on
 
 ### Memory Reading (Morrowind)
 
-Morrowind writes no conversation log (only the quest journal), so dialogue is read from the live `Morrowind.exe` process (`ReadProcessMemory` over committed regions, same P/Invoke approach as the Infinity Engine adapter). Every loaded ESM dialogue string is resident, so prose alone can't tell what's on screen. The discriminator: the engine wraps recognized topic keywords in `@topic#` hyperlink markup **only** while rendering a response for display — the plain ESM copies never carry it. `MorrowindTextParser.TryNormalizeDialog` accepts a string only if it has that markup (and no `<` HTML, which marks journal/book text), then strips the markup and collapses whitespace; the normalized form is the de-dup key that collapses the engine's several processing-stage copies of one response into one. A near-pure-ASCII / word-spacing check rejects binary blobs (texture/color data) that happen to contain a stray `@…#` byte pattern. English text is assumed (the ASCII filter); a localized build would need its encoding handled.
+Morrowind writes no conversation log (only the quest journal), so dialogue is read from the open dialogue window in the live `Morrowind.exe`. `MorrowindDialogReader` walks the UI tree from the main menu root to the `MenuDialog` window and collects the text of its `MenuDialog_hyper` elements, one per reply. Addresses and layouts come from the MWSE project's documentation of the final `Morrowind.exe` (Steam's executable is encrypted on disk, so they can only be checked in a running game).
 
-The watcher baselines whatever is on screen at attach (recorded, not spoken) and then speaks each distinct response that appears afterward, de-duplicated by its normalized text (so a response — including one shared by many NPCs — is spoken once per session). It re-scans only the few regions that recently held dialogue each ~100ms poll for low latency, falling back to a full scan of private regions when those are quiet. Responses surfacing in one poll are reported as a batch and spoken as a single sequential utterance, so simultaneous lines (e.g. an NPC reply plus a journal/thought update) are read in order rather than interrupting each other.
+- **New replies.** The window keeps the whole conversation and appends an element per reply, so `MorrowindDialogTracker` recognises a new reply by its element, not its text: asking about a topic twice speaks it twice. Replies on screen when Sayeth attaches are not spoken.
+- **Text.** The stored text still has `@topic#` links and placeholders such as `%PCName`; `MorrowindDialogText` strips the former and fills in the latter from the player's and speaker's records. A placeholder without a known value is left out.
+- **Speaker gender.** A pointer property of the window leads to the speaker (mobile actor → reference → NPC), whose flag `0x1` means female. A property's type is a single byte; the bytes after it are garbage.
+- **Safety.** Each object's type tag is verified, so an unknown build yields nothing rather than nonsense.
 
-While rendering, the engine leaves null-split copies of a response in memory (e.g. `…Daedra? \0You know…`), which scan as shorter suffix/prefix runs of the real line. Each poll's candidates are therefore filtered with `MorrowindTextParser.IsFragment` (longest-first) against the session history and each other, so only the complete line is spoken — without it those fragments were heard as extra, mid-sentence-truncated phrases.
+An earlier version searched all memory for `@topic#` markup instead. It spoke binary data and loading-screen tips that happened to match, skipped replies without a link, and could not tell a repeated reply from a leftover copy.
 
 ### Memory Reading (Fallout 1)
 
@@ -242,12 +245,16 @@ counter.
 
 The Hi-Res Patch injects through `DDRAW.dll` but does not rebase the EXE, so the RVA is
 stable for this build; the reader resolves the module base at runtime regardless.
-Vanilla `FALLOUTW.EXE`, FIXT, or Fallout et tu place the buffer elsewhere — override
-`Fallout1Config.ReplyBufferRva` and `BuildTimestamp` (and `ProcessNames`) for those.
-The reader compares the PE header's TimeDateStamp with `BuildTimestamp` on attach and
-refuses any other build, whose memory at that address holds unrelated data. The reply buffer has no
-speaker name attached, so every line uses one configured voice until per-NPC gender
-detection lands.
+
+Addresses differ between builds, so `FalloutBuild` lists them per build, keyed by the PE
+header's TimeDateStamp; the reader refuses any other build, whose memory there holds
+unrelated data. Known: the Hi-Res Patch 4.1.8 build and the `FALLOUTW.EXE` Steam ships.
+
+**Speaker gender.** The engine's `dialog_target` pointer (named in fallout1-re, which was
+made from Steam's `FALLOUTW.EXE`) holds the object being talked to; its prototype id is at
+`+0x64`. `FalloutCharacters` maps ids to the gender stat (offset `0xB8` of each `.PRO`) read
+from `master.dat`. To add a build, find `dialog_target` as the fifth of six consecutive
+dwords initialised to `0, -1, 0, 0, 0, -1`, with ~20 code references; the reply buffer has 11.
 
 ### Mixed Dialog/Narration
 

@@ -8,21 +8,22 @@ namespace Sayeth.Games.Fallout1;
 /// <summary>
 /// Reads Fallout 1's fixed "current dialogue reply" buffer from the live game
 /// process. The engine copies the on-screen NPC line, null-terminated, into a
-/// static image buffer at a fixed module RVA (see <see cref="Fallout1Config"/>),
+/// static image buffer at a fixed module RVA (see <see cref="FalloutBuild"/>),
 /// so no scanning is needed — one <c>ReadProcessMemory</c> per poll. Windows-only
 /// (kernel32).
 /// </summary>
 internal sealed class FalloutMemoryReader : IDisposable
 {
-    private readonly IReadOnlyList<string> _processNames;
-    private readonly long _replyRva;
-    private readonly uint _buildTimestamp;
+    private readonly Func<Process?> _findProcess;
+    private readonly IReadOnlyList<FalloutBuild> _builds;
     private readonly byte[] _buffer;
+    private readonly byte[] _word = new byte[4];
 
     private IntPtr _handle = IntPtr.Zero;
     private int _pid;
     private long _baseAddress;
     private int _rejectedPid;
+    private FalloutBuild? _build;
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
@@ -38,12 +39,15 @@ internal sealed class FalloutMemoryReader : IDisposable
     // Fallout is a fixed-base image; MainModule is only a sanity source and can
     // throw across bitness, so this is the fallback.
     private const long DEFAULT_IMAGE_BASE = 0x400000;
+    private const int OBJECT_PROTOTYPE_OFFSET = 0x64;
 
-    public FalloutMemoryReader(IReadOnlyList<string> processNames, long replyRva, uint buildTimestamp, int maxBytes = 2048)
+    public FalloutMemoryReader(IReadOnlyList<string> processNames, IReadOnlyList<FalloutBuild> builds)
+        : this(() => FindProcess(processNames), builds) { }
+
+    internal FalloutMemoryReader(Func<Process?> findProcess, IReadOnlyList<FalloutBuild> builds, int maxBytes = 2048)
     {
-        _processNames = processNames;
-        _replyRva = replyRva;
-        _buildTimestamp = buildTimestamp;
+        _findProcess = findProcess;
+        _builds = builds;
         _buffer = new byte[maxBytes];
     }
 
@@ -65,13 +69,31 @@ internal sealed class FalloutMemoryReader : IDisposable
         var h = EnsureHandle();
         if (h == IntPtr.Zero) return null;
 
-        if (!ReadProcessMemory(h, (IntPtr)(_baseAddress + _replyRva), _buffer, _buffer.Length, out var read) || read <= 0)
+        if (!ReadProcessMemory(h, (IntPtr)(_baseAddress + _build!.ReplyBufferRva), _buffer, _buffer.Length, out var read) || read <= 0)
             return null;
 
         var len = Array.IndexOf(_buffer, (byte)0, 0, read);
         if (len < 0) len = read;
         return len == 0 ? string.Empty : Encoding.Latin1.GetString(_buffer, 0, len);
     }
+
+    /// <summary>
+    /// Prototype id of whoever the player is talking to; null when it can't be
+    /// read. The game sets it before the first reply of a conversation, so read
+    /// it after the reply it belongs to.
+    /// </summary>
+    public int? ReadSpeakerPrototype()
+    {
+        if (_handle == IntPtr.Zero || _build == null) return null;
+        return ReadInt32(_baseAddress + _build.DialogTargetRva) is { } target && target != 0
+            ? ReadInt32((uint)target + OBJECT_PROTOTYPE_OFFSET)
+            : null;
+    }
+
+    private int? ReadInt32(long address) =>
+        ReadProcessMemory(_handle, (IntPtr)address, _word, _word.Length, out var read) && read == _word.Length
+            ? BinaryPrimitives.ReadInt32LittleEndian(_word)
+            : null;
 
     private IntPtr EnsureHandle()
     {
@@ -83,7 +105,7 @@ internal sealed class FalloutMemoryReader : IDisposable
             _handle = IntPtr.Zero;
         }
 
-        var proc = FindProcess();
+        var proc = _findProcess();
         if (proc == null) return IntPtr.Zero;
         using (proc)
         {
@@ -104,15 +126,17 @@ internal sealed class FalloutMemoryReader : IDisposable
                 return IntPtr.Zero;
             }
 
-            if (timestamp != _buildTimestamp)
+            var build = _builds.FirstOrDefault(b => b.Timestamp == timestamp);
+            if (build == null)
             {
                 CloseHandle(handle);
                 _rejectedPid = proc.Id;
-                OnStatus?.Invoke($"Unsupported Fallout build ({proc.ProcessName}, 0x{timestamp:X8}): only the Hi-Res Patch 4.1.8 build (falloutwHR.exe) can be read");
+                OnStatus?.Invoke($"Unsupported Fallout build ({proc.ProcessName}, 0x{timestamp:X8}); supported: {string.Join(", ", _builds.Select(b => b.Name))}");
                 return IntPtr.Zero;
             }
 
             _pid = proc.Id;
+            _build = build;
             _baseAddress = baseAddress;
             _handle = handle;
             AttachId++;
@@ -137,9 +161,9 @@ internal sealed class FalloutMemoryReader : IDisposable
         return BinaryPrimitives.ReadUInt32LittleEndian(image[(pe + 8)..]);
     }
 
-    private Process? FindProcess()
+    private static Process? FindProcess(IReadOnlyList<string> processNames)
     {
-        foreach (var name in _processNames)
+        foreach (var name in processNames)
         {
             var procs = Process.GetProcessesByName(name);
             if (procs.Length == 0) continue;

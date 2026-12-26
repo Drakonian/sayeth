@@ -13,25 +13,17 @@ public class Fallout1Config
     public IReadOnlyList<string> ProcessNames { get; set; } = ["falloutwHR", "falloutw", "fallout"];
 
     /// <summary>
-    /// Module RVA of the engine's fixed "current NPC reply" buffer — the engine
-    /// copies the on-screen line here, null-terminated, on every dialogue turn.
-    /// Default is for the Steam + Hi-Res Patch 4.1.8 build (falloutwHR.exe, image
-    /// base 0x400000, so absolute 0x58DAF8). Vanilla FALLOUTW.EXE / FIXT / Fallout
-    /// et tu place it elsewhere; override for those builds, together with
-    /// <see cref="BuildTimestamp"/>.
+    /// Builds whose memory layout is known. Any other build is refused:
+    /// there the addresses hold unrelated data.
     /// </summary>
-    public long ReplyBufferRva { get; set; } = 0x18DAF8;
+    public IReadOnlyList<FalloutBuild> Builds { get; set; } = FalloutBuild.Known;
+
+    /// <summary>Read the characters' genders from the installed game's files.</summary>
+    public bool ReadGameFiles { get; set; }
 
     /// <summary>
-    /// PE header TimeDateStamp of the build <see cref="ReplyBufferRva"/> belongs
-    /// to. Any other build is refused: there the address holds unrelated data
-    /// (vanilla FALLOUTW.EXE is 0x3468E402 and never references it).
-    /// </summary>
-    public uint BuildTimestamp { get; set; } = 0x3505F1DC;
-
-    /// <summary>
-    /// Voice for spoken dialogue. Fallout's reply buffer carries no speaker name,
-    /// so every line uses one voice until per-NPC gender detection lands.
+    /// Voice when the speaker's gender is unknown, e.g. talking computers,
+    /// which are scenery rather than characters.
     /// </summary>
     public VoiceType DialogueVoice { get; set; } = VoiceType.Male;
 }

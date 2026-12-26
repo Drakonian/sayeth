@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Sayeth.Core.GameAdapter;
+using Sayeth.Core.GameData;
 using Sayeth.Core.TextPipeline;
 using Sayeth.Core.TTS;
 
@@ -19,9 +20,10 @@ public class BgeeAdapter : IGameAdapter, IDisposable
 
     private readonly BgeeConfig _config;
     private readonly TextPipeline? _textPipeline;
-    private readonly Dictionary<string, VoiceType> _voiceMap = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SpeakerVoices _voices;
     private readonly BgeeLineTracker _lineTracker = new();
     private GameMemoryWatcher? _watcher;
+    private GameVoiceLoader<string>? _voiceLoader;
     private Action<ITextEvent>? _onText;
     private bool _disposed;
 
@@ -31,9 +33,7 @@ public class BgeeAdapter : IGameAdapter, IDisposable
     {
         _config = config;
         _textPipeline = textPipeline;
-        if (voiceMap != null)
-            foreach (var (name, type) in voiceMap)
-                _voiceMap[name] = type;
+        _voices = new SpeakerVoices(voiceMap);
     }
 
     public bool CanAttach()
@@ -56,6 +56,13 @@ public class BgeeAdapter : IGameAdapter, IDisposable
         _watcher.OnError = ex => OnStatus?.Invoke($"Memory scan error: {ex.Message}");
         _watcher.OnSessionReset = () => _lineTracker.Reset();
         _watcher.Start();
+
+        if (_config.SteamFolder is { } steamFolder)
+            _voiceLoader = new GameVoiceLoader<string>(
+                () => GameFolder.Find(["Baldur"], steamFolder, InfinityCharacters.IsGameFolder),
+                InfinityCharacters.Read,
+                _voices.UseGameData,
+                msg => OnStatus?.Invoke(msg));
     }
 
     public void Stop()
@@ -63,6 +70,8 @@ public class BgeeAdapter : IGameAdapter, IDisposable
         _watcher?.Stop();
         _watcher?.Dispose();
         _watcher = null;
+        _voiceLoader?.Dispose();
+        _voiceLoader = null;
         _onText = null;
     }
 
@@ -71,7 +80,7 @@ public class BgeeAdapter : IGameAdapter, IDisposable
         // Blobs are full history copies; the tracker reduces them to the
         // lines whose occurrence we haven't consumed yet. Baseline blobs only
         // record the pre-existing history without speaking it.
-        var lines = ParseColorDialog(rawText, name => _voiceMap.ContainsKey(name));
+        var lines = ParseColorDialog(rawText, _voices.IsKnown);
         var newLines = _lineTracker.TakeNew(lines);
         if (isBaseline || newLines.Count == 0) return;
 
@@ -98,12 +107,12 @@ public class BgeeAdapter : IGameAdapter, IDisposable
             else if (line.TextColor == OverheadTextColor)
             {
                 type = TextEventType.Bark;
-                voice = SpeakerVoice(line.Speaker);
+                voice = _voices.Resolve(line.Speaker);
             }
             else
             {
                 type = TextEventType.Dialog;
-                voice = SpeakerVoice(line.Speaker);
+                voice = _voices.Resolve(line.Speaker);
             }
 
             var processed = _textPipeline != null ? _textPipeline.Process(line.Text) : line.Text;
@@ -133,17 +142,12 @@ public class BgeeAdapter : IGameAdapter, IDisposable
         _onText?.Invoke(textEvent);
     }
 
-    private VoiceType SpeakerVoice(string speaker) =>
-        !string.IsNullOrEmpty(speaker) && _voiceMap.TryGetValue(speaker, out var vt)
-            ? vt
-            : VoiceType.Male;
-
     // The configured character name is authoritative; the reply-color
     // heuristic covers users who haven't set their name (known NPCs
     // occasionally use the reply color for scripted lines, hence the map check)
     private bool IsPlayerLine(BgeeDialogLine line) =>
         line.Speaker.Equals(_config.PlayerName, StringComparison.OrdinalIgnoreCase)
-        || (line.TextColor == PlayerReplyTextColor && !_voiceMap.ContainsKey(line.Speaker));
+        || (line.TextColor == PlayerReplyTextColor && !_voices.IsKnown(line.Speaker));
 
     /// <summary>
     /// Parses BG:EE color-coded dialog (^0xAABBCCDDSpeaker^-: ^0xAABBCCDDText^-)
