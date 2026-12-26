@@ -61,30 +61,19 @@ public class TtsManager : IDisposable
     {
         var profile = ResolveProfile(voiceType);
 
-        if (Mode == SpeakMode.Interrupt)
+        lock (_lock)
         {
-            lock (_lock)
-            {
-                if (_disposed) return;
-                _queue.Clear();
-                _queue.Enqueue((text, voiceType, profile));
-            }
-            _engine.Stop();
-        }
-        else
-        {
-            lock (_lock)
-            {
-                if (_disposed) return;
-                _queue.Enqueue((text, voiceType, profile));
-            }
+            if (_disposed) return;
+            if (Mode == SpeakMode.Interrupt) CancelCurrentLocked();
+            _queue.Enqueue((text, voiceType, profile));
         }
         EnsureWorker();
     }
 
     /// <summary>
-    /// Speaks multiple segments sequentially as one logical utterance.
-    /// Stops current speech first, then plays all segments in order.
+    /// Speaks multiple segments sequentially as one logical utterance. In
+    /// Interrupt mode current speech is stopped first; in Queue mode the
+    /// segments wait their turn.
     /// </summary>
     public void SpeakSequence(IReadOnlyList<TextSegment> segments)
     {
@@ -93,12 +82,20 @@ public class TtsManager : IDisposable
         lock (_lock)
         {
             if (_disposed) return;
-            _queue.Clear();
+            if (Mode == SpeakMode.Interrupt) CancelCurrentLocked();
             foreach (var segment in segments)
                 _queue.Enqueue((segment.Text, segment.VoiceType, ResolveProfile(segment.VoiceType)));
         }
-        _engine.Stop();
         EnsureWorker();
+    }
+
+    // The engine is stopped under the lock, before the new line is enqueued:
+    // stopping after releasing it could cancel the new line, if the worker
+    // had already picked that up
+    private void CancelCurrentLocked()
+    {
+        _queue.Clear();
+        _engine.Stop();
     }
 
     private VoiceProfile ResolveProfile(VoiceType voiceType)
@@ -112,11 +109,7 @@ public class TtsManager : IDisposable
 
     public void Stop()
     {
-        lock (_lock)
-        {
-            _queue.Clear();
-        }
-        _engine.Stop();
+        lock (_lock) CancelCurrentLocked();
     }
 
     public bool IsSpeaking

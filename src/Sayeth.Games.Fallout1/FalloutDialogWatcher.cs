@@ -25,7 +25,7 @@ public sealed class FalloutDialogWatcher : IDisposable
     public FalloutDialogWatcher(Action<string> onLine, Fallout1Config config, int pollIntervalMs = 120)
     {
         _onLine = onLine;
-        _reader = new FalloutMemoryReader(config.ProcessNames, config.ReplyBufferRva);
+        _reader = new FalloutMemoryReader(config.ProcessNames, config.ReplyBufferRva, config.BuildTimestamp);
         _reader.OnStatus = msg => OnStatus?.Invoke(msg);
         _pollIntervalMs = pollIntervalMs;
     }

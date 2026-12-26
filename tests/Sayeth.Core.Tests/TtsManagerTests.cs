@@ -308,6 +308,59 @@ public class TtsManagerTests
     }
 
     [Fact]
+    public void SpeakSequence_QueueMode_DoesNotInterrupt()
+    {
+        var engine = new FakeEngine { HoldWhileSpeaking = true };
+        using var manager = new TtsManager(engine) { Mode = SpeakMode.Queue };
+
+        manager.Speak("First");
+        WaitFor(() => engine.SpokenItems.Count == 1);
+        manager.SpeakSequence([new TextSegment("Second", VoiceType.Narrator), new TextSegment("Third", VoiceType.Narrator)]);
+        Assert.Equal(0, engine.StopCount);
+
+        for (var spoken = 1; spoken < 3; spoken++)
+        {
+            engine.IsSpeaking = false;
+            WaitFor(() => engine.SpokenItems.Count == spoken + 1);
+        }
+        Assert.Equal(["First", "Second", "Third"], engine.SpokenItems.Select(i => i.Text));
+    }
+
+    private sealed class SlowStopEngine : ITtsEngine
+    {
+        public volatile string? Current;
+        public string Name => "SlowStop";
+        public bool IsAvailable => true;
+        public bool IsSpeaking => Current != null;
+        public Action<Exception>? OnError { get; set; }
+        public Action<string>? OnProgress { get; set; }
+        public string[] GetVoices() => [];
+        public void Speak(string text, VoiceProfile profile) => Current = text;
+
+        public void Stop()
+        {
+            Thread.Sleep(150);
+            Current = null;
+        }
+    }
+
+    [Fact]
+    public void Speak_Interrupt_NeverCancelsItsOwnLine()
+    {
+        var engine = new SlowStopEngine();
+        using var manager = new TtsManager(engine) { Mode = SpeakMode.Interrupt };
+
+        manager.Speak("Old");
+        WaitFor(() => engine.Current == "Old");
+        // The worker notices the line has ended while the next Speak is inside Stop
+        engine.Current = null;
+        manager.Speak("New");
+
+        WaitFor(() => engine.Current == "New");
+        Assert.Equal("New", engine.Current);
+    }
+
+    [Fact]
     public async Task Speak_ConcurrentAccess_DoesNotThrow()
     {
         var engine = new FakeEngine();

@@ -16,7 +16,7 @@ dotnet restore
 dotnet build
 ```
 
-Build output goes to `bin/Debug/net8.0/` (or `net8.0-windows/` for Windows-specific projects).
+Build output goes to `bin/Debug/net10.0/` (or `net10.0-windows/` for Windows-specific projects).
 
 The Qwen3 engine also needs its native runtime, built once (see [Qwen3-TTS Engine](#qwen3-tts-engine)); without it every other engine still works:
 
@@ -56,7 +56,7 @@ dotnet test tests/Sayeth.Games.NWN1.Tests
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 ```
 
-**Test counts:** 312 total (127 Core + 91 NWN1 + 40 BGEE + 18 Morrowind + 19 Fallout1 + 17 Runtime)
+**Test counts:** 396 total (190 Core + 94 NWN1 + 40 BGEE + 18 Morrowind + 26 Fallout1 + 22 Runtime + 6 App)
 
 ## Publish
 
@@ -64,14 +64,14 @@ dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 # Single-file self-contained executable
 dotnet publish src/Sayeth.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 
-# Framework-dependent (smaller, requires .NET 8 runtime on target machine)
+# Framework-dependent (smaller, requires .NET 10 runtime on target machine)
 dotnet publish src/Sayeth.App -c Release -r win-x64
 
 # Console host
 dotnet publish src/Sayeth.Host -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 ```
 
-Published output: `src/Sayeth.App/bin/Release/net8.0-windows/win-x64/publish/`
+Published output: `src/Sayeth.App/bin/Release/net10.0-windows/win-x64/publish/`
 
 ---
 
@@ -81,28 +81,29 @@ Published output: `src/Sayeth.App/bin/Release/net8.0-windows/win-x64/publish/`
 Sayeth.sln
 |
 |-- src/
-|   |-- Sayeth.Core              net8.0            Core library (interfaces, pipeline, config, watchers)
-|   |-- Sayeth.TTS.Audio         net8.0            Shared NAudio playback host (Piper, Supertonic, Qwen3)
-|   |-- Sayeth.TTS.Sapi          net8.0-windows    Windows SAPI TTS provider
-|   |-- Sayeth.TTS.Piper         net8.0            Piper neural TTS provider
-|   |-- Sayeth.TTS.Kokoro        net8.0            Kokoro neural TTS provider
-|   |-- Sayeth.TTS.Supertonic    net8.0            Supertonic neural TTS provider
-|   |-- Sayeth.TTS.Qwen3         net8.0            Qwen3-TTS provider (qwentts.cpp via P/Invoke)
-|   |-- Sayeth.Games.NWN1        net8.0            Neverwinter Nights 1 EE adapter
-|   |-- Sayeth.Games.BGEE        net8.0            Infinity Engine EE adapter — BG:EE + BG2:EE (experimental)
-|   |-- Sayeth.Games.Morrowind   net8.0            Morrowind adapter (process-memory dialogue reader, experimental)
-|   |-- Sayeth.Games.Fallout1     net8.0            Fallout 1 adapter (fixed-address process-memory reader, experimental)
-|   |-- Sayeth.Runtime           net8.0-windows    Composition layer: engine/adapter factories shared by App and Host
-|   |-- Sayeth.Host              net8.0-windows    Console host app
-|   |-- Sayeth.App               net8.0-windows    WPF settings UI app
+|   |-- Sayeth.Core              net10.0            Core library (interfaces, pipeline, config, watchers)
+|   |-- Sayeth.TTS.Audio         net10.0            Shared NAudio playback host (Piper, Supertonic, Qwen3)
+|   |-- Sayeth.TTS.Sapi          net10.0-windows    Windows SAPI TTS provider
+|   |-- Sayeth.TTS.Piper         net10.0            Piper neural TTS provider
+|   |-- Sayeth.TTS.Kokoro        net10.0            Kokoro neural TTS provider
+|   |-- Sayeth.TTS.Supertonic    net10.0            Supertonic neural TTS provider
+|   |-- Sayeth.TTS.Qwen3         net10.0            Qwen3-TTS provider (qwentts.cpp via P/Invoke)
+|   |-- Sayeth.Games.NWN1        net10.0            Neverwinter Nights 1 EE adapter
+|   |-- Sayeth.Games.BGEE        net10.0            Infinity Engine EE adapter — BG:EE + BG2:EE (experimental)
+|   |-- Sayeth.Games.Morrowind   net10.0            Morrowind adapter (process-memory dialogue reader, experimental)
+|   |-- Sayeth.Games.Fallout1     net10.0            Fallout 1 adapter (fixed-address process-memory reader, experimental)
+|   |-- Sayeth.Runtime           net10.0-windows    Composition layer: engine/adapter factories shared by App and Host
+|   |-- Sayeth.Host              net10.0-windows    Console host app
+|   |-- Sayeth.App               net10.0-windows    WPF settings UI app
 |
 |-- tests/
-|   |-- Sayeth.Core.Tests        net8.0            184 tests (pipeline, TtsManager, playback host, streaming, config, engines, Qwen3 native layout)
-|   |-- Sayeth.Games.NWN1.Tests  net8.0            91 tests (parser, watcher, combat filter, segments, adapter)
-|   |-- Sayeth.Games.BGEE.Tests  net8.0            40 tests (config, line tracker, adapter orchestration, mechanical filter)
-|   |-- Sayeth.Games.Morrowind.Tests  net8.0       18 tests (config, dialogue signature, orchestration, fragment rejection)
-|   |-- Sayeth.Games.Fallout1.Tests   net8.0       19 tests (config, dialogue tracker change-detection, orchestration)
-|   |-- Sayeth.Runtime.Tests     net8.0-windows    19 tests (factories, voice heuristics, Piper catalog)
+|   |-- Sayeth.Core.Tests        net10.0            190 tests (pipeline, TtsManager, playback host, streaming, config, engines, Qwen3 native layout)
+|   |-- Sayeth.Games.NWN1.Tests  net10.0            94 tests (parser, watcher, combat filter, segments, adapter)
+|   |-- Sayeth.Games.BGEE.Tests  net10.0            40 tests (config, line tracker, adapter orchestration, mechanical filter)
+|   |-- Sayeth.Games.Morrowind.Tests  net10.0       18 tests (config, dialogue signature, orchestration, fragment rejection)
+|   |-- Sayeth.Games.Fallout1.Tests   net10.0       26 tests (config, build check, dialogue tracker change-detection, orchestration)
+|   |-- Sayeth.Runtime.Tests     net10.0-windows    22 tests (factories, voice heuristics, Piper catalog, Kokoro model lookup)
+|   |-- Sayeth.App.Tests         net10.0-windows    6 tests (MainViewModel)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
@@ -119,9 +120,8 @@ Sayeth.sln
 | Package | Version | Project | Purpose |
 |---------|---------|---------|---------|
 | System.Speech | 10.0.3 | TTS.Sapi | Windows SAPI voice synthesis |
-| PiperSharp | 1.0.6 | TTS.Piper | Piper neural TTS .NET wrapper |
+| PiperSharp | 1.0.7 | TTS.Piper | Piper neural TTS .NET wrapper |
 | KokoroSharp.CPU | 0.6.6 | TTS.Kokoro | Kokoro neural TTS (ONNX inference + playback) |
-| System.Text.Encoding.CodePages | 10.0.3 | Games.NWN1 | Windows-1251 encoding for Cyrillic log files |
 
 ### Test
 
@@ -132,7 +132,7 @@ Sayeth.sln
 | Microsoft.NET.Test.Sdk | 17.8.0 | Test platform |
 | coverlet.collector | 6.0.0 | Code coverage |
 
-### Implicit (via .NET 8)
+### Implicit (via .NET 10)
 
 | Library | Purpose |
 |---------|---------|
@@ -144,17 +144,17 @@ Sayeth.sln
 
 | Project | TFM | Why |
 |---------|-----|-----|
-| Sayeth.Core | `net8.0` | Pure library (memory watchers are Windows-only at runtime) |
-| Sayeth.TTS.Audio | `net8.0` | NAudio playback host |
-| Sayeth.TTS.Sapi | `net8.0-windows` | System.Speech requires Windows |
-| Sayeth.TTS.Piper | `net8.0` | Cross-platform (runs piper.exe) |
-| Sayeth.TTS.Kokoro | `net8.0` | Cross-platform (ONNX Runtime) |
-| Sayeth.TTS.Supertonic | `net8.0` | Cross-platform (ONNX Runtime) |
-| Sayeth.TTS.Qwen3 | `net8.0` | P/Invoke into qwentts.cpp; native libraries are built for win-x64 only |
-| Sayeth.Games.NWN1 | `net8.0` | Pure library, file I/O only |
-| Sayeth.Runtime | `net8.0-windows` | References SAPI (Windows) |
-| Sayeth.Host | `net8.0-windows` | References Runtime |
-| Sayeth.App | `net8.0-windows` | WPF requires Windows |
+| Sayeth.Core | `net10.0` | Pure library (memory watchers are Windows-only at runtime) |
+| Sayeth.TTS.Audio | `net10.0` | NAudio playback host |
+| Sayeth.TTS.Sapi | `net10.0-windows` | System.Speech requires Windows |
+| Sayeth.TTS.Piper | `net10.0` | Cross-platform (runs piper.exe) |
+| Sayeth.TTS.Kokoro | `net10.0` | Cross-platform (ONNX Runtime) |
+| Sayeth.TTS.Supertonic | `net10.0` | Cross-platform (ONNX Runtime) |
+| Sayeth.TTS.Qwen3 | `net10.0` | P/Invoke into qwentts.cpp; native libraries are built for win-x64 only |
+| Sayeth.Games.NWN1 | `net10.0` | Pure library, file I/O only |
+| Sayeth.Runtime | `net10.0-windows` | References SAPI (Windows) |
+| Sayeth.Host | `net10.0-windows` | References Runtime |
+| Sayeth.App | `net10.0-windows` | WPF requires Windows |
 
 ---
 
@@ -208,7 +208,7 @@ Uses `System.Speech.Synthesis.SpeechSynthesizer` with per-utterance rate/volume 
 
 ### Text Processing
 
-The pipeline uses .NET 8 `GeneratedRegex` (source-generated, zero-allocation regex) for HTML stripping and phonetic replacement. Combat log filtering uses runtime `Regex` (not `GeneratedRegex`) because patterns change based on the selected language at runtime.
+The pipeline uses `GeneratedRegex` (source-generated, zero-allocation regex) for HTML stripping and phonetic replacement. Combat log filtering uses runtime `Regex` (not `GeneratedRegex`) because patterns change based on the selected language at runtime.
 
 ### Log File Monitoring (NWN1)
 
@@ -216,7 +216,7 @@ Dual strategy:
 1. `FileSystemWatcher` for instant change notifications
 2. 500ms `System.Threading.Timer` as fallback (NWN1 buffers writes, FSW misses some)
 
-File opened with `FileShare.ReadWrite` so NWN1 can keep writing. Seeks to end on start (only reads new lines). Detects file truncation (new game session) and resets.
+File opened with `FileShare.ReadWrite` so NWN1 can keep writing. Seeks to end on start (only reads new lines). Detects file truncation (new game session) and resets. A change notification waits 100ms before reading, so a burst of writes arrives as one batch and is spoken as one sequence.
 
 ### Memory Reading (Morrowind)
 
@@ -243,7 +243,9 @@ counter.
 The Hi-Res Patch injects through `DDRAW.dll` but does not rebase the EXE, so the RVA is
 stable for this build; the reader resolves the module base at runtime regardless.
 Vanilla `FALLOUTW.EXE`, FIXT, or Fallout et tu place the buffer elsewhere — override
-`Fallout1Config.ReplyBufferRva` (and `ProcessNames`) for those. The reply buffer has no
+`Fallout1Config.ReplyBufferRva` and `BuildTimestamp` (and `ProcessNames`) for those.
+The reader compares the PE header's TimeDateStamp with `BuildTimestamp` on attach and
+refuses any other build, whose memory at that address holds unrelated data. The reply buffer has no
 speaker name attached, so every line uses one configured voice until per-NPC gender
 detection lands.
 

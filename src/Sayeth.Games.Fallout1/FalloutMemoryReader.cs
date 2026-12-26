@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -15,11 +16,13 @@ internal sealed class FalloutMemoryReader : IDisposable
 {
     private readonly IReadOnlyList<string> _processNames;
     private readonly long _replyRva;
+    private readonly uint _buildTimestamp;
     private readonly byte[] _buffer;
 
     private IntPtr _handle = IntPtr.Zero;
     private int _pid;
     private long _baseAddress;
+    private int _rejectedPid;
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
@@ -36,10 +39,11 @@ internal sealed class FalloutMemoryReader : IDisposable
     // throw across bitness, so this is the fallback.
     private const long DEFAULT_IMAGE_BASE = 0x400000;
 
-    public FalloutMemoryReader(IReadOnlyList<string> processNames, long replyRva, int maxBytes = 2048)
+    public FalloutMemoryReader(IReadOnlyList<string> processNames, long replyRva, uint buildTimestamp, int maxBytes = 2048)
     {
         _processNames = processNames;
         _replyRva = replyRva;
+        _buildTimestamp = buildTimestamp;
         _buffer = new byte[maxBytes];
     }
 
@@ -83,15 +87,54 @@ internal sealed class FalloutMemoryReader : IDisposable
         if (proc == null) return IntPtr.Zero;
         using (proc)
         {
-            _pid = proc.Id;
-            _baseAddress = ResolveBase(proc);
-            _handle = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, false, _pid);
-            if (_handle == IntPtr.Zero)
+            if (proc.Id == _rejectedPid) return IntPtr.Zero;
+
+            var baseAddress = ResolveBase(proc);
+            var handle = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, false, proc.Id);
+            if (handle == IntPtr.Zero)
+            {
                 OnStatus?.Invoke($"Found {proc.ProcessName} but could not open its memory for reading");
-            else
-                AttachId++;
+                return IntPtr.Zero;
+            }
+
+            // Unreadable while the game is still starting: the next poll retries
+            if (ReadBuildTimestamp(handle, baseAddress) is not { } timestamp)
+            {
+                CloseHandle(handle);
+                return IntPtr.Zero;
+            }
+
+            if (timestamp != _buildTimestamp)
+            {
+                CloseHandle(handle);
+                _rejectedPid = proc.Id;
+                OnStatus?.Invoke($"Unsupported Fallout build ({proc.ProcessName}, 0x{timestamp:X8}): only the Hi-Res Patch 4.1.8 build (falloutwHR.exe) can be read");
+                return IntPtr.Zero;
+            }
+
+            _pid = proc.Id;
+            _baseAddress = baseAddress;
+            _handle = handle;
+            AttachId++;
         }
         return _handle;
+    }
+
+    private static uint? ReadBuildTimestamp(IntPtr handle, long baseAddress)
+    {
+        var header = new byte[1024];
+        return ReadProcessMemory(handle, (IntPtr)baseAddress, header, header.Length, out var read)
+            ? ParseBuildTimestamp(header.AsSpan(0, read))
+            : null;
+    }
+
+    /// <summary>TimeDateStamp from the start of a PE image; null when it isn't one.</summary>
+    internal static uint? ParseBuildTimestamp(ReadOnlySpan<byte> image)
+    {
+        if (image.Length < 0x40 || image[0] != 'M' || image[1] != 'Z') return null;
+        var pe = BinaryPrimitives.ReadInt32LittleEndian(image[0x3C..]);
+        if (pe < 0 || pe > image.Length - 12 || !image.Slice(pe, 4).SequenceEqual("PE\0\0"u8)) return null;
+        return BinaryPrimitives.ReadUInt32LittleEndian(image[(pe + 8)..]);
     }
 
     private Process? FindProcess()

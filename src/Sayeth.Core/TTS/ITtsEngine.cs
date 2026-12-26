@@ -19,7 +19,10 @@ public interface ITtsEngine
     /// </summary>
     void Speak(string text, VoiceProfile profile);
 
-    /// <summary>Cancels the current utterance and any engine-internal queue. Must not throw.</summary>
+    /// <summary>
+    /// Cancels the current utterance and any engine-internal queue. Must not
+    /// throw, and must return fast: TtsManager calls it under its lock.
+    /// </summary>
     void Stop();
 
     /// <summary>True while synthesis or audio playback is in progress.</summary>

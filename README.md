@@ -94,7 +94,7 @@ When a game produces dialog, the adapter parses it into a structured `ITextEvent
 Sayeth.sln
 |
 |-- src/
-|   |-- Sayeth.Core/              Core library (net8.0)
+|   |-- Sayeth.Core/              Core library (net10.0)
 |   |   |-- TTS/
 |   |   |   |-- ITtsEngine.cs        TTS provider interface
 |   |   |   |-- TtsManager.cs        Orchestrator: interrupt/queue, voice routing
@@ -111,34 +111,36 @@ Sayeth.sln
 |   |   |   |-- ITextEvent.cs        Text event interface
 |   |   |   |-- TextEvent.cs         Concrete implementation
 |   |   |   |-- TextEventType.cs     Enum: Dialog, Narration, Bark, Journal, System, UI
-|   |   |   |-- LogFileWatcher.cs    FileSystemWatcher + 500ms polling timer
+|   |   |   |-- LogFileWatcher.cs    FileSystemWatcher + 500ms polling timer, delivers lines in batches
+|   |   |-- Downloads/
+|   |   |   |-- ResumableDownload.cs Resumable model download, used by Kokoro and Qwen3
 |   |   |-- Config/
 |   |       |-- SayethConfig.cs   Root config model
 |   |       |-- ConfigManager.cs     JSON load/save
 |   |
-|   |-- Sayeth.TTS.Audio/         Shared playback host (net8.0)
+|   |-- Sayeth.TTS.Audio/         Shared playback host (net10.0)
 |   |   |-- WaveOutPlaybackHost.cs   NAudio playback + utterance cancellation,
 |   |   |                            used by Piper, Supertonic and Qwen3
 |   |   |-- PcmStreamWriter.cs       Streamed playback for engines that synthesize in chunks
 |   |
-|   |-- Sayeth.TTS.Sapi/          Windows SAPI provider (net8.0-windows)
+|   |-- Sayeth.TTS.Sapi/          Windows SAPI provider (net10.0-windows)
 |   |   |-- SapiEngine.cs            System.Speech.Synthesis wrapper with SSML
 |   |
-|   |-- Sayeth.TTS.Piper/         Piper neural TTS provider (net8.0)
+|   |-- Sayeth.TTS.Piper/         Piper neural TTS provider (net10.0)
 |   |   |-- PiperEngine.cs           piper.exe inference + WaveOutPlaybackHost
 |   |   |-- PiperModelManager.cs     Download/install Piper + voice models
 |   |
-|   |-- Sayeth.TTS.Kokoro/        Kokoro neural TTS provider (net8.0)
+|   |-- Sayeth.TTS.Kokoro/        Kokoro neural TTS provider (net10.0)
 |   |   |-- KokoroEngine.cs          KokoroSharp wrapper with built-in playback
 |   |
-|   |-- Sayeth.TTS.Supertonic/    Supertonic 3 neural TTS provider (net8.0)
+|   |-- Sayeth.TTS.Supertonic/    Supertonic 3 neural TTS provider (net10.0)
 |   |   |-- SupertonicEngine.cs      ITtsEngine with NAudio playback
 |   |   |-- SupertonicSynthesizer.cs ONNX inference pipeline (4 models)
 |   |   |-- SupertonicModelManager.cs Auto-download assets from HuggingFace
 |   |   |-- SupertonicTextProcessor.cs Text preprocessing + sentence chunking
 |   |   |-- SupertonicLanguages.cs   Language code mapping (31 languages)
 |   |
-|   |-- Sayeth.TTS.Qwen3/         Qwen3-TTS provider via qwentts.cpp (net8.0)
+|   |-- Sayeth.TTS.Qwen3/         Qwen3-TTS provider via qwentts.cpp (net10.0)
 |   |   |-- Qwen3Engine.cs           ITtsEngine with streaming playback
 |   |   |-- Qwen3Synthesizer.cs      Native context: load, streamed synthesis, cancellation
 |   |   |-- Qwen3Native.cs           P/Invoke bindings for qwen.h (C ABI)
@@ -146,39 +148,39 @@ Sayeth.sln
 |   |   |-- Qwen3Model.cs            0.6B / 1.7B CustomVoice checkpoints
 |   |   |-- Qwen3Voices.cs           Preset speakers, language mapping, speed instructions
 |   |
-|   |-- Sayeth.Games.NWN1/        NWN1 EE adapter (net8.0)
+|   |-- Sayeth.Games.NWN1/        NWN1 EE adapter (net10.0)
 |   |   |-- Nwn1Adapter.cs           IGameAdapter implementation
 |   |   |-- Nwn1TextParser.cs        Log line parser with combat filtering
 |   |   |-- Nwn1Config.cs            NWN-specific settings
 |   |
-|   |-- Sayeth.Games.BGEE/        Infinity Engine EE adapter — BG:EE + BG2:EE (net8.0, experimental)
+|   |-- Sayeth.Games.BGEE/        Infinity Engine EE adapter — BG:EE + BG2:EE (net10.0, experimental)
 |   |   |-- BgeeAdapter.cs           IGameAdapter implementation (GameName from config)
 |   |   |-- GameMemoryWatcher.cs     Reads dialog directly from game memory
 |   |   |-- BgeeTextParser.cs        Combat/mechanical line filter
 |   |   |-- BgeeConfig.cs            Per-game settings (name, player name, read toggles)
 |   |
-|   |-- Sayeth.Games.Morrowind/   Morrowind adapter (net8.0, experimental)
+|   |-- Sayeth.Games.Morrowind/   Morrowind adapter (net10.0, experimental)
 |   |   |-- MorrowindAdapter.cs      IGameAdapter implementation
 |   |   |-- MorrowindMemoryWatcher.cs Reads dialog from game memory (@topic# signature)
 |   |   |-- MorrowindTextParser.cs   Dialogue detection + markup normalization
 |   |   |-- MorrowindConfig.cs       Per-game settings (name, dialogue voice)
 |   |
-|   |-- Sayeth.Games.Fallout1/    Fallout 1 adapter (net8.0, experimental)
+|   |-- Sayeth.Games.Fallout1/    Fallout 1 adapter (net10.0, experimental)
 |   |   |-- Fallout1Adapter.cs       IGameAdapter implementation
 |   |   |-- FalloutMemoryReader.cs   Reads the fixed reply buffer (base + RVA)
 |   |   |-- FalloutDialogWatcher.cs  Poll loop + baseline priming
 |   |   |-- FalloutDialogTracker.cs  Change-detection (pure, testable)
 |   |   |-- Fallout1Config.cs        Per-game settings (process names, buffer RVA, voice)
 |   |
-|   |-- Sayeth.Runtime/           Composition layer (net8.0-windows)
+|   |-- Sayeth.Runtime/           Composition layer (net10.0-windows)
 |   |   |-- TtsEngineFactory.cs      Engine construction by name + voice heuristics
 |   |   |-- GameAdapterFactory.cs    Adapter construction by game key (pipeline, voice map)
 |   |   |-- PiperCatalog.cs          Piper model browsing/downloading
 |   |
-|   |-- Sayeth.Host/              Console app (net8.0-windows)
+|   |-- Sayeth.Host/              Console app (net10.0-windows)
 |   |   |-- Program.cs               CLI entry point (built on Sayeth.Runtime)
 |   |
-|   |-- Sayeth.App/               WPF settings UI (net8.0-windows)
+|   |-- Sayeth.App/               WPF settings UI (net10.0-windows)
 |       |-- MainWindow.xaml           Header, now-speaking panel, tabs: TTS Engine, Game Settings, Dialog Log
 |       |-- Themes/
 |       |   |-- Tokens.xaml           Colours, brushes, fonts, logo (mirrors the website design system)
@@ -197,6 +199,7 @@ Sayeth.sln
 |   |-- Sayeth.Games.Morrowind.Tests/  Dialogue signature, normalization, orchestration
 |   |-- Sayeth.Games.Fallout1.Tests/  Dialogue tracker change-detection, orchestration, config
 |   |-- Sayeth.Runtime.Tests/     Engine/adapter factories, Piper catalog
+|   |-- Sayeth.App.Tests/         MainViewModel: engine loading, cancelling, voice selection
 |
 |-- native/
 |   |-- build-qwentts.ps1         Builds the qwentts.cpp native libraries (CPU, optional CUDA/Vulkan)
@@ -214,7 +217,7 @@ Sayeth.sln
 ## Requirements
 
 - **OS:** Windows 10 or Windows 11
-- **.NET:** .NET 8 Runtime (or SDK for building from source)
+- **.NET:** .NET 10 Runtime (or SDK for building from source)
 
 ### Per-Engine Requirements
 
@@ -513,12 +516,17 @@ The language setting (in Game Settings) affects three systems:
 
 Different game localizations use different text encodings:
 
-| Language | Default Encoding |
-|----------|-----------------|
-| Ukrainian, other Cyrillic | Windows-1251 |
-| All others | UTF-8 |
+With `auto` (the default, and what changing the language selects) each log line is read as UTF-8 if it is valid UTF-8, and otherwise in the Windows code page of the selected language:
 
-The encoding can be overridden manually. The `auto` option reads the first 4KB of the log file and checks if it's valid UTF-8; if not, it falls back to Windows-1251.
+| Language | Code page |
+|----------|-----------|
+| Ukrainian, Russian | Windows-1251 |
+| Polish, Czech, Hungarian, Romanian | Windows-1250 |
+| Greek / Turkish / Arabic / Vietnamese | Windows-1253 / 1254 / 1256 / 1258 |
+| Japanese / Chinese / Korean | 932 / 936 / 949 |
+| All others | Windows-1252 |
+
+The encoding can be overridden manually.
 
 ### 2. Piper Model Filtering
 
@@ -584,7 +592,7 @@ Removes HTML/rich text tags that some games embed in dialog text. Uses compiled 
 
 ### 2. PhoneticReplacer
 
-Applies regex-based pronunciation corrections from JSON dictionary files. Uses `GeneratedRegex` (.NET 8) for compiled, high-performance pattern matching.
+Applies regex-based pronunciation corrections from JSON dictionary files. Uses `GeneratedRegex` for compiled, high-performance pattern matching.
 
 - Input: `Aribeth de Tylmarande stands before you`
 - Output: `Ah-ri-beth de Tylmarande stands before you`
@@ -685,7 +693,7 @@ Settings are stored at `%AppData%/Sayeth/config.json`.
 | Config file | `%AppData%/Sayeth/config.json` |
 | Piper executable | `%AppData%/Sayeth/piper/piper.exe` |
 | Piper voice models | `%AppData%/Sayeth/models/{model-key}/` |
-| Kokoro ONNX model | `{app-dir}/kokoro.onnx` (auto-downloaded) |
+| Kokoro ONNX model | `%AppData%/Sayeth/kokoro/kokoro.onnx` (auto-downloaded; a copy next to the app from an earlier version is reused) |
 | Kokoro voices | `{app-dir}/voices/` (bundled with NuGet) |
 | Supertonic models + voices | `%AppData%/Sayeth/supertonic/` (auto-downloaded) |
 | Qwen3 GGUF models | `%AppData%/Sayeth/qwen3/` (auto-downloaded) |
@@ -803,7 +811,7 @@ Voice routing: the manager looks up the voice profile for the event's `Suggested
 ```
 LogFileWatcher (FSW + polling timer)
   |
-  | raw log line
+  | batch of raw log lines
   v
 Nwn1TextParser
   |
@@ -822,9 +830,11 @@ TextPipeline (HtmlStripper -> PhoneticReplacer -> WhitespaceNormalizer)
 Callback -> TtsManager -> ITtsEngine -> Audio
 ```
 
+Lines logged together become one event with a segment per line, so Interrupt mode reads all of them.
+
 ### Encoding Auto-Detection
 
-The adapter reads the first 4KB of the log file and attempts to decode it as UTF-8. If decoding fails (invalid byte sequences), it falls back to Windows-1251. This allows English games (UTF-8) and Cyrillic games (Windows-1251) to work without manual configuration.
+`Nwn1LineDecoder` decides per line: valid UTF-8 is read as UTF-8, anything else in the code page of the selected language. A short line that fits both follows what earlier lines showed.
 
 ---
 
@@ -910,29 +920,31 @@ Finally, register the engine in `TtsEngineFactory` (`src/Sayeth.Runtime`): add i
 
 ## Testing
 
-The project has 371 tests across six test projects:
+The project has 396 tests across seven test projects:
 
 ```bash
 dotnet test
 ```
 
-### Sayeth.Core.Tests (184 tests)
+### Sayeth.Core.Tests (190 tests)
 
 - **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, FromJsonFile, edge cases
 - **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, speaking-role tracking, concurrent access, disposal
 - **WaveOutPlaybackHostTests** — utterance-token lifecycle, Stop-vs-Play race guard
 - **RateScaleTests** — slider→length-scale/speed-multiplier mapping
 - **ConfigTests** — JSON round-trip, default values, legacy config migration, corrupt JSON recovery
-- **PiperEngineTests** — error callback, stop safety, process management
+- **PiperEngineTests** — error callback, piper exit code and stderr reporting, stop safety, process management
+- **ResumableDownloadTests** — interrupted downloads, with and without server range support
 - **SupertonicEngineTests** — voice listing, error callback, stop safety, language mapping, text preprocessing, sentence chunking
 - **Qwen3EngineTests** — voice listing, error callback, stop safety, model download and resume state, speaker/language mapping, speed instructions, frame budget, GPU-failure explanations, slow-PC detection
 - **Qwen3NativeLayoutTests** — P/Invoke struct sizes and field offsets pinned to the C compiler's layout of `qwen.h`
 - **StreamingWaveProviderTests** — silence padding while streaming, chunk ordering, end of playback on completion
 
-### Sayeth.Games.NWN1.Tests (91 tests)
+### Sayeth.Games.NWN1.Tests (94 tests)
 
 - **Nwn1TextParserTests** — speaker dialog, player choices, DM narration, emotes, combat filtering (EN/UK/RU), voice map, mixed dialog/narration segments
-- **LogFileWatcherTests** — new line detection, file truncation, partial-line handling, encoding handling
+- **LogFileWatcherTests** — new line detection, file truncation, partial-line handling, batching, encoding handling
+- **Nwn1LineDecoderTests** — UTF-8 / code page detection per line and language
 - **Nwn1AdapterTests** — pipeline processing of segments, encoding detection, voice map loading, config defaults
 
 ### Sayeth.Games.BGEE.Tests (40 tests)
@@ -948,17 +960,23 @@ dotnet test
 - **MorrowindAdapterOrchestrationTests** — event emission, baseline suppression, batching, pipeline processing
 - **MorrowindConfigTests** — default values
 
-### Sayeth.Games.Fallout1.Tests (19 tests)
+### Sayeth.Games.Fallout1.Tests (26 tests)
 
 - **FalloutDialogTrackerTests** — change-detection (new/changed/duplicate lines), baseline priming and suppression, rejection of empty/garbage reads, no-repeat across a transient garbage read, trimming
 - **Fallout1AdapterOrchestrationTests** — event emission with configured voice, pipeline processing, empty-text suppression
 - **Fallout1ConfigTests** — default process names, reply-buffer RVA, voice
+- **FalloutBuildCheckTests** — PE timestamp parsing, refusal of unsupported builds
 
-### Sayeth.Runtime.Tests (19 tests)
+### Sayeth.Runtime.Tests (22 tests)
 
 - **TtsEngineFactoryTests** — default-voice heuristics per engine, Piper-not-installed failure
 - **GameAdapterFactoryTests** — adapter selection by key, BG:EE/BG2:EE naming
-- **PiperCatalogTests** — installed-marker handling
+- **PiperCatalogTests** — installed-marker handling, models required by the voice roles
+- **KokoroModelManagerTests** — model lookup, legacy locations
+
+### Sayeth.App.Tests (6 tests)
+
+- **MainViewModelTests** — one engine load at a time, cancelling a load, Piper models per role, keeping voice choices when the list refreshes
 
 ---
 
@@ -966,7 +984,7 @@ dotnet test
 
 | Technology | Purpose |
 |-----------|---------|
-| .NET 8 (C#) | Runtime and language |
+| .NET 10 (C#) | Runtime and language |
 | WPF | Settings UI (MVVM pattern) |
 | Fixel (MacPaw) | Embedded UI typeface, shared with the website |
 | Segoe Fluent Icons | UI icons (Segoe MDL2 Assets on Windows 10) |
@@ -984,7 +1002,7 @@ dotnet test
 
 ## Known Limitations
 
-- **Windows only** — SAPI requires Windows. Piper core is cross-platform, but the app targets `net8.0-windows`.
+- **Windows only** — SAPI requires Windows. Piper core is cross-platform, but the app targets `net10.0-windows`.
 - **NWN1 + experimental BG:EE / BG2:EE** — Neverwinter Nights: Enhanced Edition is fully supported. Baldur's Gate: Enhanced Edition and Baldur's Gate II: Enhanced Edition support is experimental: dialog is read directly from the game's process memory (no mod required). Both share the same Infinity Engine, message-window memory format, and `Baldur.exe` process, so a single adapter serves both — selected via the **Game** dropdown. Voice-gender routing and combat-line filtering are tuned for English; in other localizations (e.g. Russian) speaker names won't match the voice map and all NPCs fall back to the Male voice. The architecture supports adding more games via new adapter projects.
 - **SAPI skips foreign text silently** — if you play in Ukranian but only have English SAPI voices, the engine silently skips Cyrillic text. Install Ukranian voice packs from Windows Settings, or use Piper with a Ukranian model.
 - **Piper latency** — neural inference takes ~200-500ms per utterance depending on text length and model quality. SAPI is near-instant.

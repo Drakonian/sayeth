@@ -1,0 +1,19 @@
+<Project>
+
+  <!--
+    KokoroSharp's own target copies its voices and espeak data to the build
+    output only, so without this a published app cannot load Kokoro.
+  -->
+  <Target Name="PublishKokoroContent" AfterTargets="Publish"
+          Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
+    <ItemGroup>
+      <KokoroContent Include="$(OutDir)voices\**\*" TargetDir="voices" />
+      <KokoroContent Include="$(OutDir)espeak\**\*" TargetDir="espeak"
+                     Exclude="$(OutDir)espeak\*-linux-*;$(OutDir)espeak\*-macos-*" />
+    </ItemGroup>
+    <Error Condition="'@(KokoroContent)' == ''" Text="KokoroSharp's voices and espeak data are missing from $(OutDir)" />
+    <Copy SourceFiles="@(KokoroContent)" SkipUnchangedFiles="true"
+          DestinationFiles="@(KokoroContent->'$(PublishDir)%(TargetDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+
+</Project>

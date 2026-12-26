@@ -31,12 +31,16 @@ if (!GameAdapterFactory.GameKeys.Contains(gameKey))
 Console.WriteLine($"Sayeth - {gameKey} TTS Companion");
 Console.WriteLine($"TTS Engine: {engineName}");
 
-// Piper models to load: configured model plus optional female model
+// Piper models to load: those of the configured voices, else the configured
+// model, plus the optional female model
 var piperModelKeys = new List<string>();
 if (engineName == "Piper")
 {
-    piperModelKeys.Add(config.AdapterSettings.TryGetValue("piperModel", out var mk) && !string.IsNullOrEmpty(mk)
-        ? mk : "en_US-lessac-medium");
+    piperModelKeys.AddRange(PiperCatalog.RequiredModelKeys(
+        config.VoiceProfiles.Values.Select(p => p.VoiceName),
+        TtsEngineFactory.GetVoices("Piper", configDir),
+        config.AdapterSettings.TryGetValue("piperModel", out var mk) && !string.IsNullOrEmpty(mk)
+            ? mk : "en_US-lessac-medium"));
     if (config.AdapterSettings.TryGetValue("piperFemaleModel", out var fmk) && !string.IsNullOrEmpty(fmk))
         piperModelKeys.Add(fmk);
 }

@@ -32,6 +32,9 @@ public record EngineSettings
 
     public Action<Exception>? OnError { get; init; }
     public Action<string>? OnProgress { get; init; }
+
+    /// <summary>See <see cref="Qwen3Engine.OnBeforeLoad"/>; the other engines never invoke it.</summary>
+    public Action? OnBeforeLoad { get; init; }
 }
 
 /// <summary>
@@ -47,7 +50,7 @@ public static class TtsEngineFactory
     /// Creates the engine and finishes any first-use initialization (model
     /// download/load). Progress is reported via <see cref="EngineSettings.OnProgress"/>.
     /// </summary>
-    public static async Task<ITtsEngine> CreateAsync(EngineSettings settings)
+    public static async Task<ITtsEngine> CreateAsync(EngineSettings settings, CancellationToken ct = default)
     {
         switch (settings.EngineName)
         {
@@ -81,13 +84,12 @@ public static class TtsEngineFactory
             }
             case "Kokoro":
             {
-                var engine = new KokoroEngine
+                var engine = new KokoroEngine(new KokoroModelManager(settings.BaseDir))
                 {
                     OnError = settings.OnError,
                     OnProgress = settings.OnProgress
                 };
-                await engine.EnsureModelLoaded();
-                return engine;
+                return await LoadOrDispose(engine, engine.EnsureModelLoaded(ct));
             }
             case "Supertonic":
             {
@@ -97,8 +99,7 @@ public static class TtsEngineFactory
                     OnError = settings.OnError,
                     OnProgress = settings.OnProgress
                 };
-                await engine.EnsureModelLoaded();
-                return engine;
+                return await LoadOrDispose(engine, engine.EnsureModelLoaded(ct));
             }
             case "Qwen3":
             {
@@ -107,18 +108,10 @@ public static class TtsEngineFactory
                 {
                     Language = settings.Language,
                     OnError = settings.OnError,
-                    OnProgress = settings.OnProgress
+                    OnProgress = settings.OnProgress,
+                    OnBeforeLoad = settings.OnBeforeLoad
                 };
-                try
-                {
-                    await engine.EnsureModelLoaded();
-                }
-                catch
-                {
-                    engine.Dispose();
-                    throw;
-                }
-                return engine;
+                return await LoadOrDispose(engine, engine.EnsureModelLoaded(ct));
             }
             default:
             {
@@ -128,6 +121,20 @@ public static class TtsEngineFactory
                     OnProgress = settings.OnProgress
                 };
             }
+        }
+    }
+
+    private static async Task<ITtsEngine> LoadOrDispose<T>(T engine, Task load) where T : ITtsEngine, IDisposable
+    {
+        try
+        {
+            await load;
+            return engine;
+        }
+        catch
+        {
+            engine.Dispose();
+            throw;
         }
     }
 

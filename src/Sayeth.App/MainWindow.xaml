@@ -33,6 +33,15 @@
 
         <DockPanel Grid.Row="0" Margin="20,16,20,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Command="{Binding CancelLoadCommand}" Margin="0,0,8,0"
+                        Visibility="{Binding IsLoadingEngine, Converter={StaticResource BoolToVis}}"
+                        ToolTip="Stop loading the voice engine"
+                        AutomationProperties.Name="Cancel loading">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE711;" FontSize="12"/>
+                        <TextBlock Text="Cancel" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource PrimaryButton}" Command="{Binding StartCommand}"
                         Visibility="{Binding IsStopped, Converter={StaticResource BoolToVis}}"
                         AutomationProperties.Name="Start">

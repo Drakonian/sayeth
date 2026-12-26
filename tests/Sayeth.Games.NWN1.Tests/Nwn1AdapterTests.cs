@@ -80,58 +80,35 @@ public class Nwn1AdapterTests
         }
     }
 
-    // --- #1: IsValidUtf8 / encoding detection ---
-
     [Fact]
-    public void IsValidUtf8_PureAscii_ReturnsTrue()
+    public void LinesLoggedTogether_AreSpokenAsOneSequence()
     {
-        var bytes = "Hello World"u8.ToArray();
-        Assert.True(Nwn1Adapter.IsValidUtf8(bytes));
-    }
+        var logFile = Path.Combine(Path.GetTempPath(), $"gv_batch_test_{Guid.NewGuid()}.txt");
+        try
+        {
+            File.WriteAllText(logFile, "");
+            var config = new Nwn1Config { LogDirectoryPath = Path.GetTempPath(), LogFileName = Path.GetFileName(logFile) };
+            var voices = new Dictionary<string, VoiceType> { ["Aribeth"] = VoiceType.Female };
+            using var adapter = new Nwn1Adapter(config, voiceMap: voices);
 
-    [Fact]
-    public void IsValidUtf8_ValidUtf8Cyrillic_ReturnsTrue()
-    {
-        var bytes = Encoding.UTF8.GetBytes("Привет мир");
-        Assert.True(Nwn1Adapter.IsValidUtf8(bytes));
-    }
+            var events = new List<ITextEvent>();
+            adapter.Start(e => { lock (events) events.Add(e); });
+            File.AppendAllText(logFile, "Aribeth: Welcome.\nFenthick: \"Hello\" he nods\nunstructured noise\n");
+            Thread.Sleep(1500);
+            adapter.Dispose();
 
-    [Fact]
-    public void IsValidUtf8_Windows1251Cyrillic_ReturnsFalse()
-    {
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        var bytes = Encoding.GetEncoding("windows-1251").GetBytes("Привет мир");
-        Assert.False(Nwn1Adapter.IsValidUtf8(bytes));
-    }
-
-    [Fact]
-    public void IsValidUtf8_EmptyInput_ReturnsTrue()
-    {
-        Assert.True(Nwn1Adapter.IsValidUtf8(ReadOnlySpan<byte>.Empty));
-    }
-
-    [Fact]
-    public void IsValidUtf8_InvalidLeadByte_ReturnsFalse()
-    {
-        // 0xFF is never valid in UTF-8
-        byte[] bytes = [0x48, 0x65, 0xFF, 0x6C];
-        Assert.False(Nwn1Adapter.IsValidUtf8(bytes));
-    }
-
-    [Fact]
-    public void IsValidUtf8_TruncatedMultibyte_ReturnsTrue()
-    {
-        // Incomplete multibyte at end is inconclusive — treated as valid
-        var fullUtf8 = Encoding.UTF8.GetBytes("Я");  // 2 bytes: 0xD0 0xAF
-        byte[] truncated = [fullUtf8[0]]; // only lead byte
-        Assert.True(Nwn1Adapter.IsValidUtf8(truncated));
-    }
-
-    [Fact]
-    public void IsValidUtf8_MixedAsciiAndUtf8_ReturnsTrue()
-    {
-        var bytes = Encoding.UTF8.GetBytes("Hello Привет World");
-        Assert.True(Nwn1Adapter.IsValidUtf8(bytes));
+            var evt = Assert.Single(events);
+            Assert.Equal(
+            [
+                new TextSegment("Welcome.", VoiceType.Female),
+                new TextSegment("Hello", VoiceType.Male),
+                new TextSegment("he nods", VoiceType.Narrator)
+            ], evt.Segments!);
+        }
+        finally
+        {
+            try { File.Delete(logFile); } catch { }
+        }
     }
 
     [Fact]
@@ -172,10 +149,10 @@ public class Nwn1AdapterTests
         var logFile = Path.Combine(Path.GetTempPath(), $"gv_enc_test_{Guid.NewGuid()}.txt");
         try
         {
-            // Write initial content in Windows-1251 so auto-detect picks it up
-            File.WriteAllBytes(logFile, win1251.GetBytes("Арибет: Добро пожаловать\n"));
+            // ASCII fits both encodings, so nothing can be decided at start
+            File.WriteAllText(logFile, "Server: ascii only\n");
 
-            var config = new Nwn1Config { LogDirectoryPath = Path.GetTempPath(), LogFileName = Path.GetFileName(logFile) };
+            var config = new Nwn1Config { Language = "ru", LogDirectoryPath = Path.GetTempPath(), LogFileName = Path.GetFileName(logFile) };
             using var adapter = new Nwn1Adapter(config);
 
             ITextEvent? captured = null;

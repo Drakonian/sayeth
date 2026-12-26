@@ -47,6 +47,21 @@ public static class PiperCatalog
     public static string ToModelKey(string listingItem) =>
         listingItem.StartsWith(InstalledPrefix) ? listingItem[InstalledPrefix.Length..] : listingItem;
 
+    /// <summary>
+    /// The models to load so that every voice role can speak. Names that are
+    /// not installed models (left over from another engine) are ignored; when
+    /// none remain, <paramref name="fallbackModel"/> is used.
+    /// </summary>
+    public static IReadOnlyCollection<string> RequiredModelKeys(
+        IEnumerable<string?> roleVoices, IEnumerable<string> installedModels, string? fallbackModel)
+    {
+        var installed = installedModels.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var keys = roleVoices.OfType<string>().Where(installed.Contains)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (keys.Count == 0 && !string.IsNullOrEmpty(fallbackModel)) keys.Add(fallbackModel);
+        return keys;
+    }
+
     public static Task InstallPiper(string? baseDir) =>
         new PiperModelManager(baseDir).EnsurePiperInstalled();
 

@@ -45,4 +45,4 @@ foreach ($bridge in $bridges) {
 }
 
 Write-Host ""
-Write-Host "Done. App: src\Sayeth.App\bin\Release\net8.0-windows\win-x64\publish\Sayeth.exe" -ForegroundColor Green
+Write-Host "Done. App: src\Sayeth.App\bin\Release\net10.0-windows\win-x64\publish\Sayeth.exe" -ForegroundColor Green

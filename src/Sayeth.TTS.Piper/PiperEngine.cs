@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using Sayeth.Core.TTS;
@@ -14,8 +15,6 @@ public class PiperEngine : ITtsEngine, IDisposable
     private readonly Dictionary<string, VoiceModel> _loadedModels = new();
     private VoiceModel? _currentModel;
     private string _currentModelKey = "";
-    private Process? _activeProcess;
-    private readonly object _processLock = new();
     private bool _disposed;
 
     public string Name => "Piper";
@@ -94,7 +93,7 @@ public class PiperEngine : ITtsEngine, IDisposable
                 if (!File.Exists(configFile))
                     configFile = Path.Combine(modelDir, "model.json");
 
-                var wavBytes = await InferUtf8Async(piperExe, onnxFile, configFile, text, (float)lengthScale, token, RegisterProcess);
+                var wavBytes = await InferUtf8Async(piperExe, onnxFile, configFile, text, (float)lengthScale, token);
                 _playback.PlayWav(wavBytes, volume, token);
             }
             catch (OperationCanceledException) { }
@@ -106,11 +105,8 @@ public class PiperEngine : ITtsEngine, IDisposable
         });
     }
 
-    public void Stop()
-    {
-        _playback.Stop();
-        KillActiveProcess();
-    }
+    // Cancels the utterance token, which also kills its piper process
+    public void Stop() => _playback.Stop();
 
     /// <summary>
     /// Piper model configs declare their audio format; models are published at
@@ -130,7 +126,7 @@ public class PiperEngine : ITtsEngine, IDisposable
         return 22050;
     }
 
-    private static async Task<byte[]> InferUtf8Async(string piperExe, string modelPath, string configPath, string text, float lengthScale, CancellationToken ct, Action<Process?>? onProcessStarted = null)
+    private static async Task<byte[]> InferUtf8Async(string piperExe, string modelPath, string configPath, string text, float lengthScale, CancellationToken ct)
     {
         var args = $"--model \"{modelPath}\" --config \"{configPath}\" --output-raw --length_scale {lengthScale.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
         var psi = new ProcessStartInfo
@@ -148,18 +144,40 @@ public class PiperEngine : ITtsEngine, IDisposable
             WorkingDirectory = Path.GetDirectoryName(piperExe) ?? ""
         };
 
+        ct.ThrowIfCancellationRequested();
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start piper.exe");
-        onProcessStarted?.Invoke(proc);
+        using var killOnCancel = ct.Register(() =>
+        {
+            try { proc.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+        });
 
-        // Write text as UTF-8 and close stdin
-        await proc.StandardInput.WriteLineAsync(text);
-        proc.StandardInput.Close();
+        // Read alongside stdout: a full stderr pipe would block piper
+        var stderr = proc.StandardError.ReadToEndAsync(CancellationToken.None);
+
+        try
+        {
+            await proc.StandardInput.WriteLineAsync(text);
+            proc.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // Piper already exited; its exit code and stderr below say why
+        }
 
         // Read raw audio output
         using var ms = new MemoryStream();
         await proc.StandardOutput.BaseStream.CopyToAsync(ms, ct);
         await proc.WaitForExitAsync(ct);
-        onProcessStarted?.Invoke(null); // clear reference after process exits
+        ct.ThrowIfCancellationRequested();
+
+        if (proc.ExitCode != 0)
+        {
+            var reason = (await stderr).Trim().Split('\n')[^1].Trim();
+            throw new InvalidOperationException(
+                $"Piper failed (exit code {proc.ExitCode}){(reason.Length > 0 ? ": " + reason : "")}");
+        }
+        if (ms.Length == 0)
+            throw new InvalidOperationException("Piper produced no audio");
 
         // Build WAV from raw PCM (piper emits 16-bit mono at the model's rate)
         return BuildWav(ms.ToArray(), ReadSampleRate(configPath), 16, 1);
@@ -188,26 +206,6 @@ public class PiperEngine : ITtsEngine, IDisposable
         bw.Write(pcmData);
 
         return ms.ToArray();
-    }
-
-    private void RegisterProcess(Process? proc)
-    {
-        lock (_processLock)
-        {
-            _activeProcess = proc;
-        }
-    }
-
-    private void KillActiveProcess()
-    {
-        lock (_processLock)
-        {
-            if (_activeProcess != null)
-            {
-                try { if (!_activeProcess.HasExited) _activeProcess.Kill(); } catch { }
-                _activeProcess = null;
-            }
-        }
     }
 
     public void Dispose()

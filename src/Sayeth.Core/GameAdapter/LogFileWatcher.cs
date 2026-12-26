@@ -2,23 +2,32 @@ using System.Text;
 
 namespace Sayeth.Core.GameAdapter;
 
+/// <summary>
+/// Tails a log file. Lines found by one read are delivered as one batch, so
+/// that a consumer that interrupts speech can treat them as a single
+/// utterance instead of cutting off all but the last.
+/// </summary>
 public class LogFileWatcher : IDisposable
 {
+    // Lets a burst of separate writes settle into one batch
+    private const int WriteSettleMs = 100;
+
     private readonly string _filePath;
-    private readonly Action<string> _onNewLine;
-    private readonly Encoding _encoding;
+    private readonly Action<IReadOnlyList<string>> _onNewLines;
+    private readonly Func<byte[], string> _decodeLine;
     private readonly int _pollIntervalMs;
     private FileSystemWatcher? _fsWatcher;
     private Timer? _pollTimer;
+    private int _readScheduled;
     private long _lastPosition;
     private readonly object _readLock = new();
     private bool _disposed;
 
-    public LogFileWatcher(string filePath, Action<string> onNewLine, Encoding? encoding = null, int pollIntervalMs = 500)
+    public LogFileWatcher(string filePath, Action<IReadOnlyList<string>> onNewLines, Func<byte[], string>? decodeLine = null, int pollIntervalMs = 500)
     {
         _filePath = filePath;
-        _onNewLine = onNewLine;
-        _encoding = encoding ?? Encoding.UTF8;
+        _onNewLines = onNewLines;
+        _decodeLine = decodeLine ?? Encoding.UTF8.GetString;
         _pollIntervalMs = pollIntervalMs;
     }
 
@@ -35,6 +44,9 @@ public class LogFileWatcher : IDisposable
             ?? throw new InvalidOperationException($"Invalid log file path: {_filePath}");
         var fileName = Path.GetFileName(_filePath);
 
+        // Polling timer as reliable fallback (FSW misses buffered writes)
+        _pollTimer = new Timer(_ => ReadNewLines(), null, _pollIntervalMs, _pollIntervalMs);
+
         // FileSystemWatcher for immediate detection when it works
         _fsWatcher = new FileSystemWatcher(dir, fileName)
         {
@@ -44,9 +56,6 @@ public class LogFileWatcher : IDisposable
 
         _fsWatcher.Changed += OnFileChanged;
         _fsWatcher.Created += OnFileChanged;
-
-        // Polling timer as reliable fallback (FSW misses buffered writes)
-        _pollTimer = new Timer(_ => ReadNewLines(), null, _pollIntervalMs, _pollIntervalMs);
     }
 
     public void Stop()
@@ -55,7 +64,7 @@ public class LogFileWatcher : IDisposable
         _pollTimer = null;
         if (timer != null)
         {
-            // Wait for any in-flight callback so no _onNewLine fires after Stop returns
+            // Wait for any in-flight callback so no _onNewLines fires after Stop returns
             using var drained = new ManualResetEvent(false);
             if (timer.Dispose(drained))
                 drained.WaitOne(TimeSpan.FromSeconds(5));
@@ -73,11 +82,14 @@ public class LogFileWatcher : IDisposable
 
     private void OnFileChanged(object sender, FileSystemEventArgs e)
     {
-        ReadNewLines();
+        if (Interlocked.Exchange(ref _readScheduled, 1) == 1) return;
+        try { _pollTimer?.Change(WriteSettleMs, _pollIntervalMs); }
+        catch (ObjectDisposedException) { }
     }
 
     private void ReadNewLines()
     {
+        Interlocked.Exchange(ref _readScheduled, 0);
         lock (_readLock)
         {
             try
@@ -105,15 +117,19 @@ public class LogFileWatcher : IDisposable
                 if (lastNewline < 0)
                     return;
 
-                var text = _encoding.GetString(buffer, 0, lastNewline + 1);
                 _lastPosition += lastNewline + 1;
 
-                foreach (var rawLine in text.Split('\n'))
+                var lines = new List<string>();
+                for (int start = 0; start <= lastNewline;)
                 {
-                    var line = rawLine.TrimEnd('\r');
+                    var end = Array.IndexOf(buffer, (byte)'\n', start);
+                    var line = _decodeLine(buffer[start..end]).TrimEnd('\r');
                     if (!string.IsNullOrWhiteSpace(line))
-                        _onNewLine(line);
+                        lines.Add(line);
+                    start = end + 1;
                 }
+                if (lines.Count > 0)
+                    _onNewLines(lines);
             }
             catch (IOException)
             {

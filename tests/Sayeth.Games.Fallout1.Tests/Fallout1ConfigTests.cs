@@ -15,6 +15,7 @@ public class Fallout1ConfigTests
         Assert.Contains("falloutw", config.ProcessNames);
         // Steam + Hi-Res Patch 4.1.8 reply buffer RVA (absolute 0x58DAF8 at base 0x400000)
         Assert.Equal(0x18DAF8, config.ReplyBufferRva);
+        Assert.Equal(0x3505F1DCu, config.BuildTimestamp);
         Assert.Equal(VoiceType.Male, config.DialogueVoice);
     }
 

@@ -10,11 +10,17 @@ public class KokoroEngine : ITtsEngine, IDisposable
     // Guards _currentHandle and _isSpeaking: KokoroSharp fires the completion
     // callbacks on its playback thread while Speak/Stop run on caller threads
     private readonly object _stateLock = new();
+    private readonly KokoroModelManager _modelManager;
     private readonly SemaphoreSlim _loadLock = new(1, 1);
     private KokoroTTS? _tts;
     private bool _disposed;
     private bool _isSpeaking;
     private SynthesisHandle? _currentHandle;
+
+    public KokoroEngine(KokoroModelManager modelManager)
+    {
+        _modelManager = modelManager;
+    }
 
     public string Name => "Kokoro";
     public bool IsAvailable => true;
@@ -32,20 +38,20 @@ public class KokoroEngine : ITtsEngine, IDisposable
         return KokoroVoiceManager.Voices.Select(v => v.Name).ToArray();
     }
 
-    public async Task EnsureModelLoaded()
+    public async Task EnsureModelLoaded(CancellationToken ct = default)
     {
         if (_tts != null) return;
 
         // Serialize concurrent callers: without this, two first-use calls both
         // start the ~320MB download and both construct a KokoroTTS
-        await _loadLock.WaitAsync();
+        await _loadLock.WaitAsync(ct);
         try
         {
             if (_tts != null) return;
 
-            OnProgress?.Invoke("Downloading Kokoro model (~320MB on first run)...");
-            var tts = await KokoroTTS.LoadModelAsync(KModel.float32,
-                OnDownloadProgress: p => OnProgress?.Invoke($"Downloading model: {p:P0}"));
+            var modelPath = await _modelManager.EnsureDownloaded(OnProgress, ct);
+            OnProgress?.Invoke("Loading Kokoro model...");
+            var tts = await Task.Run(() => KokoroTTS.LoadModel(modelPath), ct);
             if (_disposed) { tts.Dispose(); return; }
             _tts = tts;
             OnProgress?.Invoke("Kokoro model loaded.");
@@ -73,8 +79,12 @@ public class KokoroEngine : ITtsEngine, IDisposable
         var speed = (float)RateScale.ToSpeedMultiplier(profile.Rate);
         var volume = Math.Clamp(profile.Volume / 100f, 0f, 1f);
 
-        var voice = KokoroVoiceManager.GetVoice(voiceName);
-        if (voice == null)
+        KokoroVoice voice;
+        try
+        {
+            voice = KokoroVoiceManager.GetVoice(voiceName);
+        }
+        catch (InvalidOperationException)
         {
             OnError?.Invoke(new InvalidOperationException($"Kokoro voice '{voiceName}' not found"));
             return;

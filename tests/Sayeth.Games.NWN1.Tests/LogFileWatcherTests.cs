@@ -22,7 +22,7 @@ public class LogFileWatcherTests : IDisposable
         File.WriteAllText(_logFile, "Old line\n");
 
         var lines = new List<string>();
-        using var watcher = new LogFileWatcher(_logFile, line => lines.Add(line));
+        using var watcher = new LogFileWatcher(_logFile, batch => lines.AddRange(batch));
         watcher.Start();
 
         // Write new lines
@@ -40,7 +40,7 @@ public class LogFileWatcherTests : IDisposable
         File.WriteAllText(_logFile, "Session 1 line\n");
 
         var lines = new List<string>();
-        using var watcher = new LogFileWatcher(_logFile, line => lines.Add(line));
+        using var watcher = new LogFileWatcher(_logFile, batch => lines.AddRange(batch));
         watcher.Start();
 
         await Task.Delay(100);
@@ -63,9 +63,9 @@ public class LogFileWatcherTests : IDisposable
         File.WriteAllText(_logFile, "");
 
         var lines = new List<string>();
-        using var watcher = new LogFileWatcher(_logFile, line =>
+        using var watcher = new LogFileWatcher(_logFile, batch =>
         {
-            lock (lines) { lines.Add(line); }
+            lock (lines) { lines.AddRange(batch); }
         });
         watcher.Start();
 
@@ -93,7 +93,7 @@ public class LogFileWatcherTests : IDisposable
         File.WriteAllText(_logFile, "");
 
         var lines = new List<string>();
-        using var watcher = new LogFileWatcher(_logFile, line => lines.Add(line));
+        using var watcher = new LogFileWatcher(_logFile, batch => lines.AddRange(batch));
         watcher.Start();
 
         await Task.Delay(100);
@@ -109,7 +109,7 @@ public class LogFileWatcherTests : IDisposable
     {
         // Don't create the file before starting
         var lines = new List<string>();
-        using var watcher = new LogFileWatcher(_logFile, line => lines.Add(line));
+        using var watcher = new LogFileWatcher(_logFile, batch => lines.AddRange(batch));
 
         // File doesn't exist yet — Start should not crash
         // Note: FSW watches the directory, so it will detect file creation
@@ -130,9 +130,9 @@ public class LogFileWatcherTests : IDisposable
         File.WriteAllText(_logFile, "");
 
         var lines = new List<string>();
-        using var watcher = new LogFileWatcher(_logFile, line =>
+        using var watcher = new LogFileWatcher(_logFile, batch =>
         {
-            lock (lines) { lines.Add(line); }
+            lock (lines) { lines.AddRange(batch); }
         });
         watcher.Start();
 
@@ -161,7 +161,7 @@ public class LogFileWatcherTests : IDisposable
         File.WriteAllBytes(_logFile, encoding.GetBytes(""));
 
         var lines = new List<string>();
-        using var watcher = new LogFileWatcher(_logFile, line => lines.Add(line), encoding);
+        using var watcher = new LogFileWatcher(_logFile, batch => lines.AddRange(batch), encoding.GetString);
         watcher.Start();
 
         await Task.Delay(100);
@@ -177,9 +177,9 @@ public class LogFileWatcherTests : IDisposable
         File.WriteAllText(_logFile, "");
 
         var lines = new List<string>();
-        using var watcher = new LogFileWatcher(_logFile, line =>
+        using var watcher = new LogFileWatcher(_logFile, batch =>
         {
-            lock (lines) { lines.Add(line); }
+            lock (lines) { lines.AddRange(batch); }
         }, pollIntervalMs: 100);
         watcher.Start();
 
@@ -199,6 +199,33 @@ public class LogFileWatcherTests : IDisposable
             Assert.Single(lines);
             Assert.Equal("Aribeth: Hello adventurer", lines[0]);
         }
+    }
+
+    [Fact]
+    public async Task Watcher_BurstOfWrites_ArrivesAsOneBatch()
+    {
+        File.WriteAllText(_logFile, "");
+
+        var batches = new List<IReadOnlyList<string>>();
+        using var watcher = new LogFileWatcher(_logFile, batch =>
+        {
+            lock (batches) { batches.Add(batch); }
+        }, pollIntervalMs: 60_000);
+        watcher.Start();
+
+        using (var stream = new FileStream(_logFile, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+        {
+            for (int i = 1; i <= 3; i++)
+            {
+                stream.Write(System.Text.Encoding.UTF8.GetBytes($"Line {i}\r\n"));
+                stream.Flush();
+            }
+        }
+        for (int i = 0; i < 20 && batches.Count == 0; i++)
+            await Task.Delay(100);
+
+        lock (batches)
+            Assert.Equal(["Line 1", "Line 2", "Line 3"], Assert.Single(batches));
     }
 
     [Fact]

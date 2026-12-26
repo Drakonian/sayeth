@@ -15,11 +15,6 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
     private Action<ITextEvent>? _onText;
     private bool _disposed;
 
-    static Nwn1Adapter()
-    {
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-    }
-
     public string GameName => "Neverwinter Nights: Enhanced Edition";
 
     public Nwn1Adapter(Nwn1Config config, TextPipeline? textPipeline = null, Dictionary<string, VoiceType>? voiceMap = null)
@@ -50,8 +45,7 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
         if (dir != null && !Directory.Exists(dir))
             Directory.CreateDirectory(dir);
 
-        var encoding = DetectEncoding(logPath);
-        _watcher = new LogFileWatcher(logPath, OnNewLogLine, encoding);
+        _watcher = new LogFileWatcher(logPath, OnNewLogLines, CreateDecoder());
         _watcher.Start();
     }
 
@@ -63,89 +57,53 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
         _onText = null;
     }
 
-    private void OnNewLogLine(string line)
+    private Func<byte[], string> CreateDecoder()
+    {
+        if (string.IsNullOrEmpty(_config.LogEncoding) || _config.LogEncoding == "auto")
+            return new Nwn1LineDecoder(_config.Language).Decode;
+
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        return Encoding.GetEncoding(_config.LogEncoding).GetString;
+    }
+
+    private void OnNewLogLines(IReadOnlyList<string> lines)
+    {
+        var events = lines.Select(ParseLine).OfType<TextEvent>().ToList();
+        if (events.Count == 0) return;
+        _onText?.Invoke(events.Count == 1 ? events[0] : Combine(events));
+    }
+
+    private TextEvent? ParseLine(string line)
     {
         var textEvent = _parser.Parse(line);
-        if (textEvent == null) return;
+        if (textEvent == null || _textPipeline == null) return textEvent;
 
-        if (_textPipeline != null)
+        var processed = _textPipeline.Process(textEvent.Text);
+        if (string.IsNullOrWhiteSpace(processed)) return null;
+
+        var processedSegments = textEvent.Segments?
+            .Select(s => new TextSegment(_textPipeline.Process(s.Text), s.VoiceType))
+            .Where(s => !string.IsNullOrWhiteSpace(s.Text))
+            .ToList();
+
+        return textEvent with
         {
-            var processed = _textPipeline.Process(textEvent.Text);
-            if (string.IsNullOrWhiteSpace(processed)) return;
-
-            var processedSegments = textEvent.Segments?
-                .Select(s => new TextSegment(_textPipeline.Process(s.Text), s.VoiceType))
-                .Where(s => !string.IsNullOrWhiteSpace(s.Text))
-                .ToList();
-
-            textEvent = textEvent with
-            {
-                Text = processed,
-                Segments = processedSegments is { Count: > 1 } ? processedSegments : null
-            };
-        }
-
-        _onText?.Invoke(textEvent);
+            Text = processed,
+            Segments = processedSegments is { Count: > 1 } ? processedSegments : null
+        };
     }
 
-    private Encoding DetectEncoding(string filePath)
+    // Lines logged together are spoken as one sequence; as separate events,
+    // interrupt-mode playback would read only the last of them
+    private static TextEvent Combine(List<TextEvent> events) => new()
     {
-        // If user explicitly set encoding, use it
-        if (!string.IsNullOrEmpty(_config.LogEncoding) && _config.LogEncoding != "auto")
-            return Encoding.GetEncoding(_config.LogEncoding);
-
-        // Auto-detect: try reading a chunk and check if it's valid UTF-8
-        if (File.Exists(filePath))
-        {
-            try
-            {
-                using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                var buffer = new byte[Math.Min(4096, fs.Length)];
-                var bytesRead = fs.Read(buffer, 0, buffer.Length);
-
-                if (IsValidUtf8(buffer.AsSpan(0, bytesRead)))
-                    return Encoding.UTF8;
-
-                return Encoding.GetEncoding("windows-1251");
-            }
-            catch (IOException)
-            {
-                // Fall through to default
-            }
-        }
-
-        return Encoding.UTF8;
-    }
-
-    internal static bool IsValidUtf8(ReadOnlySpan<byte> bytes)
-    {
-        // Pure ASCII is valid UTF-8, so English logs return true (UTF-8)
-        // Windows-1251 Cyrillic (0xC0-0xFF) forms invalid UTF-8 sequences
-        int i = 0;
-        while (i < bytes.Length)
-        {
-            byte b = bytes[i];
-            if (b <= 0x7F) { i++; continue; }
-
-            int expected;
-            if ((b & 0xE0) == 0xC0) expected = 1;
-            else if ((b & 0xF0) == 0xE0) expected = 2;
-            else if ((b & 0xF8) == 0xF0) expected = 3;
-            else return false; // invalid UTF-8 lead byte
-
-            if (i + expected >= bytes.Length) break; // incomplete at end, inconclusive
-
-            for (int j = 1; j <= expected; j++)
-            {
-                if ((bytes[i + j] & 0xC0) != 0x80)
-                    return false; // not a valid continuation byte
-            }
-            i += expected + 1;
-        }
-
-        // If all ASCII (no high bytes), UTF-8 is fine
-        return true;
-    }
+        Text = string.Join(" ", events.Select(e => e.Text)),
+        Type = events[^1].Type,
+        SuggestedVoice = events[^1].SuggestedVoice,
+        Segments = events
+            .SelectMany(e => e.Segments ?? [new TextSegment(e.Text, e.SuggestedVoice ?? VoiceType.Narrator)])
+            .ToList()
+    };
 
     public void Dispose()
     {

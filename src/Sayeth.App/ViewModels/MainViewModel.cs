@@ -20,6 +20,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     // UI-thread marshaller — engine/adapter callbacks arrive on background
     // threads; injectable so tests can run the ViewModel without WPF
     private readonly Action<Action> _dispatch;
+    private readonly Func<EngineSettings, CancellationToken, Task<ITtsEngine>> _createEngine;
     private SayethConfig _config;
 
     // State
@@ -65,30 +66,40 @@ public class MainViewModel : BaseViewModel, IDisposable
     private VoiceType? _polledVoice;
     private VoiceType? _speakingVoice;
 
+    private CancellationTokenSource? _engineLoadCts;
+    private bool _disposed;
+
     public MainViewModel() : this(null) { }
 
-    internal MainViewModel(Action<Action>? dispatch)
+    internal MainViewModel(
+        Action<Action>? dispatch,
+        string? configDir = null,
+        Func<EngineSettings, CancellationToken, Task<ITtsEngine>>? createEngine = null)
     {
+        _createEngine = createEngine ?? TtsEngineFactory.CreateAsync;
         // Application.Current is null once shutdown begins, while timer callbacks may still be in flight
         _dispatch = dispatch ?? (action => Application.Current?.Dispatcher.BeginInvoke(action));
-        _configDir = Path.Combine(
+        _configDir = configDir ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sayeth");
         _configPath = Path.Combine(_configDir, "config.json");
         _config = ConfigManager.Load(_configPath);
 
-        StartCommand = new AsyncRelayCommand(StartAsync, () => !IsRunning);
+        // One operation at a time: two engine loads running together would
+        // collide on the same download, and one of the engines would leak
+        StartCommand = new AsyncRelayCommand(StartAsync, () => !IsRunning && !IsBusy);
         StopCommand = new RelayCommand(Stop, () => IsRunning);
         StopSpeechCommand = new RelayCommand(StopSpeech);
-        TestMaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Male));
-        TestFemaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Female));
-        TestNarratorVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Narrator));
-        TestProtagonistVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Protagonist));
+        CancelLoadCommand = new RelayCommand(CancelLoad, () => IsLoadingEngine);
+        TestMaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Male), () => !IsBusy);
+        TestFemaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Female), () => !IsBusy);
+        TestNarratorVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Narrator), () => !IsBusy);
+        TestProtagonistVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Protagonist), () => !IsBusy);
         SaveCommand = new RelayCommand(SaveConfig);
-        InstallPiperCommand = new AsyncRelayCommand(InstallPiper);
-        DownloadPiperModelCommand = new AsyncRelayCommand(DownloadPiperModel);
-        FetchPiperModelsCommand = new AsyncRelayCommand(FetchPiperModels);
+        InstallPiperCommand = new AsyncRelayCommand(InstallPiper, () => !IsBusy);
+        DownloadPiperModelCommand = new AsyncRelayCommand(DownloadPiperModel, () => !IsBusy);
+        FetchPiperModelsCommand = new AsyncRelayCommand(FetchPiperModels, () => !IsBusy);
         BrowseLogPathCommand = new RelayCommand(BrowseLogPath);
-        ReplayCommand = new AsyncRelayCommand<DialogLogEntry>(Replay);
+        ReplayCommand = new AsyncRelayCommand<DialogLogEntry>(Replay, () => !IsBusy);
 
         LoadFromConfig();
         RefreshVoices();
@@ -101,6 +112,8 @@ public class MainViewModel : BaseViewModel, IDisposable
     public bool IsStopped => !_isRunning;
     private bool _isBusy;
     public bool IsBusy { get => _isBusy; set => SetProperty(ref _isBusy, value); }
+    private bool _isLoadingEngine;
+    public bool IsLoadingEngine { get => _isLoadingEngine; private set => SetProperty(ref _isLoadingEngine, value); }
     public string StatusText { get => _statusText; set => SetProperty(ref _statusText, value); }
     public string LastDialog { get => _lastDialog; set => SetProperty(ref _lastDialog, value); }
 
@@ -222,6 +235,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public ICommand StartCommand { get; }
     public ICommand StopCommand { get; }
     public ICommand StopSpeechCommand { get; }
+    public ICommand CancelLoadCommand { get; }
     public ICommand TestMaleVoiceCommand { get; }
     public ICommand TestFemaleVoiceCommand { get; }
     public ICommand TestNarratorVoiceCommand { get; }
@@ -281,34 +295,28 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     private void OnLanguageChanged()
     {
-        // Auto-set encoding based on language
-        LogEncoding = _selectedLanguage switch
-        {
-            "ru" or "uk" => "windows-1251",
-            _ => "utf-8"
-        };
+        // A log is UTF-8 or the language's own code page; auto tells which
+        LogEncoding = "auto";
     }
 
-    private void RefreshVoices()
+    internal void RefreshVoices()
     {
+        // Clearing the list makes the bound combo boxes null their selections
+        var (male, female, narrator, protagonist) =
+            (SelectedMaleVoice, SelectedFemaleVoice, SelectedNarratorVoice, SelectedProtagonistVoice);
+
         AvailableVoices.Clear();
         foreach (var v in TtsEngineFactory.GetVoices(SelectedEngine, _configDir))
             AvailableVoices.Add(v);
 
-        if (AvailableVoices.Count > 0 && (string.IsNullOrEmpty(SelectedMaleVoice)
-            || !AvailableVoices.Contains(SelectedMaleVoice)))
-        {
-            var (male, female) = TtsEngineFactory.PickDefaultVoices(SelectedEngine, AvailableVoices);
-            SelectedMaleVoice = male;
-            SelectedFemaleVoice = female;
-            SelectedNarratorVoice = male;
-        }
+        var (defaultMale, defaultFemale) = TtsEngineFactory.PickDefaultVoices(SelectedEngine, AvailableVoices);
+        SelectedMaleVoice = KeepOr(male, defaultMale);
+        SelectedFemaleVoice = KeepOr(female, defaultFemale);
+        SelectedNarratorVoice = KeepOr(narrator, SelectedMaleVoice);
+        SelectedProtagonistVoice = KeepOr(protagonist, SelectedMaleVoice);
 
-        if (AvailableVoices.Count > 0 && (string.IsNullOrEmpty(SelectedProtagonistVoice)
-            || !AvailableVoices.Contains(SelectedProtagonistVoice)))
-        {
-            SelectedProtagonistVoice = SelectedMaleVoice;
-        }
+        string KeepOr(string? current, string fallback) =>
+            AvailableVoices.Count == 0 || AvailableVoices.Contains(current ?? "") ? current ?? "" : fallback;
     }
 
     private async Task StartAsync()
@@ -323,6 +331,10 @@ public class MainViewModel : BaseViewModel, IDisposable
             IsRunning = true;
             StatusText = $"Running — listening for {SelectedGame} dialog...";
         }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Loading cancelled";
+        }
         catch (Exception ex)
         {
             StatusText = $"Error: {ex.Message}";
@@ -333,16 +345,15 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
     }
 
+    private void CancelLoad() => _engineLoadCts?.Cancel();
+
     private void Stop()
     {
+        CancelLoad();
         _adapter?.Stop();
         (_adapter as IDisposable)?.Dispose();
         _adapter = null;
-        _ttsManager?.Dispose();
-        _engineDisposable?.Dispose();
-        _engine = null;
-        _engineDisposable = null;
-        _ttsManager = null;
+        ReleaseEngine();
         IsRunning = false;
         StatusText = "Stopped";
         if (IsQwen3Engine) RefreshQwen3Status();
@@ -369,6 +380,10 @@ public class MainViewModel : BaseViewModel, IDisposable
             await EnsureEngineReady();
             StatusText = $"Testing {label} voice...";
             _ttsManager!.Speak($"This is the {label} voice.", role);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Loading cancelled";
         }
         catch (Exception ex)
         {
@@ -406,31 +421,26 @@ public class MainViewModel : BaseViewModel, IDisposable
         return false;
     }
 
-    private HashSet<string> RequiredPiperModelKeys()
-    {
-        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!string.IsNullOrEmpty(SelectedMaleVoice)) keys.Add(SelectedMaleVoice);
-        if (!string.IsNullOrEmpty(SelectedFemaleVoice)) keys.Add(SelectedFemaleVoice);
-        if (!string.IsNullOrEmpty(SelectedNarratorVoice)) keys.Add(SelectedNarratorVoice);
-
-        // Fallback to PiperModel if no voices selected
-        if (keys.Count == 0 && !string.IsNullOrEmpty(PiperModel)) keys.Add(PiperModel);
-        return keys;
-    }
+    private IReadOnlyCollection<string> RequiredPiperModelKeys() => PiperCatalog.RequiredModelKeys(
+        [SelectedMaleVoice, SelectedFemaleVoice, SelectedNarratorVoice, SelectedProtagonistVoice],
+        AvailableVoices,
+        PiperModel);
 
     private async Task InitEngineAsync()
     {
-        var oldEngine = _engineDisposable;
         var engineName = SelectedEngine;
         // Qwen3's download, device choice, GPU fallback and slow-PC notice also
         // go to its settings panel, where they stay put instead of being
         // overwritten in the status bar a moment later
         var mirrorToQwen3Panel = engineName == "Qwen3";
 
+        using var cts = new CancellationTokenSource();
+        _engineLoadCts = cts;
+        IsLoadingEngine = true;
         ITtsEngine newEngine;
         try
         {
-            newEngine = await TtsEngineFactory.CreateAsync(new EngineSettings
+            newEngine = await _createEngine(new EngineSettings
             {
                 EngineName = engineName,
                 BaseDir = _configDir,
@@ -442,25 +452,61 @@ public class MainViewModel : BaseViewModel, IDisposable
                 {
                     StatusText = msg;
                     if (mirrorToQwen3Panel) Qwen3Status = msg;
-                })
-            });
+                }),
+                OnBeforeLoad = ReleaseQwen3Engine
+            }, cts.Token);
+
+            // Not every load step can be interrupted, so a cancelled one may still complete
+            if (cts.IsCancellationRequested)
+            {
+                (newEngine as IDisposable)?.Dispose();
+                throw new OperationCanceledException(cts.Token);
+            }
+        }
+        catch (OperationCanceledException) when (mirrorToQwen3Panel)
+        {
+            RefreshQwen3Status();
+            throw;
         }
         catch (Exception ex) when (mirrorToQwen3Panel)
         {
             Qwen3Status = ex.Message;
             throw;
         }
+        finally
+        {
+            _engineLoadCts = null;
+            IsLoadingEngine = false;
+        }
 
         // Swap before disposing: a running adapter callback may hold the old
         // manager, and both the manager and engines tolerate use-after-Dispose
         var oldManager = _ttsManager;
+        var oldEngine = _engineDisposable;
         _engine = newEngine;
         _engineDisposable = newEngine as IDisposable;
-        _ttsManager = new TtsManager(_engine) { Mode = SpeakMode.Interrupt };
+        _ttsManager = new TtsManager(_engine) { Mode = _config.DefaultSpeakMode };
         ApplyVoiceProfiles();
         oldManager?.Dispose();
         oldEngine?.Dispose();
         if (newEngine is Qwen3Engine) RefreshQwen3Status();
+    }
+
+    // Two Qwen3 models may not fit in video memory together, which would push
+    // the new one onto the CPU
+    private void ReleaseQwen3Engine()
+    {
+        if (_engine is Qwen3Engine) ReleaseEngine();
+    }
+
+    private void ReleaseEngine()
+    {
+        var (manager, engine) = (_ttsManager, _engineDisposable);
+        _ttsManager = null;
+        _engine = null;
+        _engineDisposable = null;
+        manager?.Dispose();
+        engine?.Dispose();
     }
 
     private void ApplyVoiceProfiles()
@@ -534,6 +580,10 @@ public class MainViewModel : BaseViewModel, IDisposable
         {
             await EnsureEngineReady();
             _ttsManager!.Speak(entry.Text, entry.Voice);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Loading cancelled";
         }
         catch (Exception ex)
         {
@@ -664,6 +714,8 @@ public class MainViewModel : BaseViewModel, IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         _speakingPoll.Dispose();
         Stop();
         GC.SuppressFinalize(this);

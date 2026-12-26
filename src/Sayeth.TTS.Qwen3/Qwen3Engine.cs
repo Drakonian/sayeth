@@ -31,6 +31,12 @@ public sealed class Qwen3Engine : ITtsEngine, IDisposable
     public Action<Exception>? OnError { get; set; }
     public Action<string>? OnProgress { get; set; }
 
+    /// <summary>
+    /// Invoked once the download is complete, right before the model takes
+    /// device memory: the moment for the caller to free a previous model.
+    /// </summary>
+    public Action? OnBeforeLoad { get; init; }
+
     /// <summary>Sayeth language code; languages Qwen3-TTS lacks use its auto-detection.</summary>
     public string Language { get; set; } = "en";
 
@@ -68,6 +74,7 @@ public sealed class Qwen3Engine : ITtsEngine, IDisposable
                 await _manager.EnsureDownloaded(Model, OnProgress, ct);
             }
 
+            OnBeforeLoad?.Invoke();
             OnProgress?.Invoke($"Loading Qwen3-TTS {Model.Key}...");
             var (synthesizer, summary) = await Task.Run(() => LoadOnBestDevice(ct), ct);
             if (_disposed)

@@ -130,6 +130,58 @@ public class PiperEngineTests : IDisposable
         Assert.Null(ex);
     }
 
+    /// <summary>
+    /// Runs cmd.exe in piper's place: it ignores piper's arguments and
+    /// executes the "spoken" text it receives on stdin.
+    /// </summary>
+    private PiperEngine CreateEngineWithFakePiper()
+    {
+        var piperDir = Path.Combine(_tempDir, "piper");
+        Directory.CreateDirectory(piperDir);
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Path.Combine(piperDir, "piper.exe"));
+
+        var engine = CreateEngine();
+        engine.SetModel("test-model", new PiperSharp.Models.VoiceModel { ModelLocation = _modelDir });
+        return engine;
+    }
+
+    [Fact]
+    public void Speak_PiperFails_ReportsExitCodeAndStderr()
+    {
+        using var engine = CreateEngineWithFakePiper();
+        var errors = new System.Collections.Concurrent.BlockingCollection<Exception>();
+        engine.OnError = errors.Add;
+
+        engine.Speak("echo broken model 1>&2 & exit 3", new VoiceProfile { VoiceName = "test-model" });
+
+        Assert.True(errors.TryTake(out var error, TimeSpan.FromSeconds(10)), "OnError was not invoked");
+        Assert.Contains("exit code 3", error.Message);
+        Assert.Contains("broken model", error.Message);
+    }
+
+    [Fact]
+    public void Stop_KillsRunningPiper_WithoutReportingAnError()
+    {
+        using var engine = CreateEngineWithFakePiper();
+        var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        engine.OnError = errors.Enqueue;
+        var exe = Path.Combine(_tempDir, "piper", "piper.exe");
+        var started = Path.Combine(_tempDir, "started");
+
+        engine.Speak($"echo x>\"{started}\" & for /L %i in (0,0,1) do @rem", new VoiceProfile { VoiceName = "test-model" });
+        Assert.True(SpinWait.SpinUntil(() => File.Exists(started), TimeSpan.FromSeconds(10)));
+
+        engine.Stop();
+
+        // Windows refuses to delete a running executable
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            try { File.Delete(exe); return true; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        }, TimeSpan.FromSeconds(10)), "piper is still running");
+        Assert.Empty(errors);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempDir, true); } catch { }

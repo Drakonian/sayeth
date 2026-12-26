@@ -3,6 +3,7 @@ using Sayeth.Games.Fallout1;
 using Sayeth.Games.Morrowind;
 using Sayeth.Games.NWN1;
 using Sayeth.Runtime;
+using Sayeth.TTS.Kokoro;
 
 namespace Sayeth.Runtime.Tests;
 
@@ -161,8 +162,47 @@ public class GameAdapterFactoryTests
     }
 }
 
+public class KokoroModelManagerTests
+{
+    [Fact]
+    public void FindModel_AcceptsOnlyACompleteFile_IncludingLegacyLocations()
+    {
+        var root = Directory.CreateTempSubdirectory("sayeth_kokoro_").FullName;
+        try
+        {
+            var legacy = Directory.CreateDirectory(Path.Combine(root, "legacy")).FullName;
+            var manager = new KokoroModelManager(root, [legacy]);
+            Assert.Null(manager.FindModel());
+
+            var file = Path.Combine(legacy, "kokoro.onnx");
+            File.WriteAllText(file, "truncated");
+            Assert.Null(manager.FindModel());
+
+            using (var stream = File.OpenWrite(file)) stream.SetLength(KokoroModelManager.ModelBytes);
+            Assert.Equal(file, manager.FindModel());
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+}
+
 public class PiperCatalogTests
 {
+    [Fact]
+    public void RequiredModelKeys_CoversEveryRole_AndIgnoresOtherEnginesVoices()
+    {
+        var keys = PiperCatalog.RequiredModelKeys(
+            ["m1", "m2", "m1", "hero", "Microsoft David", null], ["m1", "m2", "hero", "unused"], "fallback");
+
+        Assert.Equal(["hero", "m1", "m2"], keys.Order());
+    }
+
+    [Fact]
+    public void RequiredModelKeys_NothingInstalled_UsesFallback() =>
+        Assert.Equal(["fallback"], PiperCatalog.RequiredModelKeys(["m1", ""], [], "fallback"));
+
     [Fact]
     public void ToModelKey_StripsInstalledMarker()
     {

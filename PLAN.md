@@ -201,7 +201,7 @@ For future Unity games (like the Pathfinder mod), the `Sayeth.Games.Unity` base 
 ---
 
 ## Tech Stack
-- .NET 8 (LTS, self-contained publish)
+- .NET 10 (LTS, self-contained publish)
 - System.Speech (SAPI)
 - PiperSharp (neural TTS)
 - Lib.Harmony (for Unity game adapters only)
