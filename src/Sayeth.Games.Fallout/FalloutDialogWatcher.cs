@@ -1,11 +1,11 @@
-namespace Sayeth.Games.Fallout1;
+using System.Text;
+using Sayeth.Core.GameAdapter;
+
+namespace Sayeth.Games.Fallout;
 
 /// <summary>
-/// Polls Fallout 1's fixed reply buffer and reports each newly-displayed line.
-/// The buffer holds the current on-screen NPC reply and only changes when a new
-/// line is rendered, so change-detection alone identifies fresh speech — no
-/// region scan and no fragment filtering (contrast the Morrowind watcher, where
-/// every loaded ESM string is resident).
+/// Polls the game's fixed reply buffer and reports each newly-displayed line.
+/// <see cref="FalloutDialogTracker"/> decides which reads are new speech.
 ///
 /// The line resident at attach is the baseline (already on screen); it primes
 /// the tracker and is not spoken. A game restart re-primes via
@@ -23,10 +23,12 @@ public sealed class FalloutDialogWatcher : IDisposable
     private bool _disposed;
 
     /// <param name="onLine">Receives each line and its speaker's prototype id, when known.</param>
-    public FalloutDialogWatcher(Action<string, int?> onLine, Fallout1Config config, int pollIntervalMs = 120)
+    public FalloutDialogWatcher(Action<string, int?> onLine, FalloutConfig config, int pollIntervalMs = 120)
     {
         _onLine = onLine;
-        _reader = new FalloutMemoryReader(config.ProcessNames, config.Builds);
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        _reader = new FalloutMemoryReader(config.ProcessNames, config.Builds,
+            Encoding.GetEncoding(WindowsCodePage.For(config.Language)));
         _reader.OnStatus = msg => OnStatus?.Invoke(msg);
         _pollIntervalMs = pollIntervalMs;
     }
@@ -58,20 +60,20 @@ public sealed class FalloutDialogWatcher : IDisposable
         if (Interlocked.Exchange(ref _polling, 1) == 1) return;
         try
         {
-            var raw = _reader.ReadCurrentReply();
-            if (raw == null) return;
+            var reply = _reader.ReadCurrentReply();
+            if (reply == null) return;
 
             // Fresh attach (first time, or after a game restart): baseline what's
             // already on screen instead of speaking it
             if (_reader.AttachId != _lastAttachId)
             {
                 _lastAttachId = _reader.AttachId;
-                _tracker.Prime(raw);
-                OnStatus?.Invoke("Attached to Fallout; watching dialogue.");
+                _tracker.Prime(reply);
+                OnStatus?.Invoke("Attached to the game; watching dialogue.");
                 return;
             }
 
-            if (_tracker.TryAccept(raw, out var line))
+            if (_tracker.TryAccept(reply, out var line))
                 _onLine(line, _reader.ReadSpeakerPrototype());
         }
         catch (Exception ex)

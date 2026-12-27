@@ -1,9 +1,10 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text;
 using Sayeth.Core.TTS;
-using Sayeth.Games.Fallout1;
+using Sayeth.Games.Fallout;
 
-namespace Sayeth.Games.Fallout1.Tests;
+namespace Sayeth.Games.Fallout.Tests;
 
 public sealed class FalloutCharactersTests : IDisposable
 {
@@ -66,6 +67,53 @@ public sealed class FalloutCharactersTests : IDisposable
             }
         }
         dat.Write(body.ToArray());
+    }
+
+    private void WriteFallout2Dat(string archive, params (string Path, byte[] Data, bool Compressed)[] files)
+    {
+        using var dat = new BinaryWriter(File.Create(Path.Combine(_dir, archive)));
+        var table = new BinaryWriter(new MemoryStream());
+        table.Write(files.Length);
+        foreach (var (path, data, compressed) in files)
+        {
+            var stored = compressed ? Zlib(data) : data;
+            table.Write(path.Length);
+            table.Write(Encoding.ASCII.GetBytes(path));
+            table.Write(compressed);
+            table.Write(data.Length);
+            table.Write(stored.Length);
+            table.Write((int)dat.BaseStream.Position);
+            dat.Write(stored);
+        }
+        var tableBytes = ((MemoryStream)table.BaseStream).ToArray();
+        dat.Write(tableBytes);
+        dat.Write(tableBytes.Length);
+        dat.Write((int)dat.BaseStream.Position + 4);
+    }
+
+    private static byte[] Zlib(byte[] data)
+    {
+        var packed = new MemoryStream();
+        using (var zlib = new ZLibStream(packed, CompressionMode.Compress)) zlib.Write(data);
+        return packed.ToArray();
+    }
+
+    [Fact]
+    public void Read_Fallout2_FindsCritterPrototypes_AndAppliesPatches()
+    {
+        WriteFallout2Dat("master.dat",
+            (@"text\english\other.msg", [1, 2, 3], false),
+            (@"proto\critters\00000001.pro", Prototype(0x01000001, female: true), true),
+            (@"proto\critters\00000002.pro", Prototype(0x01000002, female: false), false),
+            (@"proto\critters\00000003.pro", Prototype(0x01000003, female: false), true));
+        WriteFallout2Dat("patch000.dat", (@"proto\critters\00000003.pro", Prototype(0x01000003, female: true), true));
+
+        var voices = FalloutCharacters.Read(_dir);
+
+        Assert.Equal(3, voices.Count);
+        Assert.Equal(VoiceType.Female, voices[0x01000001]);
+        Assert.Equal(VoiceType.Male, voices[0x01000002]);
+        Assert.Equal(VoiceType.Female, voices[0x01000003]);
     }
 
     [Fact]

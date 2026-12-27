@@ -6,9 +6,10 @@ using Sayeth.Core.TTS;
 namespace Sayeth.Games.BGEE;
 
 /// <summary>
-/// Reads character genders from an Infinity Engine EE installation: creature
-/// files hold the gender and a reference to the name, which is looked up in
-/// every installed language so the game's language doesn't matter.
+/// Reads an Infinity Engine EE installation: creature files hold the gender
+/// and a reference to the name, and the text files tell which texts are
+/// recorded. Both are read in every installed language so the game's language
+/// doesn't matter.
 /// </summary>
 public static class InfinityCharacters
 {
@@ -16,16 +17,19 @@ public static class InfinityCharacters
     private const int LongNameOffset = 0x08;
     private const int ShortNameOffset = 0x0C;
     private const int GenderOffset = 0x275;
+    private const int SoundNameOffset = 2;
     private const byte Male = 1;
     private const byte Female = 2;
 
     public static bool IsGameFolder(string dir) =>
         File.Exists(Path.Combine(dir, "chitin.key")) && Directory.Exists(Path.Combine(dir, "lang"));
 
-    public static IReadOnlyDictionary<string, VoiceType> Read(string gameDir, CancellationToken ct = default)
+    public static (IReadOnlyDictionary<string, VoiceType> Voices, RecordedTexts Recorded) Read(
+        string gameDir, CancellationToken ct = default)
     {
         var genders = new CharacterGenders();
-        ReadRoot(new FolderFiles(gameDir), genders, ct);
+        var recorded = new RecordedTexts();
+        ReadRoot(new FolderFiles(gameDir), genders, recorded, ct);
 
         // Expansions such as Siege of Dragonspear are complete game folders
         // of their own, with their own archives and texts, inside a zip
@@ -37,15 +41,15 @@ public static class InfinityCharacters
                 try
                 {
                     using var zip = ZipFile.OpenRead(path);
-                    ReadRoot(new ZipFiles(zip), genders, ct);
+                    ReadRoot(new ZipFiles(zip), genders, recorded, ct);
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException) { }
             }
         }
-        return genders.ToVoices();
+        return (genders.ToVoices(), recorded);
     }
 
-    private static void ReadRoot(IGameFiles files, CharacterGenders genders, CancellationToken ct)
+    private static void ReadRoot(IGameFiles files, CharacterGenders genders, RecordedTexts recorded, CancellationToken ct)
     {
         var creatures = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var keyPath in files.List("", ".key"))
@@ -74,13 +78,20 @@ public static class InfinityCharacters
             foreach (var (names, isFemale) in characters)
                 foreach (var name in names)
                     genders.Add(Text(texts, name), isFemale);
+            for (var i = 0; i < TextCount(texts); i++)
+                if (texts[TextEntry(i) + SoundNameOffset] != 0 && Text(texts, i) is { } text)
+                    recorded.Add(text);
         }
     }
 
+    private static int TextCount(byte[] tlk) => tlk.HasSignature("TLK V1  ") ? tlk.Int32(10) : 0;
+
+    private static long TextEntry(int index) => 18 + (long)index * 26;
+
     private static string? Text(byte[] tlk, int index)
     {
-        if (!tlk.HasSignature("TLK V1  ") || index < 0 || index >= tlk.Int32(10)) return null;
-        var entry = 18 + (long)index * 26;
+        if (index < 0 || index >= TextCount(tlk)) return null;
+        var entry = TextEntry(index);
         return Encoding.UTF8.GetString(tlk, tlk.Int32(14) + tlk.Int32(entry + 18), tlk.Int32(entry + 22));
     }
 

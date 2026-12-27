@@ -4,11 +4,11 @@ using Sayeth.Core.GameData;
 using Sayeth.Core.TextPipeline;
 using Sayeth.Core.TTS;
 
-namespace Sayeth.Games.Fallout1;
+namespace Sayeth.Games.Fallout;
 
-public class Fallout1Adapter : IGameAdapter, IDisposable
+public class FalloutAdapter : IGameAdapter, IDisposable
 {
-    private readonly Fallout1Config _config;
+    private readonly FalloutConfig _config;
     private readonly TextPipeline? _textPipeline;
     private FalloutDialogWatcher? _watcher;
     private GameVoiceLoader<int>? _voiceLoader;
@@ -18,7 +18,7 @@ public class Fallout1Adapter : IGameAdapter, IDisposable
 
     public string GameName => _config.GameName;
 
-    public Fallout1Adapter(Fallout1Config config, TextPipeline? textPipeline = null)
+    public FalloutAdapter(FalloutConfig config, TextPipeline? textPipeline = null)
     {
         _config = config;
         _textPipeline = textPipeline;
@@ -40,15 +40,15 @@ public class Fallout1Adapter : IGameAdapter, IDisposable
     public void Start(Action<ITextEvent> onText)
     {
         _onText = onText;
-        OnStatus?.Invoke("Waiting for Fallout process...");
+        OnStatus?.Invoke($"Waiting for {_config.GameName}...");
         _watcher = new FalloutDialogWatcher(OnLine, _config);
         _watcher.OnStatus = msg => OnStatus?.Invoke(msg);
         _watcher.OnError = ex => OnStatus?.Invoke($"Memory read error: {ex.Message}");
         _watcher.Start();
 
-        if (_config.ReadGameFiles)
+        if (_config.SteamFolder is { } steamFolder)
             _voiceLoader = new GameVoiceLoader<int>(
-                () => GameFolder.Find(_config.ProcessNames, "Fallout", FalloutCharacters.IsGameFolder),
+                () => GameFolder.Find(_config.ProcessNames, steamFolder, FalloutCharacters.IsGameFolder),
                 FalloutCharacters.Read,
                 UseVoices,
                 msg => OnStatus?.Invoke(msg));

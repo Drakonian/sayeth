@@ -4,14 +4,14 @@ using System.Runtime.InteropServices;
 namespace Sayeth.Core.GameAdapter;
 
 /// <summary>
-/// Read-only access to a running 32-bit game at known addresses. Attaches
+/// Read-only access to a running game at known addresses. Attaches
 /// when the game starts and again after a restart. Windows-only.
 /// </summary>
 /// <param name="probeAddress">
 /// An address that is readable in the real game. A crashed process can linger
 /// under the same name with its memory gone, and must not be picked.
 /// </param>
-public sealed class GameProcess(string processName, uint probeAddress) : IDisposable
+public sealed class GameProcess(string processName, long probeAddress) : IDisposable
 {
     private const uint PROCESS_VM_READ = 0x0010;
     private const uint PROCESS_QUERY_INFORMATION = 0x0400;
@@ -66,7 +66,7 @@ public sealed class GameProcess(string processName, uint probeAddress) : IDispos
         return true;
     }
 
-    public bool Read(uint address, byte[] buffer, int size) =>
+    public bool Read(long address, byte[] buffer, int size) =>
         ReadProcessMemory(_handle, (IntPtr)address, buffer, size, out var read) && read == size;
 
     private void Detach()

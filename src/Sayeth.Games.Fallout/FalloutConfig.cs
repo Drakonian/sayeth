@@ -1,10 +1,17 @@
 using Sayeth.Core.TTS;
 
-namespace Sayeth.Games.Fallout1;
+namespace Sayeth.Games.Fallout;
 
-public class Fallout1Config
+/// <summary>
+/// Fallout 2 runs on a later version of the first game's engine, so one
+/// adapter serves both; only what is set here differs.
+/// </summary>
+public class FalloutConfig
 {
     public string GameName { get; set; } = "Fallout";
+
+    /// <summary>Sayeth language code; decides the code page of the game's text.</summary>
+    public string Language { get; set; } = "en";
 
     /// <summary>
     /// Candidate process names, tried in order: the Hi-Res Patch build
@@ -18,8 +25,11 @@ public class Fallout1Config
     /// </summary>
     public IReadOnlyList<FalloutBuild> Builds { get; set; } = FalloutBuild.Known;
 
-    /// <summary>Read the characters' genders from the installed game's files.</summary>
-    public bool ReadGameFiles { get; set; }
+    /// <summary>
+    /// The game's folder name under steamapps/common, used to read the
+    /// characters' genders before the game runs; null turns that reading off.
+    /// </summary>
+    public string? SteamFolder { get; set; }
 
     /// <summary>
     /// Voice when the speaker's gender is unknown, e.g. talking computers,

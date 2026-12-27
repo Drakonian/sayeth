@@ -22,7 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sayeth.Core\Sayeth.Core.csproj" />
-    <ProjectReference Include="..\..\src\Sayeth.Games.Fallout1\Sayeth.Games.Fallout1.csproj" />
+    <ProjectReference Include="..\..\src\Sayeth.Games.Fallout\Sayeth.Games.Fallout.csproj" />
   </ItemGroup>
 
 </Project>

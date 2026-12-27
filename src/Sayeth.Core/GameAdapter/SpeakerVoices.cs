@@ -27,18 +27,13 @@ public sealed class SpeakerVoices
     public void UseGameData(IReadOnlyDictionary<string, VoiceType> voices) =>
         _state = new State(_state.Corrections, new NameIndex(voices));
 
-    /// <summary>Whether this is exactly the name of a known character.</summary>
-    public bool IsKnown(string speaker)
-    {
-        var state = _state;
-        return state.Corrections.Exact(speaker) != null || state.GameData.Exact(speaker) != null;
-    }
-
     /// <summary>The speaker's voice; Male when nothing is known about them.</summary>
-    public VoiceType Resolve(string speaker)
+    /// <param name="gender">Read from the character itself; only a correction for exactly this name overrules it.</param>
+    public VoiceType Resolve(string speaker, VoiceType? gender = null)
     {
-        if (string.IsNullOrWhiteSpace(speaker)) return VoiceType.Male;
+        if (string.IsNullOrWhiteSpace(speaker)) return gender ?? VoiceType.Male;
         var state = _state;
+        if (gender != null) return state.Corrections.Exact(speaker) ?? gender.Value;
         return state.Resolved.GetOrAdd(speaker, name =>
             state.Corrections.Exact(name)
             ?? state.GameData.Exact(name)

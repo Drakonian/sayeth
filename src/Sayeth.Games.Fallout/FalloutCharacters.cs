@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using Sayeth.Core.TTS;
 
-namespace Sayeth.Games.Fallout1;
+namespace Sayeth.Games.Fallout;
 
 /// <summary>Reads the gender of every character type (critter prototype) from the game's files.</summary>
 public static class FalloutCharacters
@@ -16,8 +16,10 @@ public static class FalloutCharacters
     public static IReadOnlyDictionary<int, VoiceType> Read(string gameDir, CancellationToken ct = default)
     {
         var voices = new Dictionary<int, VoiceType>();
-        using (var dat = new FileStream(Path.Combine(gameDir, "master.dat"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        // Fallout 2 patches come as archives of their own, patch000.dat and up
+        foreach (var archive in Directory.EnumerateFiles(gameDir, "patch*.dat").Order().Prepend(Path.Combine(gameDir, "master.dat")))
         {
+            using var dat = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             foreach (var (_, prototype) in DatArchive.ReadFiles(dat, IsPrototype))
             {
                 ct.ThrowIfCancellationRequested();

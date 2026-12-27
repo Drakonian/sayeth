@@ -24,7 +24,7 @@ internal sealed class MorrowindDialogWatcher : IDisposable
     {
         _onReplies = onReplies;
         _pollIntervalMs = pollIntervalMs;
-        _reader = new MorrowindDialogReader(new MorrowindMemory(_process.Read, encoding));
+        _reader = new MorrowindDialogReader(new MorrowindMemory((address, buffer, size) => _process.Read(address, buffer, size), encoding));
         _process.OnStatus = msg => OnStatus?.Invoke(msg);
     }
 

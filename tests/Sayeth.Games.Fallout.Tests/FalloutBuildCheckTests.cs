@@ -1,9 +1,10 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using Sayeth.Games.Fallout1;
+using System.Text;
+using Sayeth.Games.Fallout;
 
-namespace Sayeth.Games.Fallout1.Tests;
+namespace Sayeth.Games.Fallout.Tests;
 
 public class FalloutBuildCheckTests
 {
@@ -40,7 +41,7 @@ public class FalloutBuildCheckTests
     public void Reader_OtherBuild_IsRefusedAndReportedOnce()
     {
         var messages = new List<string>();
-        using var reader = new FalloutMemoryReader(Process.GetCurrentProcess, [new FalloutBuild("other", 1, 0, 0)]) { OnStatus = messages.Add };
+        using var reader = new FalloutMemoryReader(Process.GetCurrentProcess, [new FalloutBuild("other", 1, 0, 0, 0, 0)], Encoding.Latin1) { OnStatus = messages.Add };
 
         Assert.Null(reader.ReadCurrentReply());
         Assert.Null(reader.ReadCurrentReply());
@@ -54,7 +55,7 @@ public class FalloutBuildCheckTests
     /// and the dialogue state lives in memory the test allocates.
     /// </summary>
     [Fact]
-    public void Reader_FollowsTheDialogTargetToItsPrototype()
+    public void Reader_ReadsTheReplyAndItsSpeaker()
     {
         using var self = Process.GetCurrentProcess();
         var module = self.MainModule!;
@@ -68,12 +69,20 @@ public class FalloutBuildCheckTests
         {
             var target = memory + 0x100;
             Marshal.WriteInt32(target + 0x64, 0x0100002A);
-            Marshal.Copy("Hello, stranger.\0"u8.ToArray(), 0, memory + 0x10, 17);
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            var cyrillic = Encoding.GetEncoding(1251);
+            var text = cyrillic.GetBytes("Привіт, чужинцю.\0");
+            Marshal.Copy(text, 0, memory + 0x10, text.Length);
+            Marshal.WriteInt32(memory + 4, 3);
+            Marshal.WriteInt32(memory + 8, -1);
             var build = new FalloutBuild("test", FalloutMemoryReader.ParseBuildTimestamp(header)!.Value,
-                memory + 0x10 - module.BaseAddress, memory - module.BaseAddress);
-            using var reader = new FalloutMemoryReader(Process.GetCurrentProcess, [build]);
+                memory + 0x10 - module.BaseAddress, memory - module.BaseAddress,
+                memory + 4 - module.BaseAddress, memory + 8 - module.BaseAddress);
+            using var reader = new FalloutMemoryReader(Process.GetCurrentProcess, [build], cyrillic);
 
-            Assert.Equal("Hello, stranger.", reader.ReadCurrentReply());
+            Assert.Equal(new FalloutReply(false, 3, "Привіт, чужинцю."), reader.ReadCurrentReply());
+            Marshal.WriteInt32(memory + 8, 5);
+            Assert.True(reader.ReadCurrentReply()!.Shown);
             Assert.Null(reader.ReadSpeakerPrototype());
 
             Marshal.WriteInt32(memory, (int)target);

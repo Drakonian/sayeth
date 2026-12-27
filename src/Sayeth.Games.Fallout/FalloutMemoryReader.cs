@@ -3,19 +3,24 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Sayeth.Games.Fallout1;
+namespace Sayeth.Games.Fallout;
+
+/// <param name="Shown">Whether a conversation is on screen; if not, the text is left over from the last one.</param>
+/// <param name="Count">Changes with every reply, even when the text repeats.</param>
+internal sealed record FalloutReply(bool Shown, int Count, string Text);
 
 /// <summary>
-/// Reads Fallout 1's fixed "current dialogue reply" buffer from the live game
+/// Reads Fallout's fixed "current dialogue reply" buffer from the live game
 /// process. The engine copies the on-screen NPC line, null-terminated, into a
 /// static image buffer at a fixed module RVA (see <see cref="FalloutBuild"/>),
-/// so no scanning is needed — one <c>ReadProcessMemory</c> per poll. Windows-only
+/// so no scanning is needed. Windows-only
 /// (kernel32).
 /// </summary>
 internal sealed class FalloutMemoryReader : IDisposable
 {
     private readonly Func<Process?> _findProcess;
     private readonly IReadOnlyList<FalloutBuild> _builds;
+    private readonly Encoding _encoding;
     private readonly byte[] _buffer;
     private readonly byte[] _word = new byte[4];
 
@@ -40,14 +45,16 @@ internal sealed class FalloutMemoryReader : IDisposable
     // throw across bitness, so this is the fallback.
     private const long DEFAULT_IMAGE_BASE = 0x400000;
     private const int OBJECT_PROTOTYPE_OFFSET = 0x64;
+    private const int NO_WINDOW = -1;
 
-    public FalloutMemoryReader(IReadOnlyList<string> processNames, IReadOnlyList<FalloutBuild> builds)
-        : this(() => FindProcess(processNames), builds) { }
+    public FalloutMemoryReader(IReadOnlyList<string> processNames, IReadOnlyList<FalloutBuild> builds, Encoding encoding)
+        : this(() => FindProcess(processNames), builds, encoding) { }
 
-    internal FalloutMemoryReader(Func<Process?> findProcess, IReadOnlyList<FalloutBuild> builds, int maxBytes = 2048)
+    internal FalloutMemoryReader(Func<Process?> findProcess, IReadOnlyList<FalloutBuild> builds, Encoding encoding, int maxBytes = 2048)
     {
         _findProcess = findProcess;
         _builds = builds;
+        _encoding = encoding;
         _buffer = new byte[maxBytes];
     }
 
@@ -60,21 +67,26 @@ internal sealed class FalloutMemoryReader : IDisposable
     public int AttachId { get; private set; }
 
     /// <summary>
-    /// Reads the current reply buffer as a string (up to its null terminator).
-    /// Returns null when no process is attached or the read fails; must not throw
-    /// (it runs on a timer thread).
+    /// Reads the current reply. Returns null when no process is attached, the
+    /// read fails, or the game is just changing the reply; must not throw (it
+    /// runs on a timer thread).
     /// </summary>
-    public string? ReadCurrentReply()
+    public FalloutReply? ReadCurrentReply()
     {
         var h = EnsureHandle();
         if (h == IntPtr.Zero) return null;
 
-        if (!ReadProcessMemory(h, (IntPtr)(_baseAddress + _build!.ReplyBufferRva), _buffer, _buffer.Length, out var read) || read <= 0)
+        var build = _build!;
+        if (ReadInt32(_baseAddress + build.ReplyWindowRva) is not { } window
+            || ReadInt32(_baseAddress + build.ReplyCountRva) is not { } count) return null;
+        if (!ReadProcessMemory(h, (IntPtr)(_baseAddress + build.ReplyBufferRva), _buffer, _buffer.Length, out var read) || read <= 0)
             return null;
 
         var len = Array.IndexOf(_buffer, (byte)0, 0, read);
         if (len < 0) len = read;
-        return len == 0 ? string.Empty : Encoding.Latin1.GetString(_buffer, 0, len);
+        return ReadInt32(_baseAddress + build.ReplyCountRva) == count
+            ? new FalloutReply(window != NO_WINDOW, count, _encoding.GetString(_buffer, 0, len))
+            : null;
     }
 
     /// <summary>

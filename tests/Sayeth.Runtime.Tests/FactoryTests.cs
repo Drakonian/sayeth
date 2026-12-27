@@ -1,5 +1,5 @@
 using Sayeth.Games.BGEE;
-using Sayeth.Games.Fallout1;
+using Sayeth.Games.Fallout;
 using Sayeth.Games.Morrowind;
 using Sayeth.Games.NWN1;
 using Sayeth.Runtime;
@@ -136,13 +136,15 @@ public class GameAdapterFactoryTests
     }
 
     [Fact]
-    public void Create_BgeeAndBg2ee_ShareAdapterButDifferInName()
+    public void Create_EnhancedEditions_ShareAdapterButDifferInName()
     {
-        using var bg1 = (IDisposable)GameAdapterFactory.Create(Settings("BG:EE"));
-        using var bg2 = (IDisposable)GameAdapterFactory.Create(Settings("BG2:EE"));
+        using var bg1 = (BgeeAdapter)GameAdapterFactory.Create(Settings("BG:EE"));
+        using var bg2 = (BgeeAdapter)GameAdapterFactory.Create(Settings("BG2:EE"));
+        using var iwd = (BgeeAdapter)GameAdapterFactory.Create(Settings("IWD:EE"));
 
-        Assert.Equal("Baldur's Gate: Enhanced Edition", ((BgeeAdapter)bg1).GameName);
-        Assert.Equal("Baldur's Gate II: Enhanced Edition", ((BgeeAdapter)bg2).GameName);
+        Assert.Equal("Baldur's Gate: Enhanced Edition", bg1.GameName);
+        Assert.Equal("Baldur's Gate II: Enhanced Edition", bg2.GameName);
+        Assert.Equal("Icewind Dale: Enhanced Edition", iwd.GameName);
     }
 
     [Fact]
@@ -153,19 +155,13 @@ public class GameAdapterFactoryTests
     }
 
     [Fact]
-    public void Create_Fallout1_ReturnsFallout1Adapter()
+    public void Create_BothFallouts_ShareAdapterButDifferInName()
     {
-        using var adapter = (IDisposable)GameAdapterFactory.Create(Settings("Fallout1"));
-        Assert.IsType<Fallout1Adapter>(adapter);
-    }
+        using var first = (FalloutAdapter)GameAdapterFactory.Create(Settings("Fallout1"));
+        using var second = (FalloutAdapter)GameAdapterFactory.Create(Settings("Fallout2"));
 
-    [Fact]
-    public void Create_BlankPlayerName_FallsBackToDefault()
-    {
-        using var adapter = (BgeeAdapter)GameAdapterFactory.Create(Settings("BG:EE") with { PlayerName = "   " });
-        // The default sentinel never matches a real speaker, so no line is
-        // misrouted to the protagonist voice
-        Assert.Equal("Baldur's Gate: Enhanced Edition", adapter.GameName);
+        Assert.Equal("Fallout", first.GameName);
+        Assert.Equal("Fallout 2", second.GameName);
     }
 }
 

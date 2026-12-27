@@ -1,0 +1,15 @@
+eSpeak NG 1.52.0 - GNU General Public License, version 3 or later
+https://github.com/espeak-ng/espeak-ng
+
+The "espeak" folder contains an unmodified build of eSpeak NG. Sayeth's Kokoro
+engine runs it as a separate program to convert text to phonemes. You may copy,
+modify and redistribute it under the GPL; the full text is in
+eSpeakNG-GPL-3.0.txt.
+
+Complete corresponding source code, free of charge:
+https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.zip
+(commit 4870adfa25b1a32b4361592f1be8a40337c58d6c)
+
+Scripts used to build these binaries (published with KokoroSharp):
+https://github.com/Lyrcaxis/KokoroSharpBinaries
+(build_espeak.sh and .github/workflows/build-espeak.yml)

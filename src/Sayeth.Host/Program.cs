@@ -89,7 +89,6 @@ var adapter = GameAdapterFactory.Create(new GameSettings
     Language = config.Language,
     LogDirectory = config.AdapterSettings.TryGetValue("nwn1LogFolder", out var logDir) && !string.IsNullOrEmpty(logDir) ? logDir : null,
     LogEncoding = config.AdapterSettings.TryGetValue("nwn1LogEncoding", out var logEnc) && !string.IsNullOrEmpty(logEnc) ? logEnc : "auto",
-    PlayerName = config.AdapterSettings.TryGetValue(gameKey == "BG2:EE" ? "bg2eePlayerName" : "bgeePlayerName", out var pn) ? pn : "PlayerName",
     OnStatus = msg => Console.WriteLine($"[status] {msg}")
 });
 

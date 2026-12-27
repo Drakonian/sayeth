@@ -5,7 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Sayeth.Games.Fallout1.Tests" />
+    <InternalsVisibleTo Include="Sayeth.Games.Fallout.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

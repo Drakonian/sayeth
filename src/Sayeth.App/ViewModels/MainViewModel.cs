@@ -51,8 +51,6 @@ public class MainViewModel : BaseViewModel, IDisposable
     private string _logEncoding = "auto";
     private bool _readPlayerChoices;
     private bool _readSystemMessages;
-    private string _bgeePlayerName = "PlayerName";
-    private string _bg2eePlayerName = "PlayerName";
 
     // Runtime objects
     private ITtsEngine? _engine;
@@ -224,20 +222,13 @@ public class MainViewModel : BaseViewModel, IDisposable
     public string SelectedGame
     {
         get => _selectedGame;
-        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsBgee)); OnPropertyChanged(nameof(IsBg2ee)); OnPropertyChanged(nameof(IsMorrowind)); OnPropertyChanged(nameof(IsFallout1)); } }
+        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsInfinityEngine)); OnPropertyChanged(nameof(IsMorrowind)); OnPropertyChanged(nameof(IsFallout)); } }
     }
     public GameOption[] GameOptions => GameAdapterFactory.Games;
     public bool IsNwn1 => SelectedGame == "NWN1";
-    public bool IsBgee => SelectedGame == "BG:EE";
-    public bool IsBg2ee => SelectedGame == "BG2:EE";
+    public bool IsInfinityEngine => SelectedGame is "BG:EE" or "BG2:EE" or "IWD:EE";
     public bool IsMorrowind => SelectedGame == "Morrowind";
-    public bool IsFallout1 => SelectedGame == "Fallout1";
-
-    // BG:EE settings
-    public string BgeePlayerName { get => _bgeePlayerName; set => SetProperty(ref _bgeePlayerName, value); }
-
-    // BG2:EE settings — BG2 dialog is read from process memory (no mod / game path needed)
-    public string Bg2eePlayerName { get => _bg2eePlayerName; set => SetProperty(ref _bg2eePlayerName, value); }
+    public bool IsFallout => SelectedGame is "Fallout1" or "Fallout2";
 
     public ObservableCollection<DialogLogEntry> DialogLog { get; } = new();
 
@@ -282,10 +273,9 @@ public class MainViewModel : BaseViewModel, IDisposable
             _selectedGame = game;
         OnPropertyChanged(nameof(SelectedGame));
         OnPropertyChanged(nameof(IsNwn1));
-        OnPropertyChanged(nameof(IsBgee));
-        OnPropertyChanged(nameof(IsBg2ee));
+        OnPropertyChanged(nameof(IsInfinityEngine));
         OnPropertyChanged(nameof(IsMorrowind));
-        OnPropertyChanged(nameof(IsFallout1));
+        OnPropertyChanged(nameof(IsFallout));
 
         LogFilePath = _config.AdapterSettings.TryGetValue("nwn1LogFolder", out var lf) && !string.IsNullOrEmpty(lf)
             ? lf
@@ -298,10 +288,6 @@ public class MainViewModel : BaseViewModel, IDisposable
         if (_config.AdapterSettings.TryGetValue("readSystemMessages", out var rsm) && bool.TryParse(rsm, out var rsmVal))
             ReadSystemMessages = rsmVal;
 
-        if (_config.AdapterSettings.TryGetValue("bgeePlayerName", out var bpn) && !string.IsNullOrEmpty(bpn))
-            BgeePlayerName = bpn;
-        if (_config.AdapterSettings.TryGetValue("bg2eePlayerName", out var b2pn) && !string.IsNullOrEmpty(b2pn))
-            Bg2eePlayerName = b2pn;
     }
 
     private void OnLanguageChanged()
@@ -556,7 +542,6 @@ public class MainViewModel : BaseViewModel, IDisposable
             LogEncoding = LogEncoding,
             ReadPlayerChoices = ReadPlayerChoices,
             ReadSystemMessages = ReadSystemMessages,
-            PlayerName = IsBg2ee ? Bg2eePlayerName : BgeePlayerName,
             OnStatus = msg => _dispatch(() => StatusText = msg)
         });
         _adapter.Start(OnTextEvent);
@@ -632,8 +617,6 @@ public class MainViewModel : BaseViewModel, IDisposable
         _config.AdapterSettings["piperModel"] = PiperModel;
         _config.AdapterSettings["qwen3Model"] = SelectedQwen3Model;
         _config.AdapterSettings["game"] = SelectedGame;
-        _config.AdapterSettings["bgeePlayerName"] = BgeePlayerName;
-        _config.AdapterSettings["bg2eePlayerName"] = Bg2eePlayerName;
         _config.AdapterSettings["nwn1LogFolder"] = LogFilePath;
         _config.AdapterSettings["nwn1LogEncoding"] = LogEncoding;
         _config.AdapterSettings["readPlayerChoices"] = ReadPlayerChoices.ToString();

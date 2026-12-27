@@ -49,7 +49,6 @@ public class SpeakerVoicesTests
         });
 
         Assert.Equal(expected, voices.Resolve(speaker));
-        Assert.False(voices.IsKnown(speaker));
     }
 
     [Fact]
@@ -61,7 +60,16 @@ public class SpeakerVoicesTests
         voices.UseGameData(new Dictionary<string, VoiceType> { ["Bodhi"] = VoiceType.Female });
 
         Assert.Equal(VoiceType.Female, voices.Resolve("Bodhi"));
-        Assert.True(voices.IsKnown("bodhi"));
+    }
+
+    [Fact]
+    public void GenderReadFromTheCharacter_IsOverruledOnlyByAnExactCorrection()
+    {
+        var voices = Voices(new() { ["Edwina"] = VoiceType.Female }, new() { ["Guard"] = VoiceType.Male });
+
+        Assert.Equal(VoiceType.Female, voices.Resolve("Edwina", VoiceType.Male));
+        Assert.Equal(VoiceType.Male, voices.Resolve("Edwina the Red", VoiceType.Male));
+        Assert.Equal(VoiceType.Female, voices.Resolve("Guard", VoiceType.Female));
     }
 
     [Fact]

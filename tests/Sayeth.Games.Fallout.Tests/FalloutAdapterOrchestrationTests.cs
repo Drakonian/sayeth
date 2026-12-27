@@ -1,22 +1,22 @@
 using Sayeth.Core.GameAdapter;
 using Sayeth.Core.TextPipeline;
 using Sayeth.Core.TTS;
-using Sayeth.Games.Fallout1;
+using Sayeth.Games.Fallout;
 
-namespace Sayeth.Games.Fallout1.Tests;
+namespace Sayeth.Games.Fallout.Tests;
 
 /// <summary>
-/// Drives Fallout1Adapter.OnLine directly (the callback the memory watcher
+/// Drives FalloutAdapter.OnLine directly (the callback the memory watcher
 /// fires for each newly-displayed line) and asserts on the emitted ITextEvents.
 /// </summary>
-public class Fallout1AdapterOrchestrationTests : IDisposable
+public class FalloutAdapterOrchestrationTests : IDisposable
 {
     private readonly List<ITextEvent> _events = [];
-    private Fallout1Adapter? _adapter;
+    private FalloutAdapter? _adapter;
 
-    private Fallout1Adapter CreateStarted(Fallout1Config? config = null, TextPipeline? pipeline = null)
+    private FalloutAdapter CreateStarted(FalloutConfig? config = null, TextPipeline? pipeline = null)
     {
-        _adapter = new Fallout1Adapter(config ?? new Fallout1Config(), pipeline);
+        _adapter = new FalloutAdapter(config ?? new FalloutConfig(), pipeline);
         _adapter.Start(_events.Add);
         return _adapter;
     }
@@ -26,7 +26,7 @@ public class Fallout1AdapterOrchestrationTests : IDisposable
     [Fact]
     public void OnLine_EmitsDialogEvent_WithConfiguredVoice()
     {
-        var adapter = CreateStarted(new Fallout1Config { DialogueVoice = VoiceType.Female });
+        var adapter = CreateStarted(new FalloutConfig { DialogueVoice = VoiceType.Female });
 
         adapter.OnLine("You're welcome to take supplies if you need them.");
 
@@ -44,7 +44,7 @@ public class Fallout1AdapterOrchestrationTests : IDisposable
     [InlineData(null, VoiceType.Narrator)]
     public void OnLine_UsesTheSpeakersGender_OrTheConfiguredVoice(int? speaker, VoiceType expected)
     {
-        var adapter = CreateStarted(new Fallout1Config { DialogueVoice = VoiceType.Narrator });
+        var adapter = CreateStarted(new FalloutConfig { DialogueVoice = VoiceType.Narrator });
         adapter.UseVoices(new Dictionary<int, VoiceType>
         {
             [0x01000001] = VoiceType.Female,

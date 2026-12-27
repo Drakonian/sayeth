@@ -1,5 +1,12 @@
 <Project>
 
+  <ItemGroup Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
+    <None Include="$(MSBuildThisFileDirectory)..\LICENSE.txt" Link="LICENSE.txt"
+          CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\LICENSES\*.txt" Link="LICENSES\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
   <!--
     KokoroSharp's own target copies its voices and espeak data to the build
     output only, so without this a published app cannot load Kokoro.

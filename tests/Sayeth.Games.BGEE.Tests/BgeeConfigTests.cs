@@ -10,7 +10,7 @@ public class BgeeConfigTests
         var config = new BgeeConfig();
         Assert.False(config.ReadPlayerChoices);
         Assert.False(config.ReadJournalEntries);
-        Assert.Equal("PlayerName", config.PlayerName);
+        Assert.Equal("Baldur", config.ProcessName);
         Assert.Equal("Baldur's Gate: Enhanced Edition", config.GameName);
     }
 

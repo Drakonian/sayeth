@@ -2,7 +2,7 @@ using Sayeth.Core.GameAdapter;
 using Sayeth.Core.TextPipeline;
 using Sayeth.Core.TTS;
 using Sayeth.Games.BGEE;
-using Sayeth.Games.Fallout1;
+using Sayeth.Games.Fallout;
 using Sayeth.Games.Morrowind;
 using Sayeth.Games.NWN1;
 
@@ -26,9 +26,6 @@ public record GameSettings
     // Shared (NWN1 + Infinity Engine)
     public bool ReadPlayerChoices { get; init; }
 
-    // Infinity Engine (BG:EE / BG2:EE)
-    public string PlayerName { get; init; } = "PlayerName";
-
     public Action<string>? OnStatus { get; init; }
 }
 
@@ -51,8 +48,10 @@ public static class GameAdapterFactory
         new("NWN1", "Neverwinter Nights: Enhanced Edition"),
         new("BG:EE", "Baldur's Gate: Enhanced Edition"),
         new("BG2:EE", "Baldur's Gate II: Enhanced Edition"),
+        new("IWD:EE", "Icewind Dale: Enhanced Edition"),
         new("Morrowind", "The Elder Scrolls III: Morrowind"),
-        new("Fallout1", "Fallout")
+        new("Fallout1", "Fallout"),
+        new("Fallout2", "Fallout 2")
     ];
 
     public static readonly string[] GameKeys = Games.Select(g => g.Key).ToArray();
@@ -66,21 +65,24 @@ public static class GameAdapterFactory
 
         switch (settings.GameKey)
         {
-            // BG:EE and BG2:EE share the Infinity Engine adapter; only the
-            // voice map, display name, and protagonist name differ.
-            case "BG:EE" or "BG2:EE":
+            case "BG:EE" or "BG2:EE" or "IWD:EE":
             {
-                var isBg2 = settings.GameKey == "BG2:EE";
+                var (process, folder, voiceMap) = settings.GameKey switch
+                {
+                    "BG:EE" => ("Baldur", "Baldur's Gate Enhanced Edition", "voices-bgee.json"),
+                    "BG2:EE" => ("Baldur", "Baldur's Gate II Enhanced Edition", "voices-bg2ee.json"),
+                    _ => ("icewind", "Icewind Dale Enhanced Edition", "voices-iwdee.json")
+                };
                 var adapter = new BgeeAdapter(
                     new BgeeConfig
                     {
-                        GameName = isBg2 ? "Baldur's Gate II: Enhanced Edition" : "Baldur's Gate: Enhanced Edition",
-                        SteamFolder = isBg2 ? "Baldur's Gate II Enhanced Edition" : "Baldur's Gate Enhanced Edition",
-                        ReadPlayerChoices = settings.ReadPlayerChoices,
-                        PlayerName = string.IsNullOrWhiteSpace(settings.PlayerName) ? "PlayerName" : settings.PlayerName.Trim()
+                        GameName = DisplayName(settings.GameKey),
+                        ProcessName = process,
+                        SteamFolder = folder,
+                        ReadPlayerChoices = settings.ReadPlayerChoices
                     },
                     BuildPipeline(dictDir, "phonetic-common.json"),
-                    TryLoadVoiceMap(dictDir, isBg2 ? "voices-bg2ee.json" : "voices-bgee.json"));
+                    TryLoadVoiceMap(dictDir, voiceMap));
                 adapter.OnStatus = settings.OnStatus;
                 return adapter;
             }
@@ -92,10 +94,17 @@ public static class GameAdapterFactory
                 adapter.OnStatus = settings.OnStatus;
                 return adapter;
             }
-            case "Fallout1":
+            case "Fallout1" or "Fallout2":
             {
-                var adapter = new Fallout1Adapter(
-                    new Fallout1Config { ReadGameFiles = true },
+                var isFallout2 = settings.GameKey == "Fallout2";
+                var adapter = new FalloutAdapter(
+                    new FalloutConfig
+                    {
+                        GameName = DisplayName(settings.GameKey),
+                        Language = settings.Language,
+                        ProcessNames = isFallout2 ? ["fallout2HR", "fallout2"] : ["falloutwHR", "falloutw", "fallout"],
+                        SteamFolder = isFallout2 ? "Fallout 2" : "Fallout"
+                    },
                     BuildPipeline(dictDir, "phonetic-common.json"));
                 adapter.OnStatus = settings.OnStatus;
                 return adapter;

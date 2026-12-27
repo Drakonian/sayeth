@@ -31,7 +31,11 @@ public sealed class InfinityCharactersTests : IDisposable
         data.Write(18 + texts.Length * 26);
         foreach (var bytes in texts.Select(Encoding.UTF8.GetBytes))
         {
-            data.Write(new byte[18]);
+            // "*" marks a text with a recording
+            var isRecorded = bytes is [(byte)'*', ..];
+            data.Write((ushort)0);
+            data.Write(Encoding.ASCII.GetBytes((isRecorded ? "SOUND01" : "").PadRight(8, '\0')));
+            data.Write(new byte[8]);
             data.Write((int)strings.Length);
             data.Write(bytes.Length);
             strings.Write(bytes);
@@ -93,7 +97,7 @@ public sealed class InfinityCharactersTests : IDisposable
             ("ru_RU", Tlk("Имоен", "Джон Айреникус", "Айреникус", "Статуя")));
 
         Assert.True(InfinityCharacters.IsGameFolder(_dir));
-        var voices = InfinityCharacters.Read(_dir);
+        var voices = InfinityCharacters.Read(_dir).Voices;
 
         Assert.Equal(6, voices.Count);
         Assert.Equal(VoiceType.Female, voices["Imoen"]);
@@ -109,7 +113,7 @@ public sealed class InfinityCharactersTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_dir, "override"));
         File.WriteAllBytes(Path.Combine(_dir, "override", "npc.cre"), Creature(0, 0, 2));
 
-        Assert.Equal(VoiceType.Female, InfinityCharacters.Read(_dir)["Alex"]);
+        Assert.Equal(VoiceType.Female, InfinityCharacters.Read(_dir).Voices["Alex"]);
     }
 
     [Fact]
@@ -129,6 +133,21 @@ public sealed class InfinityCharactersTests : IDisposable
             Directory.Delete(expansion, true);
         }
 
-        Assert.Equal(["Caelar Argent", "Imoen"], InfinityCharacters.Read(_dir).Keys.Order());
+        Assert.Equal(["Caelar Argent", "Imoen"], InfinityCharacters.Read(_dir).Voices.Keys.Order());
+    }
+
+    [Fact]
+    public void Read_FindsTheRecordedTexts_InEveryLanguage()
+    {
+        WriteGame(_dir, [],
+            ("en_US", Tlk("*Yes?*", "Who are you?")),
+            ("uk_UA", Tlk("*Так?*", "Хто ти?")));
+
+        var recorded = InfinityCharacters.Read(_dir).Recorded;
+
+        Assert.True(recorded.Contains("*Yes?*"));
+        Assert.True(recorded.Contains(" *Так?* "));
+        Assert.False(recorded.Contains("Who are you?"));
+        Assert.False(recorded.Contains(""));
     }
 }

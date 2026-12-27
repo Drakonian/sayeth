@@ -1,16 +1,63 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text;
 
-namespace Sayeth.Games.Fallout1;
+namespace Sayeth.Games.Fallout;
 
-/// <summary>Fallout 1's DAT archive: big-endian directory tables, files stored plain or LZSS-compressed.</summary>
+/// <summary>
+/// The games' DAT archives. Fallout 1 has big-endian directory tables at the
+/// start and LZSS compression; Fallout 2 has a little-endian file table at the
+/// end and zlib compression.
+/// </summary>
 internal static class DatArchive
 {
     private const int Compressed = 0x40;
     private const int MaxFileSize = 64 * 1024 * 1024;
+    private const int Fallout2Footer = 8;
 
     /// <summary>Reads the files whose upper-case path ("PROTO\CRITTERS\...") is accepted by <paramref name="wanted"/>.</summary>
-    public static IEnumerable<(string Path, byte[] Data)> ReadFiles(Stream dat, Predicate<string> wanted)
+    public static IEnumerable<(string Path, byte[] Data)> ReadFiles(Stream dat, Predicate<string> wanted) =>
+        IsFallout2(dat) ? ReadFallout2(dat, wanted) : ReadFallout1(dat, wanted);
+
+    /// <summary>A Fallout 2 archive ends with its own size.</summary>
+    private static bool IsFallout2(Stream dat)
+    {
+        if (dat.Length < Fallout2Footer) return false;
+        dat.Position = dat.Length - 4;
+        return ReadUInt32LittleEndian(dat) == dat.Length;
+    }
+
+    private static IEnumerable<(string Path, byte[] Data)> ReadFallout2(Stream dat, Predicate<string> wanted)
+    {
+        dat.Position = dat.Length - Fallout2Footer;
+        var tableSize = ReadUInt32LittleEndian(dat);
+        if (tableSize > Math.Min(dat.Length - Fallout2Footer, MaxFileSize)) throw new InvalidDataException("Bad file table size");
+        dat.Position = dat.Length - Fallout2Footer - tableSize;
+        var table = new byte[tableSize];
+        dat.ReadExactly(table);
+
+        using var entries = new BinaryReader(new MemoryStream(table));
+        var fileCount = entries.ReadUInt32();
+        for (var i = 0; i < fileCount; i++)
+        {
+            var path = Encoding.ASCII.GetString(entries.ReadBytes(entries.ReadInt32())).ToUpperInvariant();
+            var isCompressed = entries.ReadBoolean();
+            var (size, storedSize, offset) = (entries.ReadInt32(), entries.ReadInt32(), entries.ReadUInt32());
+            if (!wanted(path)) continue;
+
+            var stored = ReadStored(dat, path, offset, size, storedSize);
+            if (isCompressed)
+            {
+                var data = new byte[size];
+                using var zlib = new ZLibStream(new MemoryStream(stored), CompressionMode.Decompress);
+                zlib.ReadExactly(data);
+                stored = data;
+            }
+            yield return (path, stored);
+        }
+    }
+
+    private static IEnumerable<(string Path, byte[] Data)> ReadFallout1(Stream dat, Predicate<string> wanted)
     {
         var found = new List<(string Path, int Flags, uint Offset, int Size, int PackedSize)>();
         dat.Position = 0;
@@ -35,15 +82,19 @@ internal static class DatArchive
         foreach (var (path, flags, offset, size, packedSize) in found)
         {
             var isCompressed = flags == Compressed;
-            var stored = isCompressed ? packedSize : size;
-            if (size is < 0 or > MaxFileSize || stored is < 0 or > MaxFileSize)
-                throw new InvalidDataException($"Bad size for {path}");
-
-            var data = new byte[stored];
-            dat.Position = offset;
-            dat.ReadExactly(data);
+            var data = ReadStored(dat, path, offset, size, isCompressed ? packedSize : size);
             yield return (path, isCompressed ? Decompress(data, size) : data);
         }
+    }
+
+    private static byte[] ReadStored(Stream dat, string path, uint offset, int size, int storedSize)
+    {
+        if (size is < 0 or > MaxFileSize || storedSize is < 0 or > MaxFileSize)
+            throw new InvalidDataException($"Bad size for {path}");
+        var data = new byte[storedSize];
+        dat.Position = offset;
+        dat.ReadExactly(data);
+        return data;
     }
 
     /// <summary>
@@ -104,6 +155,13 @@ internal static class DatArchive
         Span<byte> bytes = stackalloc byte[4];
         stream.ReadExactly(bytes);
         return BinaryPrimitives.ReadInt32BigEndian(bytes);
+    }
+
+    private static uint ReadUInt32LittleEndian(Stream stream)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        stream.ReadExactly(bytes);
+        return BinaryPrimitives.ReadUInt32LittleEndian(bytes);
     }
 
     private static string ReadName(Stream stream)

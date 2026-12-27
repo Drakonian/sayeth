@@ -1,0 +1,74 @@
+using System.Buffers.Binary;
+using System.Text;
+using Sayeth.Core.TTS;
+
+namespace Sayeth.Games.BGEE;
+
+/// <summary>
+/// Reads the gender of the character who is speaking in the dialogue, so that
+/// one of many characters called "Commoner" gets the right voice. Layouts are
+/// those the EEex project documents for the Enhanced Editions, checked against
+/// version 2.7.3. The character must carry the id it was looked up by and the
+/// name on screen, so another version yields null rather than a wrong answer.
+/// </summary>
+/// <param name="luaStateAddress">The addresses here keep their distance from it in all three games.</param>
+internal sealed class InfinitySpeaker(ReadMemory read, long luaStateAddress)
+{
+    private const int Engine = -0x3C8;
+    private const int EngineWorldScreen = 0x1110;
+    private const int WorldScreenDialog = 0x7E8;
+    private const int DialogTalker = 0x4C;
+    private const int Objects = 0x28000;
+    private const int ObjectEntrySize = 16;
+    private const int ObjectEntryPointer = 8;
+    private const int ObjectType = 0x08;
+    private const byte CreatureType = 0x31;
+    private const int ObjectGender = 0x46;
+    private const int ObjectId = 0x48;
+    private const int CreatureName = 0x3928;
+    private const byte Male = 1;
+    private const byte Female = 2;
+
+    private readonly byte[] _word = new byte[8];
+
+    public VoiceType? Gender(string name)
+    {
+        if (Pointer(luaStateAddress + Engine) is not { } engine
+            || Pointer(engine + EngineWorldScreen) is not { } screen
+            || Pointer(screen + WorldScreenDialog) is not { } dialog
+            || Int32(dialog + DialogTalker) is not { } id
+            || Creature(id) is not { } creature
+            || Pointer(creature + CreatureName) is not { } text || !IsText(text, name)
+            || !read(creature + ObjectGender, _word, 1)) return null;
+
+        return _word[0] switch
+        {
+            Male => VoiceType.Male,
+            Female => VoiceType.Female,
+            _ => null
+        };
+    }
+
+    private long? Creature(int id)
+    {
+        var entry = luaStateAddress + Objects + ((id >> 16) & 0x7FFF) * ObjectEntrySize;
+        return Pointer(entry + ObjectEntryPointer) is { } creature
+            && Int32(creature + ObjectId) == id
+            && read(creature + ObjectType, _word, 1) && _word[0] == CreatureType
+                ? creature
+                : null;
+    }
+
+    private bool IsText(long address, string expected)
+    {
+        var bytes = Encoding.UTF8.GetBytes(expected + "\0");
+        var actual = new byte[bytes.Length];
+        return read(address, actual, actual.Length) && actual.AsSpan().SequenceEqual(bytes);
+    }
+
+    private long? Pointer(long address) =>
+        read(address, _word, 8) && BinaryPrimitives.ReadInt64LittleEndian(_word) is var value and not 0 ? value : null;
+
+    private int? Int32(long address) =>
+        read(address, _word, 4) ? BinaryPrimitives.ReadInt32LittleEndian(_word) : null;
+}

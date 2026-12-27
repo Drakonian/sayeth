@@ -4,7 +4,7 @@ A local-first, game-agnostic Text-to-Speech engine for video games. Everything r
 
 Sayeth reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro, Supertonic, Qwen3-TTS). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
 
-Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition** and **Baldur's Gate II: Enhanced Edition** (dialog read directly from game memory — same Infinity Engine, one shared adapter), **The Elder Scrolls III: Morrowind** (dialog read from its dialogue window in game memory), and **Fallout 1** (dialog read from a fixed engine buffer in game memory), and a plugin architecture designed for adding more games.
+Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition**, **Baldur's Gate II: Enhanced Edition** and **Icewind Dale: Enhanced Edition** (dialog read from the message log in game memory — same Infinity Engine, one shared adapter), **The Elder Scrolls III: Morrowind** (dialog read from its dialogue window in game memory), and **Fallout** and **Fallout 2** (dialog read from a fixed engine buffer in game memory), and a plugin architecture designed for adding more games.
 
 ---
 
@@ -159,11 +159,17 @@ Sayeth.sln
 |   |   |-- Nwn1TextParser.cs        Log line parser with combat filtering
 |   |   |-- Nwn1Config.cs            NWN-specific settings
 |   |
-|   |-- Sayeth.Games.BGEE/        Infinity Engine EE adapter — BG:EE + BG2:EE (net10.0, experimental)
+|   |-- Sayeth.Games.BGEE/        Infinity Engine EE adapter — BG:EE, BG2:EE, IWD:EE (net10.0, experimental)
 |   |   |-- BgeeAdapter.cs           IGameAdapter implementation (GameName from config)
-|   |   |-- GameMemoryWatcher.cs     Reads dialog directly from game memory
-|   |   |-- BgeeTextParser.cs        Combat/mechanical line filter
-|   |   |-- BgeeConfig.cs            Per-game settings (name, player name, read toggles)
+|   |   |-- InfinityDialogWatcher.cs Poll loop
+|   |   |-- InfinityDialogReader.cs  New lines of the message log, and who says them
+|   |   |-- InfinityLine.cs          What kind of line it is: dialogue, reply, remark, message
+|   |   |-- InfinityLogTracker.cs    Which lines are new
+|   |   |-- InfinitySpeaker.cs       Gender of the character talking
+|   |   |-- LuaReader.cs             Reads the game's interface variables
+|   |   |-- InfinityEngine.cs        Finds those variables in any build
+|   |   |-- InfinityCharacters.cs    Character genders and recorded texts from the game files
+|   |   |-- BgeeConfig.cs            Per-game settings (name, process, read toggles)
 |   |
 |   |-- Sayeth.Games.Morrowind/   Morrowind adapter (net10.0, experimental)
 |   |   |-- MorrowindAdapter.cs      IGameAdapter implementation
@@ -174,12 +180,12 @@ Sayeth.sln
 |   |   |-- MorrowindMemory.cs       Typed reads, addresses and layouts
 |   |   |-- MorrowindConfig.cs       Per-game settings (name, dialogue voice)
 |   |
-|   |-- Sayeth.Games.Fallout1/    Fallout 1 adapter (net10.0, experimental)
-|   |   |-- Fallout1Adapter.cs       IGameAdapter implementation
+|   |-- Sayeth.Games.Fallout/     Fallout adapter — Fallout 1 and 2 (net10.0, experimental)
+|   |   |-- FalloutAdapter.cs        IGameAdapter implementation
 |   |   |-- FalloutMemoryReader.cs   Reads the fixed reply buffer (base + RVA)
 |   |   |-- FalloutDialogWatcher.cs  Poll loop + baseline priming
-|   |   |-- FalloutDialogTracker.cs  Change-detection (pure, testable)
-|   |   |-- Fallout1Config.cs        Per-game settings (process names, builds, voice)
+|   |   |-- FalloutDialogTracker.cs  Which replies are new
+|   |   |-- FalloutConfig.cs         Per-game settings (process names, builds, voice)
 |   |   |-- FalloutBuild.cs         Memory layout of each supported build
 |   |   |-- FalloutCharacters.cs    Character genders from master.dat
 |   |   |-- DatArchive.cs           DAT archive reader (LZSS)
@@ -207,9 +213,9 @@ Sayeth.sln
 |-- tests/
 |   |-- Sayeth.Core.Tests/        TextPipeline, TtsManager, Config, PlaybackHost, engines
 |   |-- Sayeth.Games.NWN1.Tests/  TextParser, LogFileWatcher, Adapter
-|   |-- Sayeth.Games.BGEE.Tests/  TextParser, LineTracker, Config, adapter orchestration
+|   |-- Sayeth.Games.BGEE.Tests/  Message log, line kinds, speaker, game files, adapter orchestration
 |   |-- Sayeth.Games.Morrowind.Tests/  Dialogue window, repeated replies, text, orchestration
-|   |-- Sayeth.Games.Fallout1.Tests/  Dialogue tracker change-detection, orchestration, config
+|   |-- Sayeth.Games.Fallout.Tests/  Repeated replies, game files, orchestration, config
 |   |-- Sayeth.Runtime.Tests/     Engine/adapter factories, Piper catalog
 |   |-- Sayeth.App.Tests/         MainViewModel: engine loading, cancelling, voice selection
 |
@@ -540,6 +546,8 @@ With `auto` (the default, and what changing the language selects) each log line 
 
 The encoding can be overridden manually.
 
+Morrowind and Fallout text is always read in the code page of the selected language, so select the language the game itself is in.
+
 ### 2. Piper Model Filtering
 
 When you click **Browse** to fetch available Piper models, the list is filtered by your selected language. For example, selecting "Ukranian" shows only `uk_*` models instead of scrolling through hundreds.
@@ -563,28 +571,29 @@ Sayeth routes dialog to different voices based on who is speaking:
 
 ### Character-to-Gender Mapping
 
-For Neverwinter Nights, BG:EE, BG2:EE and Fallout 1, Sayeth reads every character's gender from the installed game when you press **Start** (well under a second, in the background):
+For Neverwinter Nights, BG:EE, BG2:EE, IWD:EE and Fallout 1 and 2, Sayeth reads every character's gender from the installed game when you press **Start** (well under a second, in the background):
 
 | Game | Read from |
 |------|-----------|
-| BG:EE, BG2:EE | Creature files in the game archives, `override/` (mods) and expansions such as Siege of Dragonspear; names in every installed language |
+| BG:EE, BG2:EE, IWD:EE | Creature files in the game archives, `override/` (mods) and expansions such as Siege of Dragonspear; names in every installed language |
 | Neverwinter Nights | Creatures in the campaigns, bundled modules and your own `modules/*.mod`; names in every installed language, including fan translations |
-| Fallout 1 | Character prototypes in `master.dat`, or loose ones in `data/proto/critters` |
+| Fallout 1 and 2 | Character prototypes in `master.dat` and Fallout 2's `patch*.dat`, or loose ones in `data/proto/critters` |
 
 The game is found through Steam, or from its process once it runs, so copies from other stores work after you start the game.
 
-Fallout 1 shows no speaker names; Sayeth reads from the game's memory which character is being talked to, so every character has the right voice and no dictionary is needed. Talking computers are scenery without a gender and use the Male voice.
+The Fallout games show no speaker names; Sayeth reads from the game's memory which character is being talked to, so every character has the right voice and no dictionary is needed. Talking computers are scenery without a gender and use the Male voice.
 
 Morrowind works the same way: the open dialogue window points at the speaker, whose record says whether they are female. This includes characters added by mods. Creatures that talk have no gender and use the Male voice.
 
 In the other games, the voice for a speaker is the first match of:
 
-1. An exact name in the dictionary file (`dictionaries/voices-nwn1.json`, `voices-bgee.json`, `voices-bg2ee.json`)
-2. An exact name in the game files
-3. A partial, whole-word name: "Lady Aribeth" matches "Aribeth", "Nasher" matches "Lord Nasher"
-4. The Male voice
+1. An exact name in the dictionary file (`dictionaries/voices-nwn1.json`, `voices-bgee.json`, `voices-bg2ee.json`; `voices-iwdee.json` can be added)
+2. BG:EE, BG2:EE and IWD:EE dialogues: the gender of the very character you are talking to, read from the game's memory
+3. An exact name in the game files
+4. A partial, whole-word name: "Lady Aribeth" matches "Aribeth", "Nasher" matches "Lord Nasher"
+5. The Male voice
 
-Names shared by characters of both genders ("Guard") use the more common one. To correct a character, add it to the dictionary file, which always wins:
+Where only the name is known, names shared by characters of both genders ("Guard") use the more common one. To correct a character, add it to the dictionary file, which always wins:
 
 ```json
 {
@@ -742,7 +751,7 @@ The host uses the engine and game from your saved config; both can be overridden
 # Engine: --sapi, --piper, --kokoro, --supertonic, or --qwen3
 dotnet run --project src/Sayeth.Host -- --piper
 
-# Game: NWN1, BG:EE, BG2:EE, Morrowind, or Fallout1
+# Game: NWN1, BG:EE, BG2:EE, IWD:EE, Morrowind, Fallout1, or Fallout2
 dotnet run --project src/Sayeth.Host -- --supertonic --game Morrowind
 ```
 
@@ -902,7 +911,18 @@ public class YourGameAdapter : IGameAdapter, IDisposable
 5. Add voice map: `dictionaries/voices-yourgame.json`
 6. Register the game in `GameAdapterFactory` (`src/Sayeth.Runtime`): add its key and display name to `Games` and a construction case to `Create`. Both the WPF app and the console host select adapters through this factory, so one registration covers both.
 
-The adapter is responsible for producing `ITextEvent` objects. Everything downstream (text pipeline, TTS engine, voice routing) works automatically. If your game exposes text only in process memory (no log file), derive your watcher from `ProcessMemoryWatcher` in Core — it provides the poll loop, process-handle lifecycle, and candidate-region scanning; you supply the byte-signature extraction (see the BG:EE and Morrowind watchers).
+The adapter is responsible for producing `ITextEvent` objects. Everything downstream (text pipeline, TTS engine, voice routing) works automatically.
+
+### Finding a game's dialogue
+
+What the existing adapters taught us, in order of preference:
+
+1. **Take the text from where the game shows it.** A log file or mod API is best (NWN1). Otherwise read the dialogue window, reply buffer or interface variable the game itself uses (Morrowind, Fallout, BG:EE); a reverse-engineering or script-extender project for the game often documents it. Don't scan memory for text that looks like dialogue: earlier versions did, and found leftovers and binary junk, and couldn't tell a repeat from an old copy.
+2. **Recognise a new line by an event, not by its text.** Characters repeat themselves. Use something the game changes per reply: a new window element (Morrowind), a reply counter (Fallout), a new log line (NWN1, BG:EE). Also find out what marks the start and end of a conversation.
+3. **Identify the speaker by reference, not by name.** Follow the game's pointer or id to the character's record and read the gender there; this works in every language. If only a name is available, read the names from the game's files in every installed language (NWN1). Name dictionaries are for corrections.
+4. **Decode text with the selected language.** Older games store text in a Windows code page: use `WindowsCodePage.For(language)`, never a fixed encoding. Avoid filters that depend on English words.
+5. **Refuse what you don't recognise.** Check the game's build or the type tags of its objects, so that an unknown version gives silence rather than nonsense.
+6. **Confirm in the running game**, including the same line twice, the same character twice, and a non-English version if there is one.
 
 ---
 
@@ -946,13 +966,13 @@ Finally, register the engine in `TtsEngineFactory` (`src/Sayeth.Runtime`): add i
 
 ## Testing
 
-The project has 438 tests across seven test projects:
+The project has 447 tests across seven test projects:
 
 ```bash
 dotnet test
 ```
 
-### Sayeth.Core.Tests (203 tests)
+### Sayeth.Core.Tests (204 tests)
 
 - **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, FromJsonFile, edge cases
 - **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, speaking-role tracking, concurrent access, disposal
@@ -975,12 +995,14 @@ dotnet test
 - **Nwn1LineDecoderTests** — UTF-8 / code page detection per line and language
 - **Nwn1AdapterTests** — pipeline processing of segments, encoding detection, voice map loading, config defaults
 
-### Sayeth.Games.BGEE.Tests (43 tests)
+### Sayeth.Games.BGEE.Tests (50 tests)
 
-- **BgeeAdapterParseTests** — color-coded dialog parsing, semantic text colors, mechanical-line filtering, configurable GameName (BG:EE / BG2:EE)
-- **BgeeAdapterOrchestrationTests** — color→type→voice routing, journal/player-choice toggles, baseline suppression, segment batching
-- **BgeeLineTrackerTests** — cross-copy de-duplication, history alignment, echo suppression
-- **InfinityCharactersTests** — genders from archives, override files and expansion zips, in every language
+- **InfinityDialogReaderTests** — conversations with repeats against a miniature of the game's memory, moved variables, the speaker's gender
+- **InfinityLineTests** — dialogue, replies, remarks, journal and messages told apart in any language
+- **InfinityLogTrackerTests** — repeated lines, a full log, a cleared log
+- **InfinityEngineTests** — finding the game's variables in an unknown build
+- **BgeeAdapterOrchestrationTests** — voice routing, journal/player-choice toggles, remarks the game has recorded, segment batching
+- **InfinityCharactersTests** — genders and recorded texts from archives, override files and expansion zips, in every language
 - **BgeeConfigTests** — defaults, configurable GameName
 
 ### Sayeth.Games.Morrowind.Tests (30 tests)
@@ -991,18 +1013,18 @@ dotnet test
 - **MorrowindDialogReaderTests** — replies, gender and placeholders from simulated game memory
 - **MorrowindConfigTests** — default values
 
-### Sayeth.Games.Fallout1.Tests (34 tests)
+### Sayeth.Games.Fallout.Tests (36 tests)
 
-- **FalloutDialogTrackerTests** — change-detection (new/changed/duplicate lines), baseline priming and suppression, rejection of empty/garbage reads, no-repeat across a transient garbage read, trimming
-- **Fallout1AdapterOrchestrationTests** — event emission with configured voice, pipeline processing, empty-text suppression
-- **Fallout1ConfigTests** — default process names, supported builds, voice
-- **FalloutBuildCheckTests** — PE timestamp parsing, refusal of unsupported builds, reading the speaker
-- **FalloutCharactersTests** — archive reading, decompression, genders, loose-file overrides
+- **FalloutDialogTrackerTests** — repeated replies, repeated greetings in a new conversation, "Tell me about" answers, lines on screen or left over at attach, rejection of empty/garbage text, trimming
+- **FalloutAdapterOrchestrationTests** — event emission with configured voice, pipeline processing, empty-text suppression
+- **FalloutConfigTests** — default process names, supported builds, voice
+- **FalloutBuildCheckTests** — PE timestamp parsing, refusal of unsupported builds, reading the reply (Cyrillic) and its speaker
+- **FalloutCharactersTests** — archives of both games, decompression, genders, patches and loose-file overrides
 
-### Sayeth.Runtime.Tests (23 tests)
+### Sayeth.Runtime.Tests (22 tests)
 
 - **TtsEngineFactoryTests** — default-voice heuristics per engine, Piper-not-installed failure
-- **GameAdapterFactoryTests** — adapter selection by key, BG:EE/BG2:EE naming, display names
+- **GameAdapterFactoryTests** — adapter selection by key, Enhanced Edition naming, display names
 - **PiperCatalogTests** — installed-marker handling, models required by the voice roles
 - **KokoroModelManagerTests** — model lookup, legacy locations
 
@@ -1035,7 +1057,7 @@ dotnet test
 ## Known Limitations
 
 - **Windows only** — SAPI requires Windows. Piper core is cross-platform, but the app targets `net10.0-windows`.
-- **NWN1 + experimental BG:EE / BG2:EE** — Neverwinter Nights: Enhanced Edition is fully supported. Baldur's Gate: Enhanced Edition and Baldur's Gate II: Enhanced Edition support is experimental: dialog is read directly from the game's process memory (no mod required). Both share the same Infinity Engine, message-window memory format, and `Baldur.exe` process, so a single adapter serves both — selected via the **Game** dropdown. Combat-line filtering is tuned for English. The architecture supports adding more games via new adapter projects.
+- **Experimental games** — Neverwinter Nights: Enhanced Edition is fully supported. The other games are read from their process memory (no mod required). BG:EE, BG2:EE and IWD:EE need a 64-bit version of the game; 2.7.3 is the one that was checked, and Icewind Dale has not been tried in a running game yet. Remarks outside dialogues that the game has a recording of are left to the game; recorded lines inside dialogues are still read.
 - **SAPI skips foreign text silently** — if you play in Ukranian but only have English SAPI voices, the engine silently skips Cyrillic text. Install Ukranian voice packs from Windows Settings, or use Piper with a Ukranian model.
 - **Piper latency** — neural inference takes ~200-500ms per utterance depending on text length and model quality. SAPI is near-instant.
 - **Qwen3 GPU support** — the GPU path uses Vulkan, which needs a GPU whose driver supports Vulkan (most NVIDIA, AMD and Intel GPUs); without one Qwen3 runs on the CPU. Only an NVIDIA GPU has been tested so far. A CUDA backend can be added (`build-release.ps1 -QwenCuda`) but only loads where NVIDIA's cuBLAS libraries (~500MB) are installed, and was not faster than Vulkan.
@@ -1045,17 +1067,38 @@ dotnet test
 
 ## License
 
-Sayeth is open source. Third-party licenses are in the `LICENSES/` directory:
+Sayeth is freeware: free to use, but not open source. You may not sell, redistribute or modify it; see [LICENSE.txt](LICENSE.txt) for the terms.
+
+Third-party components keep their own licenses, collected in the `LICENSES/` directory. Builds copy `LICENSE.txt` and `LICENSES/` next to the executable; keep them in anything you distribute.
+
+**Shipped with Sayeth**
+
+| Component | License |
+|-----------|---------|
+| eSpeak NG 1.52.0 (separate program used by Kokoro) | GPL 3.0 or later, [source](LICENSES/eSpeakNG-SOURCE.txt) |
+| KokoroSharp | MIT |
+| Kokoro voices | Apache 2.0 |
+| PiperSharp | MIT |
+| Supertonic (code) | MIT |
+| qwentts.cpp | MIT |
+| ggml | MIT |
+| ONNX Runtime | MIT |
+| NAudio | MIT |
+| NumSharp | Apache 2.0 |
+| Newtonsoft.Json | MIT |
+| SharpCompress | MIT |
+| OpenTK | MIT |
+| .NET, WPF, System.Speech, System.Numerics.Tensors | MIT |
+| Fixel font | SIL Open Font License 1.1 |
+
+**Downloaded on request**
 
 | Component | License |
 |-----------|---------|
 | Kokoro TTS model | Apache 2.0 |
-| KokoroSharp | MIT |
-| Piper TTS | MIT |
-| PiperSharp | MIT |
-| Supertonic (code) | MIT |
-| Supertonic 3 model weights | BigScience OpenRAIL-M |
+| Piper TTS | MIT (its package includes eSpeak NG, GPL 3.0 or later) |
+| Piper voices | Varies per voice; see its model card |
+| Supertonic 3 model weights | BigScience OpenRAIL-M (has use restrictions) |
 | Qwen3-TTS model weights | Apache 2.0 |
-| qwentts.cpp | MIT |
-| ggml | MIT |
-| Fixel font | SIL Open Font License 1.1 |
+
+When adding or updating a dependency, update its file in `LICENSES/` and these tables.

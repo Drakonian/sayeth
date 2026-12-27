@@ -413,43 +413,16 @@
                             </StackPanel>
                         </GroupBox>
 
-                        <GroupBox Header="Baldur's Gate Settings"
-                                  Visibility="{Binding IsBgee, Converter={StaticResource BoolToVis}}">
+                        <GroupBox Header="Enhanced Edition Settings"
+                                  Visibility="{Binding IsInfinityEngine, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="132"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Label Content="Player name"/>
-                                    <TextBox Grid.Column="1" Text="{Binding BgeePlayerName}" AutomationProperties.Name="Player name"
-                                             ToolTip="Your character's name as it appears in dialogues — used to recognize your own phrases"/>
-                                </Grid>
                                 <CheckBox Content="Read my character's phrases (off = skip them)"
-                                          IsChecked="{Binding ReadPlayerChoices}" Margin="0,14,0,0"
+                                          IsChecked="{Binding ReadPlayerChoices}"
                                           ToolTip="When unchecked, your own dialog choices are not read aloud"/>
                                 <TextBlock Style="{StaticResource NoteText}" Margin="0,12,0,0"
-                                           Text="Baldur's Gate dialog is read directly from the game's memory — start the game and press Start. No mod or game path is required."/>
-                            </StackPanel>
-                        </GroupBox>
-
-                        <GroupBox Header="Baldur's Gate II Settings"
-                                  Visibility="{Binding IsBg2ee, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="132"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Label Content="Player name"/>
-                                    <TextBox Grid.Column="1" Text="{Binding Bg2eePlayerName}" AutomationProperties.Name="Player name"
-                                             ToolTip="Your character's name as it appears in dialogues — used to recognize your own phrases"/>
-                                </Grid>
-                                <CheckBox Content="Read my character's phrases (off = skip them)"
-                                          IsChecked="{Binding ReadPlayerChoices}" Margin="0,14,0,0"
-                                          ToolTip="When unchecked, your own dialog choices are not read aloud"/>
-                                <TextBlock Style="{StaticResource NoteText}" Margin="0,12,0,0"
-                                           Text="Baldur's Gate II dialog is read directly from the game's memory — start the game and press Start. No mod or game path is required."/>
+                                           Text="Dialog is read directly from the game's memory — start the game and press Start. No mod or game path is required."/>
+                                <TextBlock Style="{StaticResource NoteText}" Margin="0,6,0,0"
+                                           Text="Each character gets the male or female voice from the game's own data. Remarks the game has a recording of, such as answers to orders, are left to the game."/>
                             </StackPanel>
                         </GroupBox>
 
@@ -464,9 +437,9 @@
                         </GroupBox>
 
                         <GroupBox Header="Fallout Settings"
-                                  Visibility="{Binding IsFallout1, Converter={StaticResource BoolToVis}}">
+                                  Visibility="{Binding IsFallout, Converter={StaticResource BoolToVis}}">
                             <TextBlock Style="{StaticResource NoteText}"
-                                       Text="Fallout dialog is read directly from the game's memory — start Fallout and press Start. Each character gets the male or female voice from the game's own data. No mod or game path is required."/>
+                                       Text="Dialog is read directly from the game's memory — start the game and press Start. Each character gets the male or female voice from the game's own data. No mod or game path is required."/>
                         </GroupBox>
                     </StackPanel>
                 </ScrollViewer>

@@ -1,0 +1,73 @@
+Sayeth Freeware License
+Version 1.0
+
+Copyright (c) 2026 Volodymyr Dvernytskyi. All rights reserved.
+
+"Sayeth" means the Sayeth application and the files distributed with it,
+except the third-party components described in section 4. By installing or
+using Sayeth you agree to these terms.
+
+1. What you may do
+
+   You may download, install and use Sayeth free of charge, on any number of
+   computers. You may record, stream and publish gameplay in which Sayeth is
+   heard, including monetized content, as far as the terms of the game and of
+   the voice you use allow it.
+
+2. What you may not do
+
+   Without prior written permission from the copyright holder you may not:
+
+   a) sell, rent or sublicense Sayeth, or charge for access to it;
+   b) redistribute Sayeth, re-upload it, or bundle it with other software
+      (please link to the official download page instead);
+   c) modify Sayeth, or create or distribute works based on it;
+   d) decompile, disassemble or otherwise reverse engineer Sayeth, except
+      where the law allows this regardless of these terms;
+   e) remove or change copyright and license notices;
+   f) use the Sayeth name or logo for another product, or present Sayeth as
+      your own work.
+
+3. Ownership
+
+   Sayeth is licensed, not sold. All rights not expressly granted here remain
+   with the copyright holder.
+
+4. Third-party components
+
+   Sayeth is distributed with, and can download at your request, software,
+   voices and models made by others. They are covered by their own licenses,
+   not by this one; see the LICENSES folder. Nothing in this license limits
+   the rights those licenses give you, including your rights under the GNU
+   General Public License to copy, modify and redistribute eSpeak NG, and to
+   reverse engineer a component where its license permits it.
+
+   Some voices and models restrict how they may be used. In particular, if
+   you use the Supertonic model you must follow the use restrictions in
+   LICENSES/Supertonic-Model-OpenRAIL-M.txt, and each Piper voice has its own
+   license, stated in its model card.
+
+5. Games
+
+   Sayeth is an independent project. It is not affiliated with or endorsed by
+   the developers or publishers of the games it supports. Game names are
+   trademarks of their respective owners. You are responsible for following
+   the terms of the games you use it with.
+
+6. No warranty
+
+   SAYETH IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+
+7. Limitation of liability
+
+   TO THE EXTENT PERMITTED BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY
+   CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM SAYETH OR ITS USE. Nothing
+   in these terms excludes liability or consumer rights that cannot be
+   excluded by law.
+
+8. Termination
+
+   This license ends automatically if you break its terms. You must then stop
+   using Sayeth and delete your copies.

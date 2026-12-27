@@ -41,9 +41,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sayeth.Runtime", "src\Sayet
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sayeth.Runtime.Tests", "tests\Sayeth.Runtime.Tests\Sayeth.Runtime.Tests.csproj", "{75243F92-EEBA-4827-BFF7-07494A16FEB4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sayeth.Games.Fallout1", "src\Sayeth.Games.Fallout1\Sayeth.Games.Fallout1.csproj", "{EF0FD4AD-44AF-441C-8C78-2A345BDC6281}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sayeth.Games.Fallout", "src\Sayeth.Games.Fallout\Sayeth.Games.Fallout.csproj", "{EF0FD4AD-44AF-441C-8C78-2A345BDC6281}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sayeth.Games.Fallout1.Tests", "tests\Sayeth.Games.Fallout1.Tests\Sayeth.Games.Fallout1.Tests.csproj", "{A338DFEC-72D6-4F23-8BF4-7D28E47630FF}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sayeth.Games.Fallout.Tests", "tests\Sayeth.Games.Fallout.Tests\Sayeth.Games.Fallout.Tests.csproj", "{A338DFEC-72D6-4F23-8BF4-7D28E47630FF}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sayeth.TTS.Qwen3", "src\Sayeth.TTS.Qwen3\Sayeth.TTS.Qwen3.csproj", "{D06961D3-1061-4555-9C4E-D7E1E7F8E485}"
 EndProject

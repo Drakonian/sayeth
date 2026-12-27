@@ -56,7 +56,7 @@ dotnet test tests/Sayeth.Games.NWN1.Tests
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 ```
 
-**Test counts:** 435 total (203 Core + 97 NWN1 + 43 BGEE + 30 Morrowind + 34 Fallout1 + 22 Runtime + 6 App)
+**Test counts:** 447 total (204 Core + 97 NWN1 + 50 BGEE + 30 Morrowind + 36 Fallout + 22 Runtime + 8 App)
 
 ## Publish
 
@@ -72,6 +72,8 @@ dotnet publish src/Sayeth.Host -c Release -r win-x64 --self-contained -p:Publish
 ```
 
 Published output: `src/Sayeth.App/bin/Release/net10.0-windows/win-x64/publish/`
+
+The output includes `LICENSE.txt` and `LICENSES/` (see `src/Directory.Build.targets`). Distribute the whole folder, not just the executable: the third-party licenses require their notices to go with it.
 
 ---
 
@@ -89,21 +91,21 @@ Sayeth.sln
 |   |-- Sayeth.TTS.Supertonic    net10.0            Supertonic neural TTS provider
 |   |-- Sayeth.TTS.Qwen3         net10.0            Qwen3-TTS provider (qwentts.cpp via P/Invoke)
 |   |-- Sayeth.Games.NWN1        net10.0            Neverwinter Nights 1 EE adapter
-|   |-- Sayeth.Games.BGEE        net10.0            Infinity Engine EE adapter — BG:EE + BG2:EE (experimental)
+|   |-- Sayeth.Games.BGEE        net10.0            Infinity Engine EE adapter — BG:EE, BG2:EE, IWD:EE (experimental)
 |   |-- Sayeth.Games.Morrowind   net10.0            Morrowind adapter (process-memory dialogue reader, experimental)
-|   |-- Sayeth.Games.Fallout1     net10.0            Fallout 1 adapter (fixed-address process-memory reader, experimental)
+|   |-- Sayeth.Games.Fallout      net10.0            Fallout 1 and 2 adapter (fixed-address process-memory reader, experimental)
 |   |-- Sayeth.Runtime           net10.0-windows    Composition layer: engine/adapter factories shared by App and Host
 |   |-- Sayeth.Host              net10.0-windows    Console host app
 |   |-- Sayeth.App               net10.0-windows    WPF settings UI app
 |
 |-- tests/
-|   |-- Sayeth.Core.Tests        net10.0            203 tests (pipeline, speaker voices, TtsManager, playback host, streaming, config, engines, Qwen3 native layout)
+|   |-- Sayeth.Core.Tests        net10.0            204 tests (pipeline, speaker voices, TtsManager, playback host, streaming, config, engines, Qwen3 native layout)
 |   |-- Sayeth.Games.NWN1.Tests  net10.0            97 tests (game-file genders, parser, watcher, combat filter, segments, adapter)
-|   |-- Sayeth.Games.BGEE.Tests  net10.0            43 tests (game-file genders, config, line tracker, adapter orchestration, mechanical filter)
+|   |-- Sayeth.Games.BGEE.Tests  net10.0            50 tests (game files, message log, line kinds, speaker gender, adapter orchestration)
 |   |-- Sayeth.Games.Morrowind.Tests  net10.0       30 tests (config, dialogue window, repeated replies, placeholders, speaker gender, orchestration, fragment rejection)
-|   |-- Sayeth.Games.Fallout1.Tests   net10.0       34 tests (config, build check, character genders, dialogue tracker change-detection, orchestration)
+|   |-- Sayeth.Games.Fallout.Tests    net10.0       36 tests (config, build check, character genders, repeated replies, orchestration)
 |   |-- Sayeth.Runtime.Tests     net10.0-windows    22 tests (factories, voice heuristics, Piper catalog, Kokoro model lookup)
-|   |-- Sayeth.App.Tests         net10.0-windows    6 tests (MainViewModel)
+|   |-- Sayeth.App.Tests         net10.0-windows    8 tests (MainViewModel)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
@@ -218,6 +220,18 @@ Dual strategy:
 
 File opened with `FileShare.ReadWrite` so NWN1 can keep writing. Seeks to end on start (only reads new lines). Detects file truncation (new game session) and resets. A change notification waits 100ms before reading, so a burst of writes arrives as one batch and is spoken as one sequence.
 
+### Memory Reading (BG:EE, BG2:EE, IWD:EE)
+
+The Enhanced Editions run their interface on Lua 5.2, and every line the game displays is appended to a Lua list, `combatLog`. `LuaReader` walks from the Lua state to that global, which takes a few dozen small reads per 100ms poll.
+
+- **Finding it.** Only the code that assigns the global `worldMessageBoxText` loads the Lua state's pointer right before that name, so `InfinityEngine` finds the pointer in any 64-bit build without knowing addresses.
+- **New lines.** `InfinityLogTracker` goes by a line's place in the list, so repeats are spoken. A full log (256 lines plus ten) drops its eleventh line for each new one.
+- **What a line is.** The engine colours text by meaning, whatever the language: `d7c8a0` replies and remarks, `ffb4b4` scripted lines, `96c8ff` journal, `bed7d7` dialogue as well as combat messages. Those last two are told apart by `worldNPCDialogText`, the dialogue window's text, which starts with the character's line and gets messages appended. A `d7c8a0` line is the player's reply while that window is open.
+- **Recorded remarks.** `dialog.tlk` names a sound for each text that has one. Remarks with a sound are played by the game and not spoken again.
+- **Speaker gender.** The world screen's current dialogue holds the talking character's id, which leads to the creature and its gender. Offsets come from the EEex project's documentation; the creature must carry the same id and name, or the game files decide by name.
+
+An earlier version scanned all memory for copies of the message window. The many copies it had to reconcile were strings Lua had discarded.
+
 ### Memory Reading (Morrowind)
 
 Morrowind writes no conversation log (only the quest journal), so dialogue is read from the open dialogue window in the live `Morrowind.exe`. `MorrowindDialogReader` walks the UI tree from the main menu root to the `MenuDialog` window and collects the text of its `MenuDialog_hyper` elements, one per reply. Addresses and layouts come from the MWSE project's documentation of the final `Morrowind.exe` (Steam's executable is encrypted on disk, so they can only be checked in a running game).
@@ -229,32 +243,48 @@ Morrowind writes no conversation log (only the quest journal), so dialogue is re
 
 An earlier version searched all memory for `@topic#` markup instead. It spoke binary data and loading-screen tips that happened to match, skipped replies without a link, and could not tell a repeated reply from a leftover copy.
 
-### Memory Reading (Fallout 1)
+### Memory Reading (Fallout 1 and 2)
 
-Fallout 1 writes no dialogue log (its `.MSG` text is packed in `MASTER.DAT`), so the
+The games write no dialogue log (its `.MSG` text is packed in `MASTER.DAT`), so the
 on-screen line is read from the live process. Unlike Morrowind, the engine hands us a
 **fixed address**: it copies the current NPC reply, null-terminated, into a static
 buffer in the executable image at a constant module RVA (`0x18DAF8` for the Steam +
 Hi-Res Patch 4.1.8 build, `falloutwHR.exe`, image base `0x400000` → absolute
-`0x58DAF8`). `FalloutMemoryReader` reads `base + RVA` each ~120ms poll (one
-`ReadProcessMemory`, no scanning); `FalloutDialogTracker` speaks a line only when the
-buffer changes, so a re-read of the same line — or a transient garbage read — is
-ignored. The value resident at attach is the baseline (already on screen) and primes
-the tracker without being spoken; a game restart re-baselines via the reader's attach
-counter.
+`0x58DAF8`). `FalloutMemoryReader` reads it each ~120ms poll, in the code page of the
+selected language.
+
+**New replies.** Two more fixed values tell when a line is new, even if its text repeats:
+
+- `curReviewSlot` counts the replies of the conversation (up to 80; after that only changed
+  text is noticed).
+- `gReplyWin`, the reply window's handle, is -1 outside conversations. It matters because the
+  counter restarts per conversation, so greeting the same person twice can show the same
+  count and text. It stays open while bartering.
+
+"Tell me about" answers overwrite the text without being counted, so changed text counts as
+new too; asking about the same thing twice in a row is therefore spoken once. The line on
+screen when Sayeth attaches is not spoken.
 
 The Hi-Res Patch injects through `DDRAW.dll` but does not rebase the EXE, so the RVA is
 stable for this build; the reader resolves the module base at runtime regardless.
 
 Addresses differ between builds, so `FalloutBuild` lists them per build, keyed by the PE
 header's TimeDateStamp; the reader refuses any other build, whose memory there holds
-unrelated data. Known: the Hi-Res Patch 4.1.8 build and the `FALLOUTW.EXE` Steam ships.
+unrelated data. Known: the Hi-Res Patch 4.1.8 build and the `FALLOUTW.EXE` Steam ships, and
+Fallout 2 US 1.02d.
+
+**Fallout 2** keeps the same values under the same names, documented by fallout2-re for the
+very executable Steam ships. Its Hi-Res Patch changes 38 bytes of that file and moves
+nothing, so `fallout2.exe` and `fallout2HR.exe` are one build here. The prototype files are
+the same too; only the archive format differs. There is no "Tell me about", and the reply
+window also stays open on the party control screens.
 
 **Speaker gender.** The engine's `dialog_target` pointer (named in fallout1-re, which was
 made from Steam's `FALLOUTW.EXE`) holds the object being talked to; its prototype id is at
 `+0x64`. `FalloutCharacters` maps ids to the gender stat (offset `0xB8` of each `.PRO`) read
 from `master.dat`. To add a build, find `dialog_target` as the fifth of six consecutive
 dwords initialised to `0, -1, 0, 0, 0, -1`, with ~20 code references; the reply buffer has 11.
+`curReviewSlot` and `gReplyWin` follow it at `+0x180` and `+0x188`, with 16 references each.
 
 ### Mixed Dialog/Narration
 
