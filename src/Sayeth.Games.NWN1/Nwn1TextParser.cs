@@ -161,38 +161,8 @@ public partial class Nwn1TextParser
     /// unquoted text uses the narrator voice.
     /// Example: "I know" she smiles "so what?" → 3 segments
     /// </summary>
-    public static List<TextSegment> SplitSegments(string text, VoiceType characterVoice)
-    {
-        var segments = new List<TextSegment>();
-        var matches = QuotedSpeechRegex().Matches(text);
-
-        if (matches.Count == 0)
-            return [new TextSegment(text, characterVoice)];
-
-        int pos = 0;
-        foreach (Match match in matches)
-        {
-            // Unquoted text before this match → narrator
-            if (match.Index > pos)
-            {
-                var narration = text[pos..match.Index].Trim();
-                if (narration.Length > 0)
-                    segments.Add(new TextSegment(narration, VoiceType.Narrator));
-            }
-
-            // Quoted text → character voice
-            segments.Add(new TextSegment(match.Groups[1].Value, characterVoice));
-            pos = match.Index + match.Length;
-        }
-
-        // Trailing unquoted text → narrator
-        if (pos < text.Length)
-        {
-            var trailing = text[pos..].Trim();
-            if (trailing.Length > 0)
-                segments.Add(new TextSegment(trailing, VoiceType.Narrator));
-        }
-
-        return segments;
-    }
+    public static List<TextSegment> SplitSegments(string text, VoiceType characterVoice) =>
+        QuotedSpeechRegex().IsMatch(text)
+            ? MarkedText.Split(text, QuotedSpeechRegex(), inside: characterVoice, outside: VoiceType.Narrator)
+            : [new TextSegment(text, characterVoice)];
 }

@@ -4,7 +4,7 @@ A local-first, game-agnostic Text-to-Speech engine for video games. Everything r
 
 Sayeth reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro, Supertonic, Qwen3-TTS). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
 
-Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition**, **Baldur's Gate II: Enhanced Edition** and **Icewind Dale: Enhanced Edition** (dialog read from the message log in game memory — same Infinity Engine, one shared adapter), **The Elder Scrolls III: Morrowind** (dialog read from its dialogue window in game memory), and **Fallout** and **Fallout 2** (dialog read from a fixed engine buffer in game memory), and a plugin architecture designed for adding more games.
+Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition**, **Baldur's Gate II: Enhanced Edition**, **Icewind Dale: Enhanced Edition** and **Planescape: Torment: Enhanced Edition** (dialog read from the interface's own data in game memory — same Infinity Engine, one shared adapter), **The Elder Scrolls III: Morrowind** (dialog read from its dialogue window in game memory), and **Fallout** and **Fallout 2** (dialog read from a fixed engine buffer in game memory), and a plugin architecture designed for adding more games.
 
 ---
 
@@ -159,10 +159,12 @@ Sayeth.sln
 |   |   |-- Nwn1TextParser.cs        Log line parser with combat filtering
 |   |   |-- Nwn1Config.cs            NWN-specific settings
 |   |
-|   |-- Sayeth.Games.BGEE/        Infinity Engine EE adapter — BG:EE, BG2:EE, IWD:EE (net10.0, experimental)
+|   |-- Sayeth.Games.BGEE/        Infinity Engine EE adapter — BG:EE, BG2:EE, IWD:EE, PST:EE (net10.0, experimental)
 |   |   |-- BgeeAdapter.cs           IGameAdapter implementation (GameName from config)
 |   |   |-- InfinityDialogWatcher.cs Poll loop
 |   |   |-- InfinityDialogReader.cs  New lines of the message log, and who says them
+|   |   |-- TormentDialogReader.cs   The same for Planescape's conversation list
+|   |   |-- TormentText.cs           Speech and description in Planescape's text
 |   |   |-- InfinityLine.cs          What kind of line it is: dialogue, reply, remark, message
 |   |   |-- InfinityLogTracker.cs    Which lines are new
 |   |   |-- InfinitySpeaker.cs       Gender of the character talking
@@ -546,7 +548,7 @@ With `auto` (the default, and what changing the language selects) each log line 
 
 The encoding can be overridden manually.
 
-Morrowind and Fallout text is always read in the code page of the selected language, so select the language the game itself is in.
+Morrowind and Fallout text is always read in the code page of the selected language, so select the language the game itself is in. The same goes for Planescape: Torment, whose Ukrainian translation marks speech differently from the others.
 
 ### 2. Piper Model Filtering
 
@@ -571,11 +573,11 @@ Sayeth routes dialog to different voices based on who is speaking:
 
 ### Character-to-Gender Mapping
 
-For Neverwinter Nights, BG:EE, BG2:EE, IWD:EE and Fallout 1 and 2, Sayeth reads every character's gender from the installed game when you press **Start** (well under a second, in the background):
+For Neverwinter Nights, BG:EE, BG2:EE, IWD:EE, PST:EE and Fallout 1 and 2, Sayeth reads every character's gender from the installed game when you press **Start** (well under a second, in the background):
 
 | Game | Read from |
 |------|-----------|
-| BG:EE, BG2:EE, IWD:EE | Creature files in the game archives, `override/` (mods) and expansions such as Siege of Dragonspear; names in every installed language |
+| BG:EE, BG2:EE, IWD:EE, PST:EE | Creature files in the game archives, `override/` (mods) and expansions such as Siege of Dragonspear; names in every installed language |
 | Neverwinter Nights | Creatures in the campaigns, bundled modules and your own `modules/*.mod`; names in every installed language, including fan translations |
 | Fallout 1 and 2 | Character prototypes in `master.dat` and Fallout 2's `patch*.dat`, or loose ones in `data/proto/critters` |
 
@@ -587,8 +589,8 @@ Morrowind works the same way: the open dialogue window points at the speaker, wh
 
 In the other games, the voice for a speaker is the first match of:
 
-1. An exact name in the dictionary file (`dictionaries/voices-nwn1.json`, `voices-bgee.json`, `voices-bg2ee.json`; `voices-iwdee.json` can be added)
-2. BG:EE, BG2:EE and IWD:EE dialogues: the gender of the very character you are talking to, read from the game's memory
+1. An exact name in the dictionary file (`dictionaries/voices-nwn1.json`, `voices-bgee.json`, `voices-bg2ee.json`; `voices-iwdee.json` and `voices-pstee.json` can be added)
+2. BG:EE, BG2:EE, IWD:EE and PST:EE dialogues: the gender of the very character you are talking to, read from the game's memory
 3. An exact name in the game files
 4. A partial, whole-word name: "Lady Aribeth" matches "Aribeth", "Nasher" matches "Lord Nasher"
 5. The Male voice
@@ -751,7 +753,7 @@ The host uses the engine and game from your saved config; both can be overridden
 # Engine: --sapi, --piper, --kokoro, --supertonic, or --qwen3
 dotnet run --project src/Sayeth.Host -- --piper
 
-# Game: NWN1, BG:EE, BG2:EE, IWD:EE, Morrowind, Fallout1, or Fallout2
+# Game: NWN1, BG:EE, BG2:EE, IWD:EE, PST:EE, Morrowind, Fallout1, or Fallout2
 dotnet run --project src/Sayeth.Host -- --supertonic --game Morrowind
 ```
 
@@ -966,7 +968,7 @@ Finally, register the engine in `TtsEngineFactory` (`src/Sayeth.Runtime`): add i
 
 ## Testing
 
-The project has 447 tests across seven test projects:
+The project has 471 tests across seven test projects:
 
 ```bash
 dotnet test
@@ -995,10 +997,12 @@ dotnet test
 - **Nwn1LineDecoderTests** — UTF-8 / code page detection per line and language
 - **Nwn1AdapterTests** — pipeline processing of segments, encoding detection, voice map loading, config defaults
 
-### Sayeth.Games.BGEE.Tests (50 tests)
+### Sayeth.Games.BGEE.Tests (74 tests)
 
 - **InfinityDialogReaderTests** — conversations with repeats against a miniature of the game's memory, moved variables, the speaker's gender
 - **InfinityLineTests** — dialogue, replies, remarks, journal and messages told apart in any language
+- **TormentDialogReaderTests** — Planescape's conversation with repeats, without the replies on offer
+- **TormentTextTests** — speech and description told apart, in every language's style and for characters who speak without quotes
 - **InfinityLogTrackerTests** — repeated lines, a full log, a cleared log
 - **InfinityEngineTests** — finding the game's variables in an unknown build
 - **BgeeAdapterOrchestrationTests** — voice routing, journal/player-choice toggles, remarks the game has recorded, segment batching
@@ -1057,7 +1061,7 @@ dotnet test
 ## Known Limitations
 
 - **Windows only** — SAPI requires Windows. Piper core is cross-platform, but the app targets `net10.0-windows`.
-- **Experimental games** — Neverwinter Nights: Enhanced Edition is fully supported. The other games are read from their process memory (no mod required). BG:EE, BG2:EE and IWD:EE need a 64-bit version of the game; 2.7.3 is the one that was checked, and Icewind Dale has not been tried in a running game yet. Remarks outside dialogues that the game has a recording of are left to the game; recorded lines inside dialogues are still read.
+- **Experimental games** — Neverwinter Nights: Enhanced Edition is fully supported. The other games are read from their process memory (no mod required). BG:EE, BG2:EE, IWD:EE and PST:EE need a 64-bit version of the game; 2.7.3 (Planescape: the October 2026 update) is the one that was checked, and Icewind Dale has not been tried in a running game yet. Planescape's remarks outside conversations are not read. Remarks outside dialogues that the game has a recording of are left to the game; recorded lines inside dialogues are still read.
 - **SAPI skips foreign text silently** — if you play in Ukranian but only have English SAPI voices, the engine silently skips Cyrillic text. Install Ukranian voice packs from Windows Settings, or use Piper with a Ukranian model.
 - **Piper latency** — neural inference takes ~200-500ms per utterance depending on text length and model quality. SAPI is near-instant.
 - **Qwen3 GPU support** — the GPU path uses Vulkan, which needs a GPU whose driver supports Vulkan (most NVIDIA, AMD and Intel GPUs); without one Qwen3 runs on the CPU. Only an NVIDIA GPU has been tested so far. A CUDA backend can be added (`build-release.ps1 -QwenCuda`) but only loads where NVIDIA's cuBLAS libraries (~500MB) are installed, and was not faster than Vulkan.

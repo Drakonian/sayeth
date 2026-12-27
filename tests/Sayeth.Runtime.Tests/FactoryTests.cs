@@ -141,10 +141,12 @@ public class GameAdapterFactoryTests
         using var bg1 = (BgeeAdapter)GameAdapterFactory.Create(Settings("BG:EE"));
         using var bg2 = (BgeeAdapter)GameAdapterFactory.Create(Settings("BG2:EE"));
         using var iwd = (BgeeAdapter)GameAdapterFactory.Create(Settings("IWD:EE"));
+        using var pst = (BgeeAdapter)GameAdapterFactory.Create(Settings("PST:EE"));
 
         Assert.Equal("Baldur's Gate: Enhanced Edition", bg1.GameName);
         Assert.Equal("Baldur's Gate II: Enhanced Edition", bg2.GameName);
         Assert.Equal("Icewind Dale: Enhanced Edition", iwd.GameName);
+        Assert.Equal("Planescape: Torment: Enhanced Edition", pst.GameName);
     }
 
     [Fact]

@@ -106,6 +106,32 @@ public sealed class BgeeAdapterOrchestrationTests : IDisposable
     }
 
     [Fact]
+    public void PlanescapeLine_IsSplitIntoSpeechAndDescription()
+    {
+        CreateStarted(new BgeeConfig { IsTorment = true, ReadPlayerChoices = true }).OnLines([
+            Line("Nameless One", "Leave the thing alone.", InfinityLineKind.PlayerReply),
+            Line("Grace", "\"Dak'kon?\" Grace raises an eyebrow. \"He's *most* uncommon.\"", gender: VoiceType.Female)]);
+
+        Assert.Equal([
+                new TextSegment("Leave the thing alone.", VoiceType.Narrator),
+                new TextSegment("Dak'kon?", VoiceType.Female),
+                new TextSegment("Grace raises an eyebrow.", VoiceType.Narrator),
+                new TextSegment("He's most uncommon.", VoiceType.Female)],
+            Assert.Single(_events).Segments!);
+    }
+
+    [Fact]
+    public void Burst_KeepsTheLastLinesWhole()
+    {
+        var lines = Enumerable.Range(1, 8).Select(i => Line("Grace", $"\"Line {i}.\" She nods."));
+        CreateStarted(new BgeeConfig { IsTorment = true }).OnLines([.. lines]);
+
+        var segments = Assert.Single(_events).Segments!;
+        Assert.Equal(10, segments.Count);
+        Assert.Equal("Line 4.", segments[0].Text);
+    }
+
+    [Fact]
     public void LinesOfOneMoment_BecomeSegmentsWithTheirOwnVoices()
     {
         CreateStarted().OnLines([

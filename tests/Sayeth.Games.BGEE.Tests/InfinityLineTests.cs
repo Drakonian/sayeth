@@ -35,6 +35,13 @@ public class InfinityLineTests
     public void OtherLines_AreToldApartByColor(string raw, bool wasInDialogue, InfinityLineKind expected) =>
         Assert.Equal(expected, InfinityLine.Parse(raw, "", wasInDialogue)!.Kind);
 
+    [Theory]
+    [InlineData("^0xff75a1b8Ilquix^- - ^0xff7da58cThe man turns. \"Hello again.\"^-", "Ilquix", "The man turns. \"Hello again.\"", Dialogue)]
+    [InlineData("^0xffd5c885Nameless One^- - ^0xffd7c8a0\"Greetings...?\"^-", "Nameless One", "\"Greetings...?\"", PlayerReply)]
+    [InlineData("^0xffffffffYou gained 500 experience.^-", "", "You gained 500 experience.", InfinityLineKind.System)]
+    public void PlanescapeLines_AreToldApartByColor(string raw, string speaker, string text, InfinityLineKind kind) =>
+        Assert.Equal(new InfinityLine(speaker, text, kind), InfinityLine.ParseTorment(raw));
+
     [Fact]
     public void NameAndText_LoseTheirMarkup()
     {

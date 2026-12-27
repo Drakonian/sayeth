@@ -9,7 +9,7 @@ namespace Sayeth.Games.BGEE;
 public class BgeeAdapter : IGameAdapter, IDisposable
 {
     // Backstop against pathological bursts — never read a wall of text
-    private const int MaxSegments = 5;
+    private const int MaxLines = 5;
 
     private readonly BgeeConfig _config;
     private readonly TextPipeline? _textPipeline;
@@ -43,7 +43,9 @@ public class BgeeAdapter : IGameAdapter, IDisposable
         _onText = onText;
 
         OnStatus?.Invoke($"Waiting for {_config.GameName}...");
-        _watcher = new InfinityDialogWatcher(_config.ProcessName, OnLines)
+        _watcher = new InfinityDialogWatcher(_config.ProcessName,
+            (read, lua) => _config.IsTorment ? new TormentDialogReader(read, lua) : new InfinityDialogReader(read, lua),
+            OnLines)
         {
             OnStatus = msg => OnStatus?.Invoke(msg),
             OnError = ex => OnStatus?.Invoke($"Memory read error: {ex.Message}")
@@ -76,7 +78,7 @@ public class BgeeAdapter : IGameAdapter, IDisposable
 
     internal void OnLines(IReadOnlyList<InfinitySpokenLine> lines)
     {
-        var segments = new List<TextSegment>();
+        var spoken = new List<List<TextSegment>>();
         var type = TextEventType.Dialog;
         var speaker = "";
         foreach (var (line, gender) in lines)
@@ -85,22 +87,26 @@ public class BgeeAdapter : IGameAdapter, IDisposable
             var processed = _textPipeline != null ? _textPipeline.Process(line.Text) : line.Text;
             if (string.IsNullOrWhiteSpace(processed)) continue;
 
-            segments.Add(new TextSegment(processed, voice));
+            var parts = _config.IsTorment
+                ? TormentText.Split(processed, voice, _config.Language)
+                : [new TextSegment(processed, voice)];
+            if (parts.Count == 0) continue;
+
+            spoken.Add(parts);
             type = lineType;
             speaker = line.Speaker;
         }
-        if (segments.Count == 0) return;
-        if (segments.Count > MaxSegments)
-            segments = segments[^MaxSegments..];
+        if (spoken.Count == 0) return;
 
-        var last = segments[^1];
-        OnStatus?.Invoke($"[{speaker}] {last.Text[..Math.Min(last.Text.Length, 50)]}...");
+        var lastLine = string.Join(" ", spoken[^1].Select(s => s.Text));
+        OnStatus?.Invoke($"[{speaker}] {lastLine[..Math.Min(lastLine.Length, 50)]}...");
+        var segments = spoken.TakeLast(MaxLines).SelectMany(parts => parts).ToList();
 
         _onText?.Invoke(new TextEvent
         {
             Text = string.Join(" ", segments.Select(s => s.Text)),
             Type = type,
-            SuggestedVoice = last.VoiceType,
+            SuggestedVoice = segments[^1].VoiceType,
             Segments = segments.Count > 1 ? segments : null
         });
     }

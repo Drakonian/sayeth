@@ -56,7 +56,7 @@ dotnet test tests/Sayeth.Games.NWN1.Tests
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 ```
 
-**Test counts:** 447 total (204 Core + 97 NWN1 + 50 BGEE + 30 Morrowind + 36 Fallout + 22 Runtime + 8 App)
+**Test counts:** 471 total (204 Core + 97 NWN1 + 74 BGEE + 30 Morrowind + 36 Fallout + 22 Runtime + 8 App)
 
 ## Publish
 
@@ -91,7 +91,7 @@ Sayeth.sln
 |   |-- Sayeth.TTS.Supertonic    net10.0            Supertonic neural TTS provider
 |   |-- Sayeth.TTS.Qwen3         net10.0            Qwen3-TTS provider (qwentts.cpp via P/Invoke)
 |   |-- Sayeth.Games.NWN1        net10.0            Neverwinter Nights 1 EE adapter
-|   |-- Sayeth.Games.BGEE        net10.0            Infinity Engine EE adapter — BG:EE, BG2:EE, IWD:EE (experimental)
+|   |-- Sayeth.Games.BGEE        net10.0            Infinity Engine EE adapter — BG:EE, BG2:EE, IWD:EE, PST:EE (experimental)
 |   |-- Sayeth.Games.Morrowind   net10.0            Morrowind adapter (process-memory dialogue reader, experimental)
 |   |-- Sayeth.Games.Fallout      net10.0            Fallout 1 and 2 adapter (fixed-address process-memory reader, experimental)
 |   |-- Sayeth.Runtime           net10.0-windows    Composition layer: engine/adapter factories shared by App and Host
@@ -101,7 +101,7 @@ Sayeth.sln
 |-- tests/
 |   |-- Sayeth.Core.Tests        net10.0            204 tests (pipeline, speaker voices, TtsManager, playback host, streaming, config, engines, Qwen3 native layout)
 |   |-- Sayeth.Games.NWN1.Tests  net10.0            97 tests (game-file genders, parser, watcher, combat filter, segments, adapter)
-|   |-- Sayeth.Games.BGEE.Tests  net10.0            50 tests (game files, message log, line kinds, speaker gender, adapter orchestration)
+|   |-- Sayeth.Games.BGEE.Tests  net10.0            74 tests (game files, message log, line kinds, speaker gender, speech and description, adapter orchestration)
 |   |-- Sayeth.Games.Morrowind.Tests  net10.0       30 tests (config, dialogue window, repeated replies, placeholders, speaker gender, orchestration, fragment rejection)
 |   |-- Sayeth.Games.Fallout.Tests    net10.0       36 tests (config, build check, character genders, repeated replies, orchestration)
 |   |-- Sayeth.Runtime.Tests     net10.0-windows    22 tests (factories, voice heuristics, Piper catalog, Kokoro model lookup)
@@ -220,7 +220,7 @@ Dual strategy:
 
 File opened with `FileShare.ReadWrite` so NWN1 can keep writing. Seeks to end on start (only reads new lines). Detects file truncation (new game session) and resets. A change notification waits 100ms before reading, so a burst of writes arrives as one batch and is spoken as one sequence.
 
-### Memory Reading (BG:EE, BG2:EE, IWD:EE)
+### Memory Reading (BG:EE, BG2:EE, IWD:EE, PST:EE)
 
 The Enhanced Editions run their interface on Lua 5.2, and every line the game displays is appended to a Lua list, `combatLog`. `LuaReader` walks from the Lua state to that global, which takes a few dozen small reads per 100ms poll.
 
@@ -231,6 +231,13 @@ The Enhanced Editions run their interface on Lua 5.2, and every line the game di
 - **Speaker gender.** The world screen's current dialogue holds the talking character's id, which leads to the creature and its gender. Offsets come from the EEex project's documentation; the creature must carry the same id and name, or the game files decide by name.
 
 An earlier version scanned all memory for copies of the message window. The many copies it had to reconcile were strings Lua had discarded.
+
+**Planescape: Torment** keeps its conversation in another list, `dialogTable`, with a table per line, so `TormentDialogReader` recognises a new line by its table's address. Replies on offer are in the list too; only they have a `marker`. The colours are `7da58c` for the character and `d7c8a0` for the player. Lines mix speech with description, and `TormentText` gives the latter to the Narrator:
+
+- Speech is in `"..."`, `«...»` (Russian) or `“...”` (Chinese). The Ukrainian translation is the other way round: descriptions are in `(...)` and speech is plain.
+- Three kinds of characters speak without quotes: Vhailor in `*...*`, the dabus in `(...)`, and the Transcendent One and Coaxmetal in capitals. Any other line without quotes is description.
+
+Other messages go to `combatLog` without colours, so remarks can't be told from combat messages there and are not read.
 
 ### Memory Reading (Morrowind)
 

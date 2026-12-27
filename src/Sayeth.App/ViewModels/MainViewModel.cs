@@ -226,7 +226,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     }
     public GameOption[] GameOptions => GameAdapterFactory.Games;
     public bool IsNwn1 => SelectedGame == "NWN1";
-    public bool IsInfinityEngine => SelectedGame is "BG:EE" or "BG2:EE" or "IWD:EE";
+    public bool IsInfinityEngine => SelectedGame is "BG:EE" or "BG2:EE" or "IWD:EE" or "PST:EE";
     public bool IsMorrowind => SelectedGame == "Morrowind";
     public bool IsFallout => SelectedGame is "Fallout1" or "Fallout2";
 

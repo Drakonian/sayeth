@@ -29,6 +29,7 @@ internal sealed class LuaReader(ReadMemory read, long stateAddress)
     private const int StringText = 0x18;
 
     private const int BasicTypeMask = 0x0F;
+    private const int NilType = 0;
     private const int StringType = 4;
     private const int TableType = 5;
 
@@ -45,7 +46,21 @@ internal sealed class LuaReader(ReadMemory read, long stateAddress)
     public long? GlobalTable(string name) => Global(name, TableType);
 
     /// <summary>The strings at the start of a list; null when it changed while being read.</summary>
-    public long[]? StringsIn(long table)
+    public long[]? StringsIn(long list) => ItemsIn(list, StringType);
+
+    /// <summary>The tables at the start of a list; null when it changed while being read.</summary>
+    public long[]? TablesIn(long list) => ItemsIn(list, TableType);
+
+    public string? StringField(long table, string name) =>
+        FieldNode(table, name) is { } node && Int32(node + ValueType) is { } type && (type & BasicTypeMask) == StringType
+        && Pointer(node) is { } text
+            ? Text(text)
+            : null;
+
+    public bool HasField(long table, string name) =>
+        FieldNode(table, name) is { } node && Int32(node + ValueType) is not (null or NilType);
+
+    private long[]? ItemsIn(long table, int type)
     {
         if (Int32(table + TableArrayLength) is not { } length || length is < 0 or > MaxArrayLength) return null;
         if (length == 0) return [];
@@ -56,10 +71,10 @@ internal sealed class LuaReader(ReadMemory read, long stateAddress)
         if (!read(array, values, values.Length) || !read(array, again, again.Length)
             || !values.AsSpan().SequenceEqual(again)) return null;
 
-        var strings = new List<long>();
-        for (var i = 0; i < values.Length && IsType(values, i + ValueType, StringType); i += ValueSize)
-            strings.Add(BinaryPrimitives.ReadInt64LittleEndian(values.AsSpan(i)));
-        return [.. strings];
+        var items = new List<long>();
+        for (var i = 0; i < values.Length && IsType(values, i + ValueType, type); i += ValueSize)
+            items.Add(BinaryPrimitives.ReadInt64LittleEndian(values.AsSpan(i)));
+        return [.. items];
     }
 
     public string? Text(long luaString)
@@ -68,6 +83,11 @@ internal sealed class LuaReader(ReadMemory read, long stateAddress)
         var bytes = new byte[length];
         return read(luaString + StringText, bytes, bytes.Length) ? Encoding.UTF8.GetString(bytes) : null;
     }
+
+    private long? FieldNode(long table, string name) =>
+        Byte(table + TableNodeCountLog2) is { } countLog2 && Pointer(table + TableNodes) is { } nodes
+            ? NodeWithKey(nodes, countLog2, name)?.Node
+            : null;
 
     private long? Global(string name, int type)
     {
@@ -83,7 +103,7 @@ internal sealed class LuaReader(ReadMemory read, long stateAddress)
             || Pointer(shared + Registry) is not { } registry
             || Pointer(registry + TableArray) is not { } registryArray
             || Pointer(registryArray + GlobalsInRegistry) is not { } globals
-            || Byte(globals + TableNodeCountLog2) is not { } countLog2 || countLog2 > MaxNodeCountLog2
+            || Byte(globals + TableNodeCountLog2) is not { } countLog2
             || Pointer(globals + TableNodes) is not { } nodes) return null;
 
         // Lua moves entries as globals are added, within the table or to a
@@ -92,15 +112,21 @@ internal sealed class LuaReader(ReadMemory read, long stateAddress)
         _nodes = nodes;
         if (_found.TryGetValue(name, out var known) && Int64(known.Node + NodeKey) == known.Key) return known.Node;
 
+        if (NodeWithKey(nodes, countLog2, name) is not { } found) return null;
+        _found[name] = found;
+        return found.Node;
+    }
+
+    private (long Node, long Key)? NodeWithKey(long nodes, byte countLog2, string name)
+    {
+        if (countLog2 > MaxNodeCountLog2) return null;
         var bytes = new byte[(1 << countLog2) * NodeSize];
         if (!read(nodes, bytes, bytes.Length)) return null;
         for (var i = 0; i < bytes.Length; i += NodeSize)
         {
             if (!IsType(bytes, i + NodeKeyType, StringType)) continue;
             var key = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(i + NodeKey));
-            if (Int64(key + StringLength) != name.Length || Text(key) != name) continue;
-            _found[name] = (nodes + i, key);
-            return nodes + i;
+            if (Int64(key + StringLength) == name.Length && Text(key) == name) return (nodes + i, key);
         }
         return null;
     }

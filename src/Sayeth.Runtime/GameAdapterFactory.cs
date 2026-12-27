@@ -49,6 +49,7 @@ public static class GameAdapterFactory
         new("BG:EE", "Baldur's Gate: Enhanced Edition"),
         new("BG2:EE", "Baldur's Gate II: Enhanced Edition"),
         new("IWD:EE", "Icewind Dale: Enhanced Edition"),
+        new("PST:EE", "Planescape: Torment: Enhanced Edition"),
         new("Morrowind", "The Elder Scrolls III: Morrowind"),
         new("Fallout1", "Fallout"),
         new("Fallout2", "Fallout 2")
@@ -65,13 +66,14 @@ public static class GameAdapterFactory
 
         switch (settings.GameKey)
         {
-            case "BG:EE" or "BG2:EE" or "IWD:EE":
+            case "BG:EE" or "BG2:EE" or "IWD:EE" or "PST:EE":
             {
                 var (process, folder, voiceMap) = settings.GameKey switch
                 {
                     "BG:EE" => ("Baldur", "Baldur's Gate Enhanced Edition", "voices-bgee.json"),
                     "BG2:EE" => ("Baldur", "Baldur's Gate II Enhanced Edition", "voices-bg2ee.json"),
-                    _ => ("icewind", "Icewind Dale Enhanced Edition", "voices-iwdee.json")
+                    "IWD:EE" => ("icewind", "Icewind Dale Enhanced Edition", "voices-iwdee.json"),
+                    _ => ("Torment", "Project P", "voices-pstee.json")
                 };
                 var adapter = new BgeeAdapter(
                     new BgeeConfig
@@ -79,6 +81,8 @@ public static class GameAdapterFactory
                         GameName = DisplayName(settings.GameKey),
                         ProcessName = process,
                         SteamFolder = folder,
+                        IsTorment = settings.GameKey == "PST:EE",
+                        Language = settings.Language,
                         ReadPlayerChoices = settings.ReadPlayerChoices
                     },
                     BuildPipeline(dictDir, "phonetic-common.json"),

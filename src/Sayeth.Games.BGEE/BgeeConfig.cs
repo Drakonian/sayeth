@@ -11,6 +11,15 @@ public class BgeeConfig
     public string ProcessName { get; set; } = "Baldur";
 
     /// <summary>
+    /// Planescape: Torment keeps its conversations apart from other messages,
+    /// and mixes speech with description.
+    /// </summary>
+    public bool IsTorment { get; set; }
+
+    /// <summary>Sayeth language code; decides how speech is marked in Planescape's text.</summary>
+    public string Language { get; set; } = "en";
+
+    /// <summary>
     /// The game's folder name under steamapps/common, used to read the
     /// characters' genders before the game runs; null turns that reading off.
     /// </summary>

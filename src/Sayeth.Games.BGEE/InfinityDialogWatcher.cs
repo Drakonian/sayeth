@@ -2,19 +2,24 @@ using Sayeth.Core.GameAdapter;
 
 namespace Sayeth.Games.BGEE;
 
-/// <summary>Polls the running game and reports the lines added to its message log.</summary>
+/// <summary>Polls the running game and reports the lines it displays.</summary>
 internal sealed class InfinityDialogWatcher : IDisposable
 {
     private readonly GameProcess _process;
     private readonly Action<IReadOnlyList<InfinitySpokenLine>> _onLines;
     private readonly int _pollIntervalMs;
-    private InfinityDialogReader? _reader;
+    private readonly Func<ReadMemory, long, IInfinityDialogReader> _createReader;
+    private IInfinityDialogReader? _reader;
     private Timer? _timer;
     private int _polling;
     private int _lastAttachId;
 
-    public InfinityDialogWatcher(string processName, Action<IReadOnlyList<InfinitySpokenLine>> onLines, int pollIntervalMs = 100)
+    /// <param name="createReader">Creates the game's reader from the address of its Lua state.</param>
+    public InfinityDialogWatcher(
+        string processName, Func<ReadMemory, long, IInfinityDialogReader> createReader,
+        Action<IReadOnlyList<InfinitySpokenLine>> onLines, int pollIntervalMs = 100)
     {
+        _createReader = createReader;
         _process = new GameProcess(processName, InfinityEngine.ImageBase) { OnStatus = msg => OnStatus?.Invoke(msg) };
         _onLines = onLines;
         _pollIntervalMs = pollIntervalMs;
@@ -38,11 +43,11 @@ internal sealed class InfinityDialogWatcher : IDisposable
             {
                 _lastAttachId = _process.AttachId;
                 _reader = InfinityEngine.FindLuaState(_process.Read) is { } lua
-                    ? new InfinityDialogReader(_process.Read, lua)
+                    ? _createReader(_process.Read, lua)
                     : null;
                 OnStatus?.Invoke(_reader != null
                     ? "Attached to the game; watching dialogue."
-                    : "This version of the game is not supported: its message log was not found.");
+                    : "This version of the game is not supported: its dialogue was not found.");
             }
 
             var lines = _reader?.TakeNew() ?? [];
