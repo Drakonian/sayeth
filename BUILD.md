@@ -77,7 +77,7 @@ The output includes `LICENSE.txt`, `NOTICE.txt` and `LICENSES/` (see `src/Direct
 
 ## CI and Releases
 
-**Tests.** `.github/workflows/ci.yml` builds the solution and runs all tests on every push to `master` and every pull request. GitHub's runner has two slow cores and other test projects run at the same time, so a test should wait for its result with a generous limit, not sleep for a fixed time.
+**Tests.** `.github/workflows/ci.yml` builds the solution and runs all tests on every push to `master` and every pull request. Each run has a report, `test-report.html`, under *Artifacts* at the bottom of its page; it opens in the browser and is kept for 30 days. `.github/test-report.ps1` makes it, also on your own PC. GitHub's runner has two slow cores and other test projects run at the same time, so a test should wait for its result with a generous limit, not sleep for a fixed time.
 
 **Releases** are started by hand: on GitHub, *Actions > Release > Run workflow*, and choose which part of the version to raise. The workflow
 
@@ -151,6 +151,7 @@ Sayeth.sln
 | xunit.runner.visualstudio | 2.5.3 | VS/CLI test runner |
 | Microsoft.NET.Test.Sdk | 17.8.0 | Test platform |
 | coverlet.collector | 6.0.0 | Code coverage |
+| GitHubActionsTestLogger | 3.0.6 | Test results on GitHub (`tests/Directory.Build.props`) |
 
 ### Implicit (via .NET 10)
 

@@ -33,14 +33,18 @@ public sealed class Nwn1ChatLogTests : IDisposable
 
         """;
 
-    [Fact]
-    public void WithLogOn_ChangesOnlyThatSetting_InTheGamesOwnFile()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void WithLogOn_ChangesOnlyThatSetting_InTheGamesOwnFile(string lineEnd)
     {
-        var expected = GameFile.Replace("all]\n\t\t\t\tenabled = false", "all]\n\t\t\t\tenabled = true");
-        Assert.NotEqual(GameFile, expected);
+        // Git decides which line ends this source file has, and the text above has the same
+        var file = GameFile.ReplaceLineEndings(lineEnd);
+        var expected = file.Replace($"all]{lineEnd}\t\t\t\tenabled = false", $"all]{lineEnd}\t\t\t\tenabled = true");
+        Assert.NotEqual(file, expected);
 
-        Assert.False(Nwn1ChatLog.IsOn(GameFile));
-        Assert.Equal(expected, Nwn1ChatLog.WithLogOn(GameFile));
+        Assert.False(Nwn1ChatLog.IsOn(file));
+        Assert.Equal(expected, Nwn1ChatLog.WithLogOn(file));
         Assert.True(Nwn1ChatLog.IsOn(expected));
     }
 
