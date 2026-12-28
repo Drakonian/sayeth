@@ -4,7 +4,7 @@ A local-first, game-agnostic Text-to-Speech engine for video games. Everything r
 
 Sayeth reads in-game dialog in real time and speaks it aloud using Windows built-in voices (SAPI), neural voices (Piper), or premium-quality neural voices (Kokoro, Supertonic, Qwen3-TTS). It supports multiple languages, automatic voice gender assignment, combat log filtering, and phonetic pronunciation dictionaries for fantasy names.
 
-Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition**, **Baldur's Gate II: Enhanced Edition**, **Icewind Dale: Enhanced Edition** and **Planescape: Torment: Enhanced Edition** (dialog read from the interface's own data in game memory — same Infinity Engine, one shared adapter), **The Elder Scrolls III: Morrowind** (dialog read from its dialogue window in game memory), and **Fallout** and **Fallout 2** (dialog read from a fixed engine buffer in game memory), and a plugin architecture designed for adding more games.
+Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental support for **Baldur's Gate: Enhanced Edition**, **Baldur's Gate II: Enhanced Edition**, **Icewind Dale: Enhanced Edition** and **Planescape: Torment: Enhanced Edition** (dialog read from the interface's own data in game memory — same Infinity Engine, one shared adapter), **The Elder Scrolls III: Morrowind** (dialog read from its dialogue window in game memory), **Fallout** and **Fallout 2** (dialog read from a fixed engine buffer in game memory), and **Shadowrun: Dragonfall - Director's Cut** (dialog read from its conversation window in game memory), and a plugin architecture designed for adding more games.
 
 ---
 
@@ -51,6 +51,7 @@ Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental s
 - **Piper model browser** — browse, filter by language, and download neural TTS models directly from the app
 - **Speed and volume control** — adjustable speech speed (-10 to +10) and volume (0-100), works for both SAPI and Piper
 - **Interrupt mode** — new dialog immediately interrupts the current speech, so you never wait for stale lines to finish
+- **Skip key** — ends the current line without leaving the game; Scroll Lock by default, any key or combination can be chosen, and it works in every keyboard language
 - **WPF app** — dark theme with the logo's amber as its accent; the status dot takes the colour of the voice role currently speaking, and errors show in red; the Dialog Log shows each line with the role it was routed to, and any line can be replayed (double-click, Enter, or its play button); tabbed settings for engine, voices, game, language, encoding
 - **Console host** — headless alternative for command-line usage
 - **Persistent configuration** — all settings saved to JSON, survives restarts
@@ -122,6 +123,7 @@ Sayeth.sln
 |   |   |   |-- ResumableDownload.cs Resumable model download, used by Kokoro and Qwen3
 |   |   |-- Config/
 |   |       |-- SayethConfig.cs   Root config model
+|   |       |-- KeyCombo.cs       A key by its place on the keyboard, with modifiers
 |   |       |-- ConfigManager.cs     JSON load/save
 |   |
 |   |-- Sayeth.TTS.Audio/         Shared playback host (net10.0)
@@ -192,6 +194,17 @@ Sayeth.sln
 |   |   |-- FalloutCharacters.cs    Character genders from master.dat
 |   |   |-- DatArchive.cs           DAT archive reader (LZSS)
 |   |
+|   |-- Sayeth.Games.Shadowrun/   Shadowrun: Dragonfall adapter (net10.0, experimental)
+|   |   |-- ShadowrunAdapter.cs      IGameAdapter implementation
+|   |   |-- ShadowrunDialogWatcher.cs Poll loop
+|   |   |-- ShadowrunDialogReader.cs New lines from the three readers below
+|   |   |-- ConversationReader.cs    The conversation window and the answer the player picks
+|   |   |-- StoryTextReader.cs       Loading screens, titles over the scene, the ending
+|   |   |-- FloatingTextReader.cs    Speech bubbles, descriptions over things
+|   |   |-- CharacterReader.cs       Who is speaking, and their gender
+|   |   |-- ShadowrunText.cs         Speech and description
+|   |   |-- MonoReader.cs            Reads a Unity game's .NET objects by class and field name
+|   |
 |   |-- Sayeth.Runtime/           Composition layer (net10.0-windows)
 |   |   |-- TtsEngineFactory.cs      Engine construction by name + voice heuristics
 |   |   |-- GameAdapterFactory.cs    Adapter construction by game key (pipeline, voice map)
@@ -206,6 +219,9 @@ Sayeth.sln
 |       |   |-- Tokens.xaml           Colours, brushes, fonts, logo (contrast rules are noted in the file)
 |       |   |-- Controls.xaml         Implicit/keyed styles and templates for every control used
 |       |-- Assets/                   App icon + embedded Fixel fonts
+|       |-- Input/
+|       |   |-- KeyboardListener.cs   Key presses while any program is in front (raw input)
+|       |   |-- KeyComboText.cs       Names of keys for the UI
 |       |-- ViewModels/
 |           |-- MainViewModel.cs      MVVM ViewModel (built on Sayeth.Runtime)
 |           |-- DialogLogEntry.cs     One logged line: time, text, voice role, event type
@@ -218,8 +234,9 @@ Sayeth.sln
 |   |-- Sayeth.Games.BGEE.Tests/  Message log, line kinds, speaker, game files, adapter orchestration
 |   |-- Sayeth.Games.Morrowind.Tests/  Dialogue window, repeated replies, text, orchestration
 |   |-- Sayeth.Games.Fallout.Tests/  Repeated replies, game files, orchestration, config
+|   |-- Sayeth.Games.Shadowrun.Tests/  Conversations, story texts, speech bubbles, orchestration
 |   |-- Sayeth.Runtime.Tests/     Engine/adapter factories, Piper catalog
-|   |-- Sayeth.App.Tests/         MainViewModel: engine loading, cancelling, voice selection
+|   |-- Sayeth.App.Tests/         MainViewModel: engine loading, cancelling, voice selection, skip key
 |
 |-- native/
 |   |-- build-qwentts.ps1         Builds the qwentts.cpp native libraries (CPU, optional CUDA/Vulkan)
@@ -313,7 +330,16 @@ dotnet publish src/Sayeth.App -c Release -r win-x64 --self-contained -p:PublishS
 8. Adjust Speed and Volume sliders
 9. Click the **▶** button next to a voice to verify it works
 10. Click **Start** — Sayeth will begin reading dialog from NWN1 in real time
-11. Click **Save Config** to persist your settings
+11. Press **Scroll Lock** in the game to skip the rest of a line
+12. Click **Save Config** to persist your settings
+
+### Skip Key
+
+To use another key, click the button next to **Skip line key** under **TTS Engine → Speech Settings** and press the key you want, alone or with Ctrl, Alt or Shift. Many laptops have no Scroll Lock key, so you will want to do this there.
+
+- The key is remembered by its place on the keyboard, so it stays the same when you switch the keyboard language.
+- The game receives the key as well. Choose one it doesn't use.
+- If the game runs as administrator, run Sayeth as administrator too; otherwise Windows may not pass the key on to it.
 
 ---
 
@@ -548,7 +574,7 @@ With `auto` (the default, and what changing the language selects) each log line 
 
 The encoding can be overridden manually.
 
-Morrowind and Fallout text is always read in the code page of the selected language, so select the language the game itself is in. The same goes for Planescape: Torment, whose Ukrainian translation marks speech differently from the others.
+Morrowind and Fallout text is always read in the code page of the selected language, so select the language the game itself is in. The same goes for Planescape: Torment, whose Ukrainian translation marks speech differently from the others. Shadowrun: Dragonfall stores Unicode text, so any language works, including fan translations.
 
 ### 2. Piper Model Filtering
 
@@ -568,7 +594,7 @@ Sayeth routes dialog to different voices based on who is speaking:
 |-----------|---------|
 | **Male** | Male NPCs (default for unknown speakers) |
 | **Female** | Female NPCs |
-| **Narrator** | DM narration, emotes, system messages |
+| **Narrator** | DM narration, descriptions, emotes, system messages |
 | **Protagonist** | Player character choices |
 
 ### Character-to-Gender Mapping
@@ -586,6 +612,8 @@ The game is found through Steam, or from its process once it runs, so copies fro
 The Fallout games show no speaker names; Sayeth reads from the game's memory which character is being talked to, so every character has the right voice and no dictionary is needed. Talking computers are scenery without a gender and use the Male voice.
 
 Morrowind works the same way: the open dialogue window points at the speaker, whose record says whether they are female. This includes characters added by mods. Creatures that talk have no gender and use the Male voice.
+
+Shadowrun: Dragonfall also points at the speaker. People heard over a commlink have no body in the game, so their gender comes from the name of their portrait. Spirits and drones use the Male voice; terminals and other things without a portrait use the Narrator. To correct a character, add `dictionaries/voices-dragonfall.json` with the character's English name.
 
 In the other games, the voice for a speaker is the first match of:
 
@@ -712,6 +740,7 @@ Settings are stored at `%AppData%/Sayeth/config.json`.
   "language": "en",
   "ttsEngine": "SAPI",
   "defaultSpeakMode": "Interrupt",
+  "skipKey": { "scanCode": 70, "modifiers": "None" },
   "voiceProfiles": {
     "Male": { "voiceName": "Microsoft David Desktop", "rate": 0, "volume": 100 },
     "Female": { "voiceName": "Microsoft Zira Desktop", "rate": 0, "volume": 100 },
@@ -753,7 +782,7 @@ The host uses the engine and game from your saved config; both can be overridden
 # Engine: --sapi, --piper, --kokoro, --supertonic, or --qwen3
 dotnet run --project src/Sayeth.Host -- --piper
 
-# Game: NWN1, BG:EE, BG2:EE, IWD:EE, PST:EE, Morrowind, Fallout1, or Fallout2
+# Game: NWN1, BG:EE, BG2:EE, IWD:EE, PST:EE, Morrowind, Fallout1, Fallout2, or Dragonfall
 dotnet run --project src/Sayeth.Host -- --supertonic --game Morrowind
 ```
 
@@ -843,6 +872,8 @@ Voice routing: the manager looks up the voice profile for the event's `Suggested
 
 `SpeakingVoice` reports the role of the utterance being voiced (null when idle), including the synthesis gap before audio starts. The WPF app samples it to colour the status dot and to enable **Silence** only while something is being spoken.
 
+`SkipLine` ends the current line with all its segments and goes on with the next one in the queue; `Stop` also clears the queue. In Interrupt mode the queue never holds another line, so the two do the same.
+
 ### NWN1 Adapter Pipeline
 
 ```
@@ -919,12 +950,13 @@ The adapter is responsible for producing `ITextEvent` objects. Everything downst
 
 What the existing adapters taught us, in order of preference:
 
-1. **Take the text from where the game shows it.** A log file or mod API is best (NWN1). Otherwise read the dialogue window, reply buffer or interface variable the game itself uses (Morrowind, Fallout, BG:EE); a reverse-engineering or script-extender project for the game often documents it. Don't scan memory for text that looks like dialogue: earlier versions did, and found leftovers and binary junk, and couldn't tell a repeat from an old copy.
+1. **Take the text from where the game shows it.** A log file or mod API is best (NWN1). Otherwise read the dialogue window, reply buffer or interface variable the game itself uses (Morrowind, Fallout, BG:EE, Dragonfall); a reverse-engineering or script-extender project for the game often documents it. Don't scan memory for text that looks like dialogue: earlier versions did, and found leftovers and binary junk, and couldn't tell a repeat from an old copy.
 2. **Recognise a new line by an event, not by its text.** Characters repeat themselves. Use something the game changes per reply: a new window element (Morrowind), a reply counter (Fallout), a new log line (NWN1, BG:EE). Also find out what marks the start and end of a conversation.
 3. **Identify the speaker by reference, not by name.** Follow the game's pointer or id to the character's record and read the gender there; this works in every language. If only a name is available, read the names from the game's files in every installed language (NWN1). Name dictionaries are for corrections.
 4. **Decode text with the selected language.** Older games store text in a Windows code page: use `WindowsCodePage.For(language)`, never a fixed encoding. Avoid filters that depend on English words.
-5. **Refuse what you don't recognise.** Check the game's build or the type tags of its objects, so that an unknown version gives silence rather than nonsense.
-6. **Confirm in the running game**, including the same line twice, the same character twice, and a non-English version if there is one.
+5. **Unity games: read the objects by name.** The .NET runtime keeps the names of all classes and fields in memory, so `MonoReader` in the Shadowrun adapter can follow them from outside the game, without a mod. A decompiler such as ILSpy shows which ones hold the dialogue. The offsets inside `mono.dll` differ per Unity version; the functions it exports, such as `mono_class_get_name`, reveal them. Games built with IL2CPP have no `Managed` folder and need another approach.
+6. **Refuse what you don't recognise.** Check the game's build or the type tags of its objects, so that an unknown version gives silence rather than nonsense.
+7. **Confirm in the running game**, including the same line twice, the same character twice, and a non-English version if there is one.
 
 ---
 
@@ -968,16 +1000,16 @@ Finally, register the engine in `TtsEngineFactory` (`src/Sayeth.Runtime`): add i
 
 ## Testing
 
-The project has 471 tests across seven test projects:
+The project has 556 tests across eight test projects:
 
 ```bash
 dotnet test
 ```
 
-### Sayeth.Core.Tests (204 tests)
+### Sayeth.Core.Tests (207 tests)
 
 - **TextPipelineTests** — HTML stripping, whitespace normalization, phonetic replacement, pipeline chaining, FromJsonFile, edge cases
-- **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, speaking-role tracking, concurrent access, disposal
+- **TtsManagerTests** — voice profile routing, fallback logic, interrupt/queue modes, SpeakSequence, skipping a line, speaking-role tracking, concurrent access, disposal
 - **WaveOutPlaybackHostTests** — utterance-token lifecycle, Stop-vs-Play race guard
 - **SpeakerVoicesTests** — voice lookup order, partial names, background loading, Steam library parsing
 - **RateScaleTests** — slider→length-scale/speed-multiplier mapping
@@ -1025,16 +1057,26 @@ dotnet test
 - **FalloutBuildCheckTests** — PE timestamp parsing, refusal of unsupported builds, reading the reply (Cyrillic) and its speaker
 - **FalloutCharactersTests** — archives of both games, decompression, genders, patches and loose-file overrides
 
-### Sayeth.Runtime.Tests (22 tests)
+### Sayeth.Games.Shadowrun.Tests (64 tests)
+
+- **ConversationReaderTests** — new and repeated lines, text the game is still replacing, speakers by id, tag and portrait, picked answers
+- **StoryTextReaderTests** — loading screens, titles shown again, the ending
+- **FloatingTextReaderTests** — speech bubbles that are reused, delayed or take turns; remarks during a conversation
+- **ShadowrunTextTests** — speech and description told apart, faulty marks, requirements of answers, telepathy, message board posts
+- **MonoReaderTests** — classes and fields by name in a simulated .NET runtime, classes first used later, unknown builds
+- **ShadowrunAdapterTests** — voice routing, event types, player-choice toggle, voice corrections
+
+### Sayeth.Runtime.Tests (23 tests)
 
 - **TtsEngineFactoryTests** — default-voice heuristics per engine, Piper-not-installed failure
 - **GameAdapterFactoryTests** — adapter selection by key, Enhanced Edition naming, display names
 - **PiperCatalogTests** — installed-marker handling, models required by the voice roles
 - **KokoroModelManagerTests** — model lookup, legacy locations
 
-### Sayeth.App.Tests (8 tests)
+### Sayeth.App.Tests (25 tests)
 
-- **MainViewModelTests** — one engine load at a time, cancelling a load, Piper models per role, keeping voice choices when the list refreshes, error status, when Silence is available
+- **MainViewModelTests** — one engine load at a time, cancelling a load, Piper models per role, keeping voice choices when the list refreshes, error status, when Silence is available, using and choosing the skip key
+- **KeyboardListenerTests** — raw input to keys: prefixes, Pause, modifiers, the same key in another language, key names
 
 ---
 
@@ -1061,11 +1103,11 @@ dotnet test
 ## Known Limitations
 
 - **Windows only** — SAPI requires Windows. Piper core is cross-platform, but the app targets `net10.0-windows`.
-- **Experimental games** — Neverwinter Nights: Enhanced Edition is fully supported. The other games are read from their process memory (no mod required). BG:EE, BG2:EE, IWD:EE and PST:EE need a 64-bit version of the game; 2.7.3 (Planescape: the October 2026 update) is the one that was checked, and Icewind Dale has not been tried in a running game yet. Planescape's remarks outside conversations are not read. Remarks outside dialogues that the game has a recording of are left to the game; recorded lines inside dialogues are still read.
+- **Experimental games** — Neverwinter Nights: Enhanced Edition is fully supported. The other games are read from their process memory (no mod required). BG:EE, BG2:EE, IWD:EE and PST:EE need a 64-bit version of the game; 2.7.3 (Planescape: the October 2026 update) is the one that was checked, and Icewind Dale has not been tried in a running game yet. Planescape's remarks outside conversations are not read. Remarks outside dialogues that the game has a recording of are left to the game; recorded lines inside dialogues are still read. Shadowrun: Dragonfall was checked in its Steam version; Shadowrun Returns and Hong Kong are not supported.
 - **SAPI skips foreign text silently** — if you play in Ukranian but only have English SAPI voices, the engine silently skips Cyrillic text. Install Ukranian voice packs from Windows Settings, or use Piper with a Ukranian model.
 - **Piper latency** — neural inference takes ~200-500ms per utterance depending on text length and model quality. SAPI is near-instant.
 - **Qwen3 GPU support** — the GPU path uses Vulkan, which needs a GPU whose driver supports Vulkan (most NVIDIA, AMD and Intel GPUs); without one Qwen3 runs on the CPU. Only an NVIDIA GPU has been tested so far. A CUDA backend can be added (`build-release.ps1 -QwenCuda`) but only loads where NVIDIA's cuBLAS libraries (~500MB) are installed, and was not faster than Vulkan.
-- **No hotkey support yet** — global hotkeys for stop/pause are planned but not implemented.
+- **Skip key in the app only** — the console host has no global key; `S` works while its window is in front.
 
 ---
 

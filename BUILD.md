@@ -56,7 +56,7 @@ dotnet test tests/Sayeth.Games.NWN1.Tests
 dotnet test --filter "FullyQualifiedName~SplitSegments_MixedQuotedAndNarration"
 ```
 
-**Test counts:** 471 total (204 Core + 97 NWN1 + 74 BGEE + 30 Morrowind + 36 Fallout + 22 Runtime + 8 App)
+**Test counts:** 556 total (207 Core + 97 NWN1 + 74 BGEE + 30 Morrowind + 36 Fallout + 64 Shadowrun + 23 Runtime + 25 App)
 
 ## Publish
 
@@ -94,18 +94,20 @@ Sayeth.sln
 |   |-- Sayeth.Games.BGEE        net10.0            Infinity Engine EE adapter — BG:EE, BG2:EE, IWD:EE, PST:EE (experimental)
 |   |-- Sayeth.Games.Morrowind   net10.0            Morrowind adapter (process-memory dialogue reader, experimental)
 |   |-- Sayeth.Games.Fallout      net10.0            Fallout 1 and 2 adapter (fixed-address process-memory reader, experimental)
+|   |-- Sayeth.Games.Shadowrun   net10.0            Shadowrun: Dragonfall adapter (reads the game's .NET objects by name, experimental)
 |   |-- Sayeth.Runtime           net10.0-windows    Composition layer: engine/adapter factories shared by App and Host
 |   |-- Sayeth.Host              net10.0-windows    Console host app
 |   |-- Sayeth.App               net10.0-windows    WPF settings UI app
 |
 |-- tests/
-|   |-- Sayeth.Core.Tests        net10.0            204 tests (pipeline, speaker voices, TtsManager, playback host, streaming, config, engines, Qwen3 native layout)
+|   |-- Sayeth.Core.Tests        net10.0            207 tests (pipeline, speaker voices, TtsManager, playback host, streaming, config, engines, Qwen3 native layout)
 |   |-- Sayeth.Games.NWN1.Tests  net10.0            97 tests (game-file genders, parser, watcher, combat filter, segments, adapter)
 |   |-- Sayeth.Games.BGEE.Tests  net10.0            74 tests (game files, message log, line kinds, speaker gender, speech and description, adapter orchestration)
 |   |-- Sayeth.Games.Morrowind.Tests  net10.0       30 tests (config, dialogue window, repeated replies, placeholders, speaker gender, orchestration, fragment rejection)
 |   |-- Sayeth.Games.Fallout.Tests    net10.0       36 tests (config, build check, character genders, repeated replies, orchestration)
-|   |-- Sayeth.Runtime.Tests     net10.0-windows    22 tests (factories, voice heuristics, Piper catalog, Kokoro model lookup)
-|   |-- Sayeth.App.Tests         net10.0-windows    8 tests (MainViewModel)
+|   |-- Sayeth.Games.Shadowrun.Tests  net10.0       64 tests (.NET memory reader, conversations, story texts, speech bubbles, speech and description, orchestration)
+|   |-- Sayeth.Runtime.Tests     net10.0-windows    23 tests (factories, voice heuristics, Piper catalog, Kokoro model lookup)
+|   |-- Sayeth.App.Tests         net10.0-windows    25 tests (MainViewModel, keyboard listener)
 |
 |-- dictionaries/
     |-- phonetic-common.json        Shared pronunciation fixes
@@ -293,6 +295,38 @@ from `master.dat`. To add a build, find `dialog_target` as the fifth of six cons
 dwords initialised to `0, -1, 0, 0, 0, -1`, with ~20 code references; the reply buffer has 11.
 `curReviewSlot` and `gReplyWin` follow it at `+0x180` and `+0x188`, with 16 references each.
 
+### Memory Reading (Shadowrun: Dragonfall)
+
+The game is a 32-bit Unity 4.3 program, so its code runs on Mono, which keeps the names of all
+classes and fields in memory. `MonoReader` goes from the loaded assemblies to the class table of
+`Assembly-CSharp`, and from there reads any object by field name. The offsets of Mono's own
+structures were taken from the functions `mono.dll` exports. That file has no address
+randomization and loads at `0x10000000`; the reader checks its PE timestamp and refuses other
+builds. Names it can't find read as empty, so a changed game gives silence.
+
+A poll takes about 0.2 ms, with one longer look (some 20 ms) when new classes have been loaded.
+
+- **New lines.** `ConversationManager.currentNode` is the current line. A line that leads back to
+  itself keeps its node, but the game creates new answer objects, so a change of the first answer
+  counts too.
+- **Half-finished changes.** The game sets the node before the text. Between two lines the window
+  has no answers and doesn't wait for the Continue button, and text must read the same in two
+  looks, 50 ms apart, before it is reported. A line clicked away sooner than that is not spoken.
+- **Speaker.** A line can name its speaker by id or tag; otherwise it is the window's owner.
+  `Player.thisGender` comes from the character's model. Where it has none, the portrait's name
+  tells: `npc_humanfemale_alicesim`.
+- **Description.** The game colours what its narrator says and `ShadowrunText` splits by those
+  marks: `{{EDD085}}[Monika raises her arm.]{{-}}`. A few lines have a second opening mark in place
+  of the closing one. An answer's requirement, `(Etiquette: Academic)`, has its own colours and is
+  left out.
+- **Picked answers.** They stay on screen for half a second. The reply is held back and
+  spoken together with the line that follows, which would otherwise interrupt it.
+- **Other texts.** Loading screens, titles over the scene and the ending go to the Narrator.
+  Speech bubbles are reused objects, so a new one shows by its remaining time going up. They are
+  skipped while a conversation or a title is on the screen.
+- **Old objects.** Unity objects outlive their scene on the .NET side; their native pointer
+  is then zero.
+
 ### Mixed Dialog/Narration
 
 Dialog lines with quoted speech are split into segments:
@@ -314,6 +348,9 @@ Dialog lines with quoted speech are split into segments:
 - `AsyncRelayCommand` with `CommandManager.InvalidateRequerySuggested()` for auto button state
 - Heavy operations run on `Task.Run` to keep UI responsive
 - UI updates from background threads via `Dispatcher.BeginInvoke` (non-blocking)
+- The skip key comes from raw input (`WM_INPUT` with `RIDEV_INPUTSINK`), not `RegisterHotKey`: a game that
+  sets `RIDEV_NOHOTKEYS` switches registered hotkeys off, and a hotkey no longer reaches other programs.
+  Keys are compared by scan code, because letters and virtual-key codes move with the keyboard language
 
 ---
 

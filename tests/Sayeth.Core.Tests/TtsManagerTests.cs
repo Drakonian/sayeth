@@ -326,6 +326,39 @@ public class TtsManagerTests
         Assert.Equal(["First", "Second", "Third"], engine.SpokenItems.Select(i => i.Text));
     }
 
+    [Fact]
+    public void SkipLine_DropsTheRestOfTheLine_AndGoesOnWithTheNext()
+    {
+        var engine = new FakeEngine { HoldWhileSpeaking = true };
+        using var manager = new TtsManager(engine) { Mode = SpeakMode.Queue };
+        manager.SpeakSequence([new TextSegment("One", VoiceType.Male), new TextSegment("she smiles", VoiceType.Narrator)]);
+        manager.SpeakSequence([new TextSegment("Two", VoiceType.Male), new TextSegment("she nods", VoiceType.Narrator)]);
+        WaitFor(() => engine.SpokenItems.Count == 1);
+
+        manager.SkipLine();
+        Assert.Equal(1, engine.StopCount);
+
+        for (var spoken = 1; spoken < 3; spoken++)
+        {
+            engine.IsSpeaking = false;
+            WaitFor(() => engine.SpokenItems.Count == spoken + 1);
+        }
+        Assert.Equal(["One", "Two", "she nods"], engine.SpokenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void SkipLine_WhenNothingIsSpoken_LeavesTheNextLineAlone()
+    {
+        var engine = new FakeEngine();
+        using var manager = new TtsManager(engine);
+
+        manager.SkipLine();
+        manager.Speak("Hello");
+
+        WaitFor(() => engine.SpokenItems.Count == 1);
+        Assert.Equal("Hello", Assert.Single(engine.SpokenItems).Text);
+    }
+
     private sealed class SlowStopEngine : ITtsEngine
     {
         public volatile string? Current;

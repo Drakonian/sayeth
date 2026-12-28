@@ -2,6 +2,7 @@ using Sayeth.Games.BGEE;
 using Sayeth.Games.Fallout;
 using Sayeth.Games.Morrowind;
 using Sayeth.Games.NWN1;
+using Sayeth.Games.Shadowrun;
 using Sayeth.Runtime;
 using Sayeth.TTS.Kokoro;
 
@@ -164,6 +165,13 @@ public class GameAdapterFactoryTests
 
         Assert.Equal("Fallout", first.GameName);
         Assert.Equal("Fallout 2", second.GameName);
+    }
+
+    [Fact]
+    public void Create_Dragonfall_ReturnsShadowrunAdapter()
+    {
+        using var adapter = (ShadowrunAdapter)GameAdapterFactory.Create(Settings("Dragonfall"));
+        Assert.Equal("Shadowrun: Dragonfall - Director's Cut", adapter.GameName);
     }
 }
 

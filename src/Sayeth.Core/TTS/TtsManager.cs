@@ -18,12 +18,14 @@ public class TtsManager : IDisposable
 {
     private readonly ITtsEngine _engine;
     private readonly ConcurrentDictionary<VoiceType, VoiceProfile> _voiceProfiles = new();
-    private readonly Queue<(string Text, VoiceType Voice, VoiceProfile Profile)> _queue = new();
+    private readonly Queue<(string Text, VoiceType Voice, VoiceProfile Profile, int Line)> _queue = new();
     private readonly object _lock = new();
     private readonly CancellationTokenSource _cts = new();
     private bool _processing;
     private bool _disposed;
     private VoiceType? _speakingVoice;
+    private int _lastLine;
+    private int _speakingLine;
 
     private const int SpeakingPollMs = 50;
     // Generous cap so a stuck engine IsSpeaking can never wedge the worker;
@@ -65,7 +67,7 @@ public class TtsManager : IDisposable
         {
             if (_disposed) return;
             if (Mode == SpeakMode.Interrupt) CancelCurrentLocked();
-            _queue.Enqueue((text, voiceType, profile));
+            _queue.Enqueue((text, voiceType, profile, ++_lastLine));
         }
         EnsureWorker();
     }
@@ -83,8 +85,9 @@ public class TtsManager : IDisposable
         {
             if (_disposed) return;
             if (Mode == SpeakMode.Interrupt) CancelCurrentLocked();
+            _lastLine++;
             foreach (var segment in segments)
-                _queue.Enqueue((segment.Text, segment.VoiceType, ResolveProfile(segment.VoiceType)));
+                _queue.Enqueue((segment.Text, segment.VoiceType, ResolveProfile(segment.VoiceType), _lastLine));
         }
         EnsureWorker();
     }
@@ -110,6 +113,19 @@ public class TtsManager : IDisposable
     public void Stop()
     {
         lock (_lock) CancelCurrentLocked();
+    }
+
+    /// <summary>
+    /// Ends the current line, including its segments that are still to come.
+    /// Lines queued after it are spoken as usual.
+    /// </summary>
+    public void SkipLine()
+    {
+        lock (_lock)
+        {
+            while (_queue.TryPeek(out var next) && next.Line == _speakingLine) _queue.Dequeue();
+            _engine.Stop();
+        }
     }
 
     public bool IsSpeaking
@@ -156,6 +172,7 @@ public class TtsManager : IDisposable
                 }
                 var item = _queue.Dequeue();
                 _speakingVoice = item.Voice;
+                _speakingLine = item.Line;
                 try { _engine.Speak(item.Text, item.Profile); }
                 catch { /* engine errors surface via its own OnError callback */ }
             }

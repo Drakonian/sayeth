@@ -72,6 +72,25 @@ public class ConfigTests
     }
 
     [Fact]
+    public void ConfigManager_RoundTrip_SkipKey()
+    {
+        var key = new KeyCombo(0xE04F, KeyModifiers.Ctrl | KeyModifiers.Shift);
+        var path = Path.Combine(Path.GetTempPath(), $"sayeth_test_{Guid.NewGuid()}.json");
+        try
+        {
+            ConfigManager.Save(new SayethConfig { SkipKey = key }, path);
+            Assert.Equal(key, ConfigManager.Load(path).SkipKey);
+
+            File.WriteAllText(path, "{}");
+            Assert.Equal(KeyCombo.ScrollLock, ConfigManager.Load(path).SkipKey);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void ConfigManager_DefaultLanguage_IsEnglish()
     {
         var config = new SayethConfig();

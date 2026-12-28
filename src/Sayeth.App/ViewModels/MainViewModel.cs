@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using Sayeth.App.Input;
 using Sayeth.Core.Config;
 using Sayeth.Core.GameAdapter;
 using Sayeth.Core.TTS;
@@ -41,6 +42,12 @@ public class MainViewModel : BaseViewModel, IDisposable
     private string _piperStatus = "";
     private string _selectedQwen3Model = Qwen3Model.Small.Key;
     private string _qwen3Status = "";
+
+    private const int EscScanCode = 0x01;
+    private KeyCombo _skipKey = KeyCombo.ScrollLock;
+    private bool _isChoosingSkipKey;
+    private KeyCombo? _skipKeyCandidate;
+    private int _heldScanCode;
 
     // General Settings
     private string _selectedLanguage = "en";
@@ -88,6 +95,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         StartCommand = new AsyncRelayCommand(StartAsync, () => !IsRunning && !IsBusy);
         StopCommand = new RelayCommand(Stop, () => IsRunning);
         StopSpeechCommand = new RelayCommand(StopSpeech, () => IsSpeaking);
+        ChooseSkipKeyCommand = new RelayCommand(() => IsChoosingSkipKey = !IsChoosingSkipKey);
         CancelLoadCommand = new RelayCommand(CancelLoad, () => IsLoadingEngine);
         TestMaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Male), () => !IsBusy);
         TestFemaleVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Female), () => !IsBusy);
@@ -160,6 +168,17 @@ public class MainViewModel : BaseViewModel, IDisposable
     public int SpeechRate { get => _speechRate; set => SetProperty(ref _speechRate, value); }
     public int SpeechVolume { get => _speechVolume; set => SetProperty(ref _speechVolume, value); }
 
+    public string SkipKeyText => IsChoosingSkipKey ? "Press a key, or Esc to cancel" : KeyComboText.Describe(_skipKey);
+    public bool IsChoosingSkipKey
+    {
+        get => _isChoosingSkipKey;
+        set
+        {
+            _skipKeyCandidate = null;
+            if (SetProperty(ref _isChoosingSkipKey, value)) OnPropertyChanged(nameof(SkipKeyText));
+        }
+    }
+
     public string PiperModel
     {
         get => _piperModel;
@@ -222,13 +241,14 @@ public class MainViewModel : BaseViewModel, IDisposable
     public string SelectedGame
     {
         get => _selectedGame;
-        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsInfinityEngine)); OnPropertyChanged(nameof(IsMorrowind)); OnPropertyChanged(nameof(IsFallout)); } }
+        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsInfinityEngine)); OnPropertyChanged(nameof(IsMorrowind)); OnPropertyChanged(nameof(IsFallout)); OnPropertyChanged(nameof(IsShadowrun)); } }
     }
     public GameOption[] GameOptions => GameAdapterFactory.Games;
     public bool IsNwn1 => SelectedGame == "NWN1";
     public bool IsInfinityEngine => SelectedGame is "BG:EE" or "BG2:EE" or "IWD:EE" or "PST:EE";
     public bool IsMorrowind => SelectedGame == "Morrowind";
     public bool IsFallout => SelectedGame is "Fallout1" or "Fallout2";
+    public bool IsShadowrun => SelectedGame == "Dragonfall";
 
     public ObservableCollection<DialogLogEntry> DialogLog { get; } = new();
 
@@ -236,6 +256,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public ICommand StartCommand { get; }
     public ICommand StopCommand { get; }
     public ICommand StopSpeechCommand { get; }
+    public ICommand ChooseSkipKeyCommand { get; }
     public ICommand CancelLoadCommand { get; }
     public ICommand TestMaleVoiceCommand { get; }
     public ICommand TestFemaleVoiceCommand { get; }
@@ -263,6 +284,9 @@ public class MainViewModel : BaseViewModel, IDisposable
         if (_config.VoiceProfiles.TryGetValue(VoiceType.Narrator, out var nrp)) SelectedNarratorVoice = nrp.VoiceName;
         if (_config.VoiceProfiles.TryGetValue(VoiceType.Protagonist, out var pp)) SelectedProtagonistVoice = pp.VoiceName;
 
+        _skipKey = _config.SkipKey;
+        OnPropertyChanged(nameof(SkipKeyText));
+
         if (_config.AdapterSettings.TryGetValue("piperModel", out var pm))
             PiperModel = pm;
         if (_config.AdapterSettings.TryGetValue("qwen3Model", out var qm))
@@ -276,6 +300,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         OnPropertyChanged(nameof(IsInfinityEngine));
         OnPropertyChanged(nameof(IsMorrowind));
         OnPropertyChanged(nameof(IsFallout));
+        OnPropertyChanged(nameof(IsShadowrun));
 
         LogFilePath = _config.AdapterSettings.TryGetValue("nwn1LogFolder", out var lf) && !string.IsNullOrEmpty(lf)
             ? lf
@@ -342,7 +367,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
     }
 
-    private void ReportError(string message)
+    internal void ReportError(string message)
     {
         StatusText = message;
         HasError = true;
@@ -366,6 +391,32 @@ public class MainViewModel : BaseViewModel, IDisposable
     {
         try { _ttsManager?.Stop(); }
         catch (Exception ex) { ReportError($"Stop failed: {ex.Message}"); }
+    }
+
+    internal void OnKey(KeyStroke stroke)
+    {
+        var scanCode = stroke.Key.ScanCode;
+        if (!stroke.IsDown)
+        {
+            if (_heldScanCode == scanCode) _heldScanCode = 0;
+            if (_skipKeyCandidate?.ScanCode == scanCode) SetSkipKey(_skipKeyCandidate);
+            return;
+        }
+
+        // A key held down repeats
+        if (_heldScanCode == scanCode) return;
+        _heldScanCode = scanCode;
+
+        // The choice is made when the key is released: until then the window ignores
+        // the keyboard, so Enter or Space doesn't also press the button in focus
+        if (IsChoosingSkipKey) _skipKeyCandidate = stroke.Key;
+        else if (stroke.Key == _skipKey) _ttsManager?.SkipLine();
+    }
+
+    private void SetSkipKey(KeyCombo key)
+    {
+        if (key.ScanCode != EscScanCode) _skipKey = key;
+        IsChoosingSkipKey = false;
     }
 
     private async Task TestVoiceForRole(VoiceType role)
@@ -614,6 +665,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         _config.VoiceProfiles[VoiceType.Narrator] = new VoiceProfile { VoiceName = SelectedNarratorVoice, Rate = SpeechRate, Volume = SpeechVolume };
         if (!string.IsNullOrEmpty(SelectedProtagonistVoice))
             _config.VoiceProfiles[VoiceType.Protagonist] = new VoiceProfile { VoiceName = SelectedProtagonistVoice, Rate = SpeechRate, Volume = SpeechVolume };
+        _config.SkipKey = _skipKey;
         _config.AdapterSettings["piperModel"] = PiperModel;
         _config.AdapterSettings["qwen3Model"] = SelectedQwen3Model;
         _config.AdapterSettings["game"] = SelectedGame;

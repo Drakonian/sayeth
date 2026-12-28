@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using Sayeth.App.Input;
 using Sayeth.App.ViewModels;
 using Sayeth.Core.Config;
 using Sayeth.Core.TTS;
@@ -21,6 +22,7 @@ public sealed class MainViewModelTests : IDisposable
     private sealed class FakeEngine(string name) : ITtsEngine, IDisposable
     {
         public bool Disposed { get; private set; }
+        public int StopCount { get; private set; }
         public string Name => name;
         public bool IsAvailable => true;
         public bool IsSpeaking => false;
@@ -28,7 +30,7 @@ public sealed class MainViewModelTests : IDisposable
         public Action<string>? OnProgress { get; set; }
         public string[] GetVoices() => [];
         public void Speak(string text, VoiceProfile profile) { }
-        public void Stop() { }
+        public void Stop() => StopCount++;
         public void Dispose() => Disposed = true;
     }
 
@@ -194,5 +196,95 @@ public sealed class MainViewModelTests : IDisposable
         using var vm = CreateViewModel(new SayethConfig { TtsEngine = "Kokoro" });
 
         Assert.False(vm.StopSpeechCommand.CanExecute(null));
+    }
+
+    private static readonly KeyCombo CtrlF9 = new(0x43, KeyModifiers.Ctrl);
+    private static readonly KeyCombo Esc = new(0x01);
+    private static readonly KeyCombo Enter = new(0x1C);
+
+    private static void Press(MainViewModel vm, KeyCombo key)
+    {
+        vm.OnKey(new KeyStroke(key, IsDown: true));
+        vm.OnKey(new KeyStroke(key, IsDown: false));
+    }
+
+    private KeyCombo SavedSkipKey(MainViewModel vm)
+    {
+        vm.SaveConfig();
+        return ConfigManager.Load(Path.Combine(_dir, "config.json")).SkipKey;
+    }
+
+    [Fact]
+    public void SkipKey_EndsTheLine_OncePerPress()
+    {
+        using var vm = CreateViewModel(new SayethConfig { TtsEngine = "Kokoro", SkipKey = CtrlF9 });
+        vm.TestMaleVoiceCommand.Execute(null);
+        var engine = Assert.Single(_engines);
+        var before = engine.StopCount;
+
+        Press(vm, CtrlF9 with { Modifiers = KeyModifiers.None });
+        Press(vm, KeyCombo.ScrollLock);
+        Assert.Equal(before, engine.StopCount);
+
+        vm.OnKey(new KeyStroke(CtrlF9, IsDown: true));
+        vm.OnKey(new KeyStroke(CtrlF9, IsDown: true));
+        Assert.Equal(before + 1, engine.StopCount);
+
+        vm.OnKey(new KeyStroke(CtrlF9, IsDown: false));
+        Press(vm, CtrlF9);
+        Assert.Equal(before + 2, engine.StopCount);
+    }
+
+    [Fact]
+    public void SkipKey_BeforeAnEngineIsLoaded_DoesNothing()
+    {
+        using var vm = CreateViewModel(new SayethConfig());
+
+        Press(vm, KeyCombo.ScrollLock);
+
+        Assert.Empty(_engines);
+    }
+
+    [Fact]
+    public void ChoosingASkipKey_TakesTheNextKey_AndSavesIt()
+    {
+        using var vm = CreateViewModel(new SayethConfig());
+
+        vm.ChooseSkipKeyCommand.Execute(null);
+        // Ctrl may be let go before the key itself
+        vm.OnKey(new KeyStroke(CtrlF9, IsDown: true));
+        Assert.True(vm.IsChoosingSkipKey);
+        vm.OnKey(new KeyStroke(CtrlF9 with { Modifiers = KeyModifiers.None }, IsDown: false));
+
+        Assert.False(vm.IsChoosingSkipKey);
+        Assert.Equal("Ctrl + F9", vm.SkipKeyText);
+        Assert.Equal(CtrlF9, SavedSkipKey(vm));
+    }
+
+    [Fact]
+    public void ChoosingASkipKey_IsCancelledByEsc()
+    {
+        using var vm = CreateViewModel(new SayethConfig { SkipKey = CtrlF9 });
+
+        vm.ChooseSkipKeyCommand.Execute(null);
+        Press(vm, Esc);
+
+        Assert.False(vm.IsChoosingSkipKey);
+        Assert.Equal(CtrlF9, SavedSkipKey(vm));
+    }
+
+    [Fact]
+    public void ChoosingASkipKey_IgnoresTheEnterThatStartedIt()
+    {
+        using var vm = CreateViewModel(new SayethConfig());
+
+        vm.OnKey(new KeyStroke(Enter, IsDown: true));
+        vm.ChooseSkipKeyCommand.Execute(null);
+        vm.OnKey(new KeyStroke(Enter, IsDown: true));
+        vm.OnKey(new KeyStroke(Enter, IsDown: false));
+        Assert.True(vm.IsChoosingSkipKey);
+
+        Press(vm, Enter);
+        Assert.Equal(Enter, SavedSkipKey(vm));
     }
 }

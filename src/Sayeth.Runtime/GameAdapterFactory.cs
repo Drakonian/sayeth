@@ -5,6 +5,7 @@ using Sayeth.Games.BGEE;
 using Sayeth.Games.Fallout;
 using Sayeth.Games.Morrowind;
 using Sayeth.Games.NWN1;
+using Sayeth.Games.Shadowrun;
 
 namespace Sayeth.Runtime;
 
@@ -23,7 +24,7 @@ public record GameSettings
     public string LogEncoding { get; init; } = "auto";
     public bool ReadSystemMessages { get; init; }
 
-    // Shared (NWN1 + Infinity Engine)
+    // Shared (NWN1, Infinity Engine, Shadowrun)
     public bool ReadPlayerChoices { get; init; }
 
     public Action<string>? OnStatus { get; init; }
@@ -52,7 +53,8 @@ public static class GameAdapterFactory
         new("PST:EE", "Planescape: Torment: Enhanced Edition"),
         new("Morrowind", "The Elder Scrolls III: Morrowind"),
         new("Fallout1", "Fallout"),
-        new("Fallout2", "Fallout 2")
+        new("Fallout2", "Fallout 2"),
+        new("Dragonfall", "Shadowrun: Dragonfall - Director's Cut")
     ];
 
     public static readonly string[] GameKeys = Games.Select(g => g.Key).ToArray();
@@ -110,6 +112,19 @@ public static class GameAdapterFactory
                         SteamFolder = isFallout2 ? "Fallout 2" : "Fallout"
                     },
                     BuildPipeline(dictDir, "phonetic-common.json"));
+                adapter.OnStatus = settings.OnStatus;
+                return adapter;
+            }
+            case "Dragonfall":
+            {
+                var adapter = new ShadowrunAdapter(
+                    new ShadowrunConfig
+                    {
+                        GameName = DisplayName(settings.GameKey),
+                        ReadPlayerChoices = settings.ReadPlayerChoices
+                    },
+                    BuildPipeline(dictDir, "phonetic-common.json"),
+                    TryLoadVoiceMap(dictDir, "voices-dragonfall.json"));
                 adapter.OnStatus = settings.OnStatus;
                 return adapter;
             }

@@ -9,6 +9,7 @@
     <ProjectReference Include="..\Sayeth.Games.NWN1\Sayeth.Games.NWN1.csproj" />
     <ProjectReference Include="..\Sayeth.Games.BGEE\Sayeth.Games.BGEE.csproj" />
     <ProjectReference Include="..\Sayeth.Games.Morrowind\Sayeth.Games.Morrowind.csproj" />
+    <ProjectReference Include="..\Sayeth.Games.Shadowrun\Sayeth.Games.Shadowrun.csproj" />
     <ProjectReference Include="..\Sayeth.Games.Fallout\Sayeth.Games.Fallout.csproj" />
     <ProjectReference Include="..\Sayeth.TTS.Qwen3\Sayeth.TTS.Qwen3.csproj" />
   </ItemGroup>
