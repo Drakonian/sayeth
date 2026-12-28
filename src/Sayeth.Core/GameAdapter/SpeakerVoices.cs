@@ -40,6 +40,13 @@ public sealed class SpeakerVoices
             ?? state.Corrections.Partial(name)
             ?? state.GameData.Partial(name)) ?? VoiceType.Male;
     }
+
+    /// <summary>Whether a character has exactly this name; "Wolf Den" is none for sharing a word with "Wolf".</summary>
+    public bool IsCharacter(string speaker)
+    {
+        var state = _state;
+        return (state.Corrections.Exact(speaker) ?? state.GameData.Exact(speaker)) != null;
+    }
 }
 
 internal sealed partial class NameIndex

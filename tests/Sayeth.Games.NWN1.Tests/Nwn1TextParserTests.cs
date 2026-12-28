@@ -326,6 +326,21 @@ public class Nwn1TextParserTests
         Assert.Equal(longText, result.Text);
     }
 
+    [Theory]
+    [InlineData("--------------------------------------")]
+    [InlineData("Messages for: Mon Dec 28 11:57:12 2026")]
+    [InlineData("[Mon Dec 28 11:57:23] ---- Server Options ----")]
+    [InlineData("[Mon Dec 28 11:57:23] Max Players: 6")]
+    [InlineData("[Mon Dec 28 11:57:23]  () Joined as Player 1")]
+    [InlineData(@"[Mon Dec 28 11:57:23] Loading Module: 000003 - 444\Chapter 1")]
+    [InlineData("[CHAT WINDOW TEXT] [Mon Dec 28 11:57:24] Loading Screen: Don't forget to stock up on ammunition.")]
+    public void Parse_LinesLoggedWhileLoading_AreNotRead(string line)
+    {
+        var parser = new Nwn1TextParser(new Nwn1Config { ReadSystemMessages = true });
+
+        Assert.Null(parser.Parse(line));
+    }
+
     [Fact]
     public void Parse_CustomIgnoredPrefix()
     {

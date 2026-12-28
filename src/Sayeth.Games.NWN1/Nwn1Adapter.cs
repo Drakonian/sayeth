@@ -61,7 +61,12 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
             var userDir = Path.GetDirectoryName(dir);
             _voiceLoader = new GameVoiceLoader<string>(
                 () => GameFolder.Find(["nwmain"], "Neverwinter Nights", AuroraCharacters.IsGameFolder),
-                (gameDir, ct) => AuroraCharacters.Read(gameDir, userDir, _config.Language, ct),
+                (gameDir, ct) =>
+                {
+                    var voices = AuroraCharacters.Read(gameDir, userDir, _config.Language, ct);
+                    _parser.UseGameData(GameLines.Read(gameDir, userDir, _config.Language, ct));
+                    return voices;
+                },
                 _voices.UseGameData,
                 msg => OnStatus?.Invoke(msg));
         }

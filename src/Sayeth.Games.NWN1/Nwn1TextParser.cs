@@ -8,10 +8,18 @@ public partial class Nwn1TextParser
 {
     private readonly Nwn1Config _config;
     private readonly SpeakerVoices _voices;
+    private volatile GameLines _gameLines = GameLines.Default;
+
+    internal const string Quotes = "\"“”„";
 
     // [CHAT WINDOW TEXT] [Sun 03/06/2026 12:00:00] Aribeth: Welcome to Neverwinter.
     [GeneratedRegex(@"^\[CHAT WINDOW TEXT\]\s*\[[^\]]+\]\s*(.+)$")]
     private static partial Regex ChatLineRegex();
+
+    // What the log adds itself when it is opened and a game is loaded:
+    // [Sun Mar 06 12:00:00] Max Players: 6
+    [GeneratedRegex(@"^(\[[^\]]*\d{2}:\d{2}:\d{2}[^\]]*\]|Messages for: |-+$)")]
+    private static partial Regex LogOwnLineRegex();
 
     // Speaker: Text
     [GeneratedRegex(@"^(.+?):\s+(.+)$")]
@@ -30,7 +38,7 @@ public partial class Nwn1TextParser
     private static partial Regex EmoteRegex();
 
     // Quoted speech segments within dialog text
-    [GeneratedRegex(@"""([^""]+)""")]
+    [GeneratedRegex($"[{Quotes}]([^{Quotes}]+)[{Quotes}]")]
     private static partial Regex QuotedSpeechRegex();
 
     // Combat/mechanical lines — built at runtime per language
@@ -64,6 +72,8 @@ public partial class Nwn1TextParser
         _voices = voices;
     }
 
+    public void UseGameData(GameLines lines) => _gameLines = lines;
+
     public TextEvent? Parse(string rawLine)
     {
         if (string.IsNullOrWhiteSpace(rawLine))
@@ -76,6 +86,9 @@ public partial class Nwn1TextParser
         if (string.IsNullOrWhiteSpace(content))
             return null;
 
+        if (!chatMatch.Success && LogOwnLineRegex().IsMatch(content))
+            return null;
+
         // Check ignored prefixes
         foreach (var prefix in _config.IgnoredPrefixes)
         {
@@ -84,7 +97,7 @@ public partial class Nwn1TextParser
         }
 
         // Filter combat/mechanical lines
-        if (_combatLineRegex.IsMatch(content))
+        if (_combatLineRegex.IsMatch(content) || _gameLines.IsPauseNotice(content))
             return null;
 
         // Player choice
@@ -132,6 +145,19 @@ public partial class Nwn1TextParser
         {
             var speaker = speakerMatch.Groups[1].Value.Trim();
             var text = speakerMatch.Groups[2].Value.Trim();
+            if (_gameLines.IsLoadingScreen(speaker))
+                return null;
+
+            if (_gameLines.IsDescription(text, _voices.IsCharacter(speaker)))
+            {
+                return new TextEvent
+                {
+                    Text = text,
+                    Type = TextEventType.Narration,
+                    SuggestedVoice = VoiceType.Narrator
+                };
+            }
+
             var voiceType = _voices.Resolve(speaker);
             var segments = SplitSegments(text, voiceType);
 
