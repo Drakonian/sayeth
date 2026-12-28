@@ -1,0 +1,69 @@
+Sayeth
+Copyright (C) 2026 Volodymyr Dvernytskyi
+
+Sayeth is free software: you can redistribute it and/or modify it under the
+terms of version 3 of the GNU General Public License as published by the Free
+Software Foundation, with the additional permission below.
+
+Sayeth is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+A PARTICULAR PURPOSE. See the GNU General Public License in LICENSE.txt for
+more details.
+
+Source code: https://github.com/Drakonian/hear-me
+
+
+Additional permission for game mods
+
+As an additional permission under section 7 of the GNU General Public License
+version 3, you may combine Sayeth, or a work based on it, with a video game
+and the libraries that the game comes with, such as its engine, to make a mod
+for that game, and convey the mod, even though the game and those libraries
+are not covered by the GNU General Public License. The Corresponding Source of
+the mod does not have to include the source code of the game or of those
+libraries. Everything else in the mod must follow the GNU General Public
+License version 3.
+
+This permission does not cover conveying the mod together with the game, or
+building Sayeth into a game.
+
+If you modify Sayeth, you may extend this permission to your version, but you
+do not have to. If you do not want to, delete this section from your version.
+
+
+Name and logo
+
+As section 7 of the GNU General Public License version 3 allows, no trademark
+rights to the name "Sayeth" or the Sayeth logo are granted. You may use both
+in unmodified copies, and the name to say what your work is based on. A
+modified version that you distribute must have a different name and logo and
+must not be presented as the original. Names inside the source code, such as
+namespaces, may stay, and a fork made to contribute to Sayeth does not have to
+be renamed.
+
+
+Recording and streaming
+
+The speech Sayeth produces is not covered by its license. You may record,
+stream and publish gameplay in which Sayeth is heard, including monetized
+content, as far as the terms of the game and of the voice you use allow it.
+
+
+Third-party components
+
+Sayeth is distributed with, and can download at your request, software, voices
+and models made by others. They are covered by their own licenses; see the
+LICENSES folder.
+
+Some voices and models restrict how they may be used. In particular, if you
+use the Supertonic model you must follow the use restrictions in
+LICENSES/Supertonic-Model-OpenRAIL-M.txt, and each Piper voice has its own
+license, stated in its model card.
+
+
+Games
+
+Sayeth is an independent project. It is not affiliated with or endorsed by the
+developers or publishers of the games it supports. Game names are trademarks
+of their respective owners. You are responsible for following the terms of the
+games you use it with.

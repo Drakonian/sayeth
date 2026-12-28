@@ -21,11 +21,14 @@ internal sealed class InfinityDialogReader(ReadMemory read, long luaStateAddress
     private const string LogVariable = "combatLog";
     private const string DialogueVariable = "worldNPCDialogText";
 
+    // The game can close the window a moment before it logs the reply that did so
+    private const int LooksForReply = 2;
+
     private readonly LuaReader _lua = new(read, luaStateAddress);
     private readonly InfinitySpeaker _speaker = new(read, luaStateAddress, InfinitySpeaker.Layout.BaldursGate);
     private readonly InfinityLogTracker _tracker = new();
     private List<string> _undecided = [];
-    private bool _wasInDialogue;
+    private int _looksForReply;
 
     public IReadOnlyList<InfinitySpokenLine> TakeNew()
     {
@@ -41,12 +44,15 @@ internal sealed class InfinityDialogReader(ReadMemory read, long luaStateAddress
         foreach (var address in added.Span)
             if (_lua.Text(address) is { } raw) Add(raw, isLastLook: false);
 
-        _wasInDialogue = dialogue.Length > 0;
+        if (dialogue.Length > 0) _looksForReply = LooksForReply;
+        else if (_looksForReply > 0) _looksForReply--;
         return result;
 
         void Add(string raw, bool isLastLook)
         {
-            if (InfinityLine.Parse(raw, dialogue, _wasInDialogue) is not { } line) return;
+            if (InfinityLine.Parse(raw, dialogue, _looksForReply > 0) is not { } line) return;
+            // What follows the reply is a remark, such as the character's shout after the talk
+            if (line.Kind == InfinityLineKind.PlayerReply) _looksForReply = 0;
             // Its dialogue window may be a moment away
             if (line.Kind == InfinityLineKind.System && !isLastLook) _undecided.Add(raw);
             else result.Add(new InfinitySpokenLine(line,

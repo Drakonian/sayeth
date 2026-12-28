@@ -31,6 +31,7 @@ Currently supports **Neverwinter Nights: Enhanced Edition**, with experimental s
 - [Testing](#testing)
 - [Tech Stack](#tech-stack)
 - [Known Limitations](#known-limitations)
+- [Contributing](#contributing)
 - [License](#license)
 
 ---
@@ -1111,7 +1112,7 @@ dotnet test
 ## Known Limitations
 
 - **Windows only** — SAPI requires Windows. Piper core is cross-platform, but the app targets `net10.0-windows`.
-- **Experimental games** — Neverwinter Nights: Enhanced Edition is fully supported. The other games are read from their process memory (no mod required). BG:EE, BG2:EE, IWD:EE and PST:EE need a 64-bit version of the game; 2.7.3 (Planescape: the October 2026 update) is the one that was checked, and Icewind Dale has not been tried in a running game yet. Planescape's remarks outside conversations are not read. Remarks outside dialogues that the game has a recording of are left to the game; recorded lines inside dialogues are still read. Shadowrun: Dragonfall was checked in its Steam version; Shadowrun Returns and Hong Kong are not supported.
+- **Experimental games** — Neverwinter Nights: Enhanced Edition is fully supported. The other games are read from their process memory (no mod required). BG:EE, BG2:EE, IWD:EE and PST:EE need a 64-bit version of the game; 2.7.3 (Planescape: the October 2026 update) is the one that was checked. Planescape's remarks outside conversations are not read. Remarks outside dialogues that the game has a recording of are left to the game; recorded lines inside dialogues are still read. Shadowrun: Dragonfall was checked in its Steam version; Shadowrun Returns and Hong Kong are not supported.
 - **SAPI skips foreign text silently** — if you play in Ukranian but only have English SAPI voices, the engine silently skips Cyrillic text. Install Ukranian voice packs from Windows Settings, or use Piper with a Ukranian model.
 - **Piper latency** — neural inference takes ~200-500ms per utterance depending on text length and model quality. SAPI is near-instant.
 - **Qwen3 GPU support** — the GPU path uses Vulkan, which needs a GPU whose driver supports Vulkan (most NVIDIA, AMD and Intel GPUs); without one Qwen3 runs on the CPU. Only an NVIDIA GPU has been tested so far. A CUDA backend can be added (`build-release.ps1 -QwenCuda`) but only loads where NVIDIA's cuBLAS libraries (~500MB) are installed, and was not faster than Vulkan.
@@ -1119,11 +1120,19 @@ dotnet test
 
 ---
 
+## Contributing
+
+Bug reports, dictionary corrections, new games and new engines are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
 ## License
 
-Sayeth is freeware: free to use, but not open source. You may not sell, redistribute or modify it; see [LICENSE.txt](LICENSE.txt) for the terms.
+Sayeth is free and open source under the [GNU General Public License, version 3](LICENSE.txt). You may use, change and share it; if you distribute a changed version, you must offer its source code under the same license.
 
-Third-party components keep their own licenses, collected in the `LICENSES/` directory. Builds copy `LICENSE.txt` and `LICENSES/` next to the executable; keep them in anything you distribute.
+[NOTICE.txt](NOTICE.txt) adds a permission for game mods, which would otherwise conflict with the GPL when the game is closed source, and reserves the Sayeth name and logo: a modified version that you distribute needs its own.
+
+Third-party components keep their own licenses, collected in the `LICENSES/` directory. Builds copy `LICENSE.txt`, `NOTICE.txt` and `LICENSES/` next to the executable; keep them in anything you distribute.
 
 **Shipped with Sayeth**
 

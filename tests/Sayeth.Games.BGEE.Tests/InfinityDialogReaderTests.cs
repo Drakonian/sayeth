@@ -62,6 +62,44 @@ public class InfinityDialogReaderTests
     }
 
     [Fact]
+    public void ReplyLoggedAfterItsWindowCloses_IsStillAReply()
+    {
+        Say("Cespenar", Greeting);
+        TakeNew();
+
+        _game.SetDialogue("");
+        Assert.Empty(TakeNew());
+
+        Reply("Goodbye.");
+        Assert.Equal([(PlayerReply, "Goodbye.")], TakeNew());
+    }
+
+    [Fact]
+    public void RemarkRightAfterTheLastReply_IsNotAReply()
+    {
+        Say("Cespenar", Greeting);
+        TakeNew();
+
+        Reply("Goodbye.");
+        _game.SetDialogue("");
+        _game.AddLog(Raw("Cespenar", "Ooo! Shiny ones!", "d7c8a0"));
+        Assert.Equal([(PlayerReply, "Goodbye."), (Remark, "Ooo! Shiny ones!")], TakeNew());
+    }
+
+    [Fact]
+    public void RemarkSomeTimeAfterTheDialogue_IsNotAReply()
+    {
+        Say("Cespenar", Greeting);
+        TakeNew();
+        _game.SetDialogue("");
+        TakeNew();
+        TakeNew();
+
+        _game.AddLog(Raw("Cespenar", "Ooo! Shiny ones!", "d7c8a0"));
+        Assert.Equal([(Remark, "Ooo! Shiny ones!")], TakeNew());
+    }
+
+    [Fact]
     public void Message_IsReportedOnceAsSuch()
     {
         _game.AddLog(Raw("Sarevok", "Level Up"));

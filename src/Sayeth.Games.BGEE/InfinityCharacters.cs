@@ -71,7 +71,8 @@ public static class InfinityCharacters
                 IsFemale: c[GenderOffset] == Female))
             .ToList();
 
-        foreach (var path in files.List("lang", "/dialog.tlk"))
+        // Some languages have a second file, for a female main character
+        foreach (var path in files.List("lang", ".tlk"))
         {
             ct.ThrowIfCancellationRequested();
             var texts = files.ReadAll(path);

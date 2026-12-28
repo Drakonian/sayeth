@@ -150,4 +150,29 @@ public sealed class InfinityCharactersTests : IDisposable
         Assert.False(recorded.Contains("Who are you?"));
         Assert.False(recorded.Contains(""));
     }
+
+    [Fact]
+    public void Read_FindsTheRecordedTexts_ForAFemaleMainCharacter()
+    {
+        WriteGame(_dir, [], ("ru_RU", Tlk("*Здорово, друг.")));
+        File.WriteAllBytes(Path.Combine(_dir, "lang", "ru_RU", "dialogf.tlk"), Tlk("*Здорово, подруга."));
+
+        var recorded = InfinityCharacters.Read(_dir).Recorded;
+
+        Assert.True(recorded.Contains("*Здорово, друг."));
+        Assert.True(recorded.Contains("*Здорово, подруга."));
+    }
+
+    [Theory]
+    [InlineData("[MALE GREETING 6] Hello, friend.", "Hello, friend.")]
+    [InlineData("[Annoyed]I heard. [Calmer]Go.", "I heard. Go.")]
+    public void RecordedText_IsFoundWithoutTheNotesForItsActor(string text, string displayed)
+    {
+        var recorded = new RecordedTexts();
+        recorded.Add(text);
+        recorded.Add("[DRIZZT DO'URDEN 2]");
+
+        Assert.True(recorded.Contains(displayed));
+        Assert.False(recorded.Contains(""));
+    }
 }

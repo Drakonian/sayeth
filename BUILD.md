@@ -73,7 +73,7 @@ dotnet publish src/Sayeth.Host -c Release -r win-x64 --self-contained -p:Publish
 
 Published output: `src/Sayeth.App/bin/Release/net10.0-windows/win-x64/publish/`
 
-The output includes `LICENSE.txt` and `LICENSES/` (see `src/Directory.Build.targets`). Distribute the whole folder, not just the executable: the third-party licenses require their notices to go with it.
+The output includes `LICENSE.txt`, `NOTICE.txt` and `LICENSES/` (see `src/Directory.Build.targets`). Distribute the whole folder, not just the executable: the third-party licenses require their notices to go with it.
 
 ---
 
@@ -228,8 +228,8 @@ The Enhanced Editions run their interface on Lua 5.2, and every line the game di
 
 - **Finding it.** Only the code that assigns the global `worldMessageBoxText` loads the Lua state's pointer right before that name, so `InfinityEngine` finds the pointer in any 64-bit build without knowing addresses.
 - **New lines.** `InfinityLogTracker` goes by a line's place in the list, so repeats are spoken. A full log (256 lines plus ten) drops its eleventh line for each new one.
-- **What a line is.** The engine colours text by meaning, whatever the language: `d7c8a0` replies and remarks, `ffb4b4` scripted lines, `96c8ff` journal, `bed7d7` dialogue as well as combat messages. Those last two are told apart by `worldNPCDialogText`, the dialogue window's text, which starts with the character's line and gets messages appended. A `d7c8a0` line is the player's reply while that window is open.
-- **Recorded remarks.** `dialog.tlk` names a sound for each text that has one. Remarks with a sound are played by the game and not spoken again.
+- **What a line is.** The engine colours text by meaning, whatever the language: `d7c8a0` replies and remarks, `ffb4b4` scripted lines, `96c8ff` journal, `bed7d7` dialogue as well as combat messages. Those last two are told apart by `worldNPCDialogText`, the dialogue window's text, which starts with the character's line and gets messages appended. A `d7c8a0` line is the player's reply while that window is open; the last reply can be logged a moment after the window closes, so one more look counts, for one reply.
+- **Recorded remarks.** `dialog.tlk` names a sound for each text that has one, and so does `dialogf.tlk`, which some languages have for a female main character. Remarks with a sound are played by the game and not spoken again. Notes for the voice actors, such as `[MALE GREETING 6]`, are left out of the comparison.
 - **Speaker gender.** The world screen's current dialogue holds the talking character's id, which leads to the creature and its gender. Offsets come from the EEex project's documentation; the creature must carry the same id and name, or the game files decide by name.
 
 An earlier version scanned all memory for copies of the message window. The many copies it had to reconcile were strings Lua had discarded.
