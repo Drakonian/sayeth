@@ -1,5 +1,6 @@
-# Rebuilds everything a player needs: the standalone Sayeth app and, for each
-# Owlcat game that is installed, its in-game bridge modification.
+# Rebuilds everything a player needs: the standalone Sayeth app with its
+# installer and, for each Owlcat game that is installed, its in-game bridge
+# modification.
 # Close Sayeth and the games before running.
 param(
     # Also ship qwentts.cpp's CUDA backend. Off by default: it only loads
@@ -26,8 +27,14 @@ if ($QwenCuda) { $nativeArgs.Cuda = $true; $nativeArgs.CudaArchitectures = "75;8
 & (Join-Path $PSScriptRoot "native/build-qwentts.ps1") @nativeArgs
 
 Write-Host "=== Publishing Sayeth.App (standalone exe) ===" -ForegroundColor Cyan
+$publish = Join-Path $PSScriptRoot "src/Sayeth.App/bin/Release/net10.0-windows/win-x64/publish"
+# dotnet publish leaves files of earlier builds in place, and the installer would pack them
+if (Test-Path $publish) { Remove-Item -Recurse -Force $publish }
 dotnet publish "$PSScriptRoot/src/Sayeth.App" -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 if ($LASTEXITCODE -ne 0) { throw "App publish failed" }
+
+Write-Host "=== Building the installer ===" -ForegroundColor Cyan
+& (Join-Path $PSScriptRoot "installer/build-installer.ps1") -PublishDir $publish
 
 # A bridge can only be built against its game's assemblies (each installer
 # locates the game itself), so a missing game skips that bridge instead of
@@ -45,4 +52,4 @@ foreach ($bridge in $bridges) {
 }
 
 Write-Host ""
-Write-Host "Done. App: src\Sayeth.App\bin\Release\net10.0-windows\win-x64\publish\Sayeth.exe" -ForegroundColor Green
+Write-Host "Done. App: $publish\Sayeth.exe" -ForegroundColor Green

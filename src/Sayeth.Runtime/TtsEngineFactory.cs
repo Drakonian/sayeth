@@ -52,6 +52,9 @@ public static class TtsEngineFactory
     /// </summary>
     public static async Task<ITtsEngine> CreateAsync(EngineSettings settings, CancellationToken ct = default)
     {
+        if (settings.EngineName is "Piper" or "Kokoro" or "Supertonic" or "Qwen3")
+            VisualCppRuntime.EnsureInstalled(settings.EngineName);
+
         switch (settings.EngineName)
         {
             case "Piper":

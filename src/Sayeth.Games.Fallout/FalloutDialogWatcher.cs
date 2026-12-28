@@ -29,11 +29,14 @@ public sealed class FalloutDialogWatcher : IDisposable
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         _reader = new FalloutMemoryReader(config.ProcessNames, config.Builds,
             Encoding.GetEncoding(WindowsCodePage.For(config.Language)));
-        _reader.OnStatus = msg => OnStatus?.Invoke(msg);
+        _reader.OnProblem = msg => OnProblem?.Invoke(msg);
         _pollIntervalMs = pollIntervalMs;
     }
 
     public Action<string>? OnStatus { get; set; }
+
+    /// <summary>What keeps the game from being read, for the player to act on; null once it is solved.</summary>
+    public Action<string?>? OnProblem { get; set; }
 
     /// <summary>Read-loop diagnostics; the poll runs on a timer thread and must never throw.</summary>
     public Action<Exception>? OnError { get; set; }
@@ -69,6 +72,7 @@ public sealed class FalloutDialogWatcher : IDisposable
             {
                 _lastAttachId = _reader.AttachId;
                 _tracker.Prime(reply);
+                OnProblem?.Invoke(null);
                 OnStatus?.Invoke("Attached to the game; watching dialogue.");
                 return;
             }

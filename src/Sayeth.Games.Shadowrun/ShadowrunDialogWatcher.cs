@@ -18,12 +18,15 @@ internal sealed class ShadowrunDialogWatcher : IDisposable
 
     public ShadowrunDialogWatcher(string processName, Action<IReadOnlyList<ShadowrunLine>> onLines, int pollIntervalMs = 50)
     {
-        _process = new GameProcess(processName, MonoReader.ImageBase) { OnStatus = msg => OnStatus?.Invoke(msg) };
+        _process = new GameProcess(processName, MonoReader.ImageBase) { OnProblem = msg => OnProblem?.Invoke(msg) };
         _onLines = onLines;
         _pollIntervalMs = pollIntervalMs;
     }
 
     public Action<string>? OnStatus { get; set; }
+
+    /// <summary>What keeps the game from being read, for the player to act on; null once it is solved.</summary>
+    public Action<string?>? OnProblem { get; set; }
 
     /// <summary>The poll runs on a timer thread and must never throw.</summary>
     public Action<Exception>? OnError { get; set; }
@@ -41,9 +44,8 @@ internal sealed class ShadowrunDialogWatcher : IDisposable
             {
                 _lastAttachId = _process.AttachId;
                 _reader = MonoReader.IsKnownRuntime(_process.Read) ? new ShadowrunDialogReader(_process.Read) : null;
-                OnStatus?.Invoke(_reader != null
-                    ? "Attached to the game; watching dialogue."
-                    : "This version of the game is not supported.");
+                OnProblem?.Invoke(_reader != null ? null : "This version of the game is not supported.");
+                if (_reader != null) OnStatus?.Invoke("Attached to the game; watching dialogue.");
             }
 
             var lines = _reader?.TakeNew() ?? [];

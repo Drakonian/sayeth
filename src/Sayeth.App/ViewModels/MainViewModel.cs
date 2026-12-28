@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -59,6 +61,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     private string _logEncoding = "auto";
     private bool _readPlayerChoices;
     private bool _readSystemMessages;
+    private string? _gameProblem;
     private string? _chatLogNotice;
     private bool _canTurnOnChatLog;
 
@@ -76,6 +79,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     private VoiceType? _speakingVoice;
 
     private CancellationTokenSource? _engineLoadCts;
+    private bool _isRefreshingVoices;
     private bool _disposed;
 
     public MainViewModel() : this(null) { }
@@ -90,8 +94,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         _isNwnRunning = isNwnRunning ?? Nwn1Adapter.IsGameRunning;
         // Application.Current is null once shutdown begins, while timer callbacks may still be in flight
         _dispatch = dispatch ?? (action => Application.Current?.Dispatcher.BeginInvoke(action));
-        _configDir = configDir ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sayeth");
+        _configDir = configDir ?? App.DataFolder;
         _configPath = Path.Combine(_configDir, "config.json");
         _config = ConfigManager.Load(_configPath);
 
@@ -107,6 +110,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         TestNarratorVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Narrator), () => !IsBusy);
         TestProtagonistVoiceCommand = new AsyncRelayCommand(() => TestVoiceForRole(VoiceType.Protagonist), () => !IsBusy);
         SaveCommand = new RelayCommand(SaveConfig);
+        OpenLogFolderCommand = new RelayCommand(OpenLogFolder);
         InstallPiperCommand = new AsyncRelayCommand(InstallPiper, () => !IsBusy);
         DownloadPiperModelCommand = new AsyncRelayCommand(DownloadPiperModel, () => !IsBusy);
         FetchPiperModelsCommand = new AsyncRelayCommand(FetchPiperModels, () => !IsBusy);
@@ -167,12 +171,12 @@ public class MainViewModel : BaseViewModel, IDisposable
     public bool IsQwen3Engine => SelectedEngine == "Qwen3";
 
     public ObservableCollection<string> AvailableVoices { get; } = new();
-    public string SelectedMaleVoice { get => _selectedMaleVoice; set => SetProperty(ref _selectedMaleVoice, value); }
-    public string SelectedFemaleVoice { get => _selectedFemaleVoice; set => SetProperty(ref _selectedFemaleVoice, value); }
-    public string SelectedNarratorVoice { get => _selectedNarratorVoice; set => SetProperty(ref _selectedNarratorVoice, value); }
-    public string SelectedProtagonistVoice { get => _selectedProtagonistVoice; set => SetProperty(ref _selectedProtagonistVoice, value); }
-    public int SpeechRate { get => _speechRate; set => SetProperty(ref _speechRate, value); }
-    public int SpeechVolume { get => _speechVolume; set => SetProperty(ref _speechVolume, value); }
+    public string SelectedMaleVoice { get => _selectedMaleVoice; set { if (SetProperty(ref _selectedMaleVoice, value)) OnVoiceSettingChanged(); } }
+    public string SelectedFemaleVoice { get => _selectedFemaleVoice; set { if (SetProperty(ref _selectedFemaleVoice, value)) OnVoiceSettingChanged(); } }
+    public string SelectedNarratorVoice { get => _selectedNarratorVoice; set { if (SetProperty(ref _selectedNarratorVoice, value)) OnVoiceSettingChanged(); } }
+    public string SelectedProtagonistVoice { get => _selectedProtagonistVoice; set { if (SetProperty(ref _selectedProtagonistVoice, value)) OnVoiceSettingChanged(); } }
+    public int SpeechRate { get => _speechRate; set { if (SetProperty(ref _speechRate, value)) OnVoiceSettingChanged(); } }
+    public int SpeechVolume { get => _speechVolume; set { if (SetProperty(ref _speechVolume, value)) OnVoiceSettingChanged(); } }
 
     public string SkipKeyText => IsChoosingSkipKey ? "Press a key, or Esc to cancel" : KeyComboText.Describe(_skipKey);
     public bool IsChoosingSkipKey
@@ -256,6 +260,19 @@ public class MainViewModel : BaseViewModel, IDisposable
     public bool IsFallout => SelectedGame is "Fallout1" or "Fallout2";
     public bool IsShadowrun => SelectedGame == "Dragonfall";
 
+    /// <summary>Why the running adapter can't read the game; null when it can or is still waiting for it.</summary>
+    public string? GameProblem
+    {
+        get => _gameProblem;
+        private set
+        {
+            if (!SetProperty(ref _gameProblem, value)) return;
+            OnPropertyChanged(nameof(HasGameProblem));
+            if (value != null) Trace.WriteLine($"Game problem: {value}");
+        }
+    }
+    public bool HasGameProblem => _gameProblem != null;
+
     public string? ChatLogNotice
     {
         get => _chatLogNotice;
@@ -277,6 +294,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public ICommand TestNarratorVoiceCommand { get; }
     public ICommand TestProtagonistVoiceCommand { get; }
     public ICommand SaveCommand { get; }
+    public ICommand OpenLogFolderCommand { get; }
     public ICommand InstallPiperCommand { get; }
     public ICommand DownloadPiperModelCommand { get; }
     public ICommand FetchPiperModelsCommand { get; }
@@ -342,6 +360,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         var (male, female, narrator, protagonist) =
             (SelectedMaleVoice, SelectedFemaleVoice, SelectedNarratorVoice, SelectedProtagonistVoice);
 
+        _isRefreshingVoices = true;
         AvailableVoices.Clear();
         foreach (var v in TtsEngineFactory.GetVoices(SelectedEngine, _configDir))
             AvailableVoices.Add(v);
@@ -351,14 +370,25 @@ public class MainViewModel : BaseViewModel, IDisposable
         SelectedFemaleVoice = KeepOr(female, defaultFemale);
         SelectedNarratorVoice = KeepOr(narrator, SelectedMaleVoice);
         SelectedProtagonistVoice = KeepOr(protagonist, SelectedMaleVoice);
+        _isRefreshingVoices = false;
+        OnVoiceSettingChanged();
 
         string KeepOr(string? current, string fallback) =>
             AvailableVoices.Count == 0 || AvailableVoices.Contains(current ?? "") ? current ?? "" : fallback;
     }
 
+    /// <summary>Lines from now on use the new settings; the one being spoken keeps the old.</summary>
+    private void OnVoiceSettingChanged()
+    {
+        // Another engine selected while running takes over only at the next start,
+        // and the running one doesn't know its voices
+        if (!_isRefreshingVoices && _engine?.Name == SelectedEngine) ApplyVoiceProfiles();
+    }
+
     private async Task StartAsync()
     {
         IsBusy = true;
+        Trace.WriteLine($"Start: {SelectedGame}, {SelectedEngine}, language {SelectedLanguage}");
         try
         {
             SaveConfig();
@@ -375,7 +405,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
         catch (Exception ex)
         {
-            ReportError($"Error: {ex.Message}");
+            ReportError($"Error: {ex.Message}", ex);
         }
         finally
         {
@@ -426,8 +456,9 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
     }
 
-    internal void ReportError(string message)
+    internal void ReportError(string message, Exception? exception = null)
     {
+        Trace.WriteLine(exception == null ? message : $"{message}\n{exception}");
         StatusText = message;
         HasError = true;
     }
@@ -442,6 +473,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         _adapter = null;
         ReleaseEngine();
         IsRunning = false;
+        GameProblem = null;
         ChatLogNotice = null;
         StatusText = "Stopped";
         if (IsQwen3Engine) RefreshQwen3Status();
@@ -450,7 +482,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     private void StopSpeech()
     {
         try { _ttsManager?.Stop(); }
-        catch (Exception ex) { ReportError($"Stop failed: {ex.Message}"); }
+        catch (Exception ex) { ReportError($"Stop failed: {ex.Message}", ex); }
     }
 
     internal void OnKey(KeyStroke stroke)
@@ -501,7 +533,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
         catch (Exception ex)
         {
-            ReportError($"Test failed: {ex.Message}");
+            ReportError($"Test failed: {ex.Message}", ex);
         }
         finally
         {
@@ -561,12 +593,16 @@ public class MainViewModel : BaseViewModel, IDisposable
                 Language = SelectedLanguage,
                 PiperModelKeys = RequiredPiperModelKeys(),
                 Qwen3ModelKey = SelectedQwen3Model,
-                OnError = ex => _dispatch(() => ReportError($"{engineName} error: {ex.Message}")),
-                OnProgress = msg => _dispatch(() =>
+                OnError = ex => _dispatch(() => ReportError($"{engineName} error: {ex.Message}", ex)),
+                OnProgress = msg =>
                 {
-                    StatusText = msg;
-                    if (mirrorToQwen3Panel) Qwen3Status = msg;
-                }),
+                    Trace.WriteLine(msg);
+                    _dispatch(() =>
+                    {
+                        StatusText = msg;
+                        if (mirrorToQwen3Panel) Qwen3Status = msg;
+                    });
+                },
                 OnBeforeLoad = ReleaseQwen3Engine
             }, cts.Token);
 
@@ -653,9 +689,20 @@ public class MainViewModel : BaseViewModel, IDisposable
             LogEncoding = LogEncoding,
             ReadPlayerChoices = ReadPlayerChoices,
             ReadSystemMessages = ReadSystemMessages,
-            OnStatus = msg => _dispatch(() => StatusText = msg)
+            OnStatus = msg =>
+            {
+                Trace.WriteLine(msg);
+                _dispatch(() => StatusText = msg);
+            },
+            OnProblem = msg => _dispatch(() => OnGameProblem(msg))
         });
         _adapter.Start(OnTextEvent);
+    }
+
+    internal void OnGameProblem(string? problem)
+    {
+        // Reported just before Stop, it can arrive after it
+        if (_adapter != null) GameProblem = problem;
     }
 
     private void OnTextEvent(ITextEvent textEvent)
@@ -700,7 +747,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
         catch (Exception ex)
         {
-            ReportError($"Replay failed: {ex.Message}");
+            ReportError($"Replay failed: {ex.Message}", ex);
         }
         finally
         {
@@ -734,8 +781,34 @@ public class MainViewModel : BaseViewModel, IDisposable
         _config.AdapterSettings["readPlayerChoices"] = ReadPlayerChoices.ToString();
         _config.AdapterSettings["readSystemMessages"] = ReadSystemMessages.ToString();
 
-        ConfigManager.Save(_config, _configPath);
-        StatusText = "Config saved";
+        try
+        {
+            ConfigManager.Save(_config, _configPath);
+            StatusText = "Config saved";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ReportError($"The settings could not be saved: {ex.Message}", ex);
+        }
+    }
+
+    private void OpenLogFolder()
+    {
+        try
+        {
+            var folder = Directory.CreateDirectory(LogFile.FolderIn(_configDir)).FullName;
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            ReportError($"The log folder could not be opened: {ex.Message}", ex);
+        }
+    }
+
+    private void ReportPiperError(Exception ex)
+    {
+        Trace.WriteLine($"Piper: {ex}");
+        PiperStatus = $"Error: {ex.Message}";
     }
 
     private async Task InstallPiper()
@@ -749,7 +822,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
         catch (Exception ex)
         {
-            PiperStatus = $"Error: {ex.Message}";
+            ReportPiperError(ex);
         }
         finally
         {
@@ -769,7 +842,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
         catch (Exception ex)
         {
-            PiperStatus = $"Error: {ex.Message}";
+            ReportPiperError(ex);
         }
         finally
         {
@@ -793,7 +866,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
         catch (Exception ex)
         {
-            PiperStatus = $"Error: {ex.Message}";
+            ReportPiperError(ex);
         }
         finally
         {

@@ -28,6 +28,9 @@ public record GameSettings
     public bool ReadPlayerChoices { get; init; }
 
     public Action<string>? OnStatus { get; init; }
+
+    /// <summary>What keeps the game from being read, for the player to act on; null once it is solved.</summary>
+    public Action<string?>? OnProblem { get; init; }
 }
 
 /// <param name="Key">Stable identifier: saved in the config and accepted by the console host's --game.</param>
@@ -90,6 +93,7 @@ public static class GameAdapterFactory
                     BuildPipeline(dictDir, "phonetic-common.json"),
                     TryLoadVoiceMap(dictDir, voiceMap));
                 adapter.OnStatus = settings.OnStatus;
+                adapter.OnProblem = settings.OnProblem;
                 return adapter;
             }
             case "Morrowind":
@@ -98,6 +102,7 @@ public static class GameAdapterFactory
                     new MorrowindConfig { Language = settings.Language },
                     BuildPipeline(dictDir, "phonetic-common.json"));
                 adapter.OnStatus = settings.OnStatus;
+                adapter.OnProblem = settings.OnProblem;
                 return adapter;
             }
             case "Fallout1" or "Fallout2":
@@ -113,6 +118,7 @@ public static class GameAdapterFactory
                     },
                     BuildPipeline(dictDir, "phonetic-common.json"));
                 adapter.OnStatus = settings.OnStatus;
+                adapter.OnProblem = settings.OnProblem;
                 return adapter;
             }
             case "Dragonfall":
@@ -126,6 +132,7 @@ public static class GameAdapterFactory
                     BuildPipeline(dictDir, "phonetic-common.json"),
                     TryLoadVoiceMap(dictDir, "voices-dragonfall.json"));
                 adapter.OnStatus = settings.OnStatus;
+                adapter.OnProblem = settings.OnProblem;
                 return adapter;
             }
             default:

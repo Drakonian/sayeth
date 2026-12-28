@@ -89,7 +89,8 @@ var adapter = GameAdapterFactory.Create(new GameSettings
     Language = config.Language,
     LogDirectory = config.AdapterSettings.TryGetValue("nwn1LogFolder", out var logDir) && !string.IsNullOrEmpty(logDir) ? logDir : null,
     LogEncoding = config.AdapterSettings.TryGetValue("nwn1LogEncoding", out var logEnc) && !string.IsNullOrEmpty(logEnc) ? logEnc : "auto",
-    OnStatus = msg => Console.WriteLine($"[status] {msg}")
+    OnStatus = msg => Console.WriteLine($"[status] {msg}"),
+    OnProblem = msg => { if (msg != null) Console.WriteLine($"[problem] {msg}"); }
 });
 
 Console.WriteLine($"Game: {adapter.GameName}");

@@ -160,6 +160,20 @@ public class PiperEngineTests : IDisposable
     }
 
     [Fact]
+    public void Speak_LoadsAnInstalledVoiceChosenAfterTheStart()
+    {
+        using var engine = CreateEngineWithFakePiper();
+        var folder = Directory.CreateDirectory(Path.Combine(_tempDir, "models", "later", "later")).FullName;
+        File.WriteAllText(Path.Combine(folder, "model.json"), "{}");
+
+        engine.Speak("exit", new VoiceProfile { VoiceName = "not-installed" });
+        Assert.False(engine.HasModel("not-installed"));
+
+        engine.Speak("exit", new VoiceProfile { VoiceName = "later" });
+        Assert.True(engine.HasModel("later"));
+    }
+
+    [Fact]
     public void Stop_KillsRunningPiper_WithoutReportingAnError()
     {
         using var engine = CreateEngineWithFakePiper();

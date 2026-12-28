@@ -166,6 +166,14 @@
             </DockPanel>
         </Border>
 
+        <Border Grid.Row="2" Margin="20,8,20,0" Padding="18,14" CornerRadius="14"
+                Background="{StaticResource SurfaceRaisedBrush}"
+                BorderBrush="{StaticResource StatusErrorBrush}" BorderThickness="1"
+                Visibility="{Binding HasGameProblem, Converter={StaticResource BoolToVis}}">
+            <TextBlock Style="{StaticResource NoteText}" Foreground="{StaticResource StatusErrorBrush}"
+                       Text="{Binding GameProblem}"/>
+        </Border>
+
         <TabControl Grid.Row="3" Margin="0,12,0,0">
 
             <TabItem Header="TTS Engine">
@@ -595,6 +603,14 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE74E;"/>
                         <TextBlock Text="Save Config" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding OpenLogFolderCommand}" Margin="0,0,8,0"
+                        ToolTip="Attach sayeth.log from this folder when you report a problem"
+                        AutomationProperties.Name="Open log folder">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE838;"/>
+                        <TextBlock Text="Open log folder" Margin="8,0,0,0"/>
                     </StackPanel>
                 </Button>
                 <TextBlock Text="Sayeth v0.1" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>

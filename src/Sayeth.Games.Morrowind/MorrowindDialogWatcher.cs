@@ -25,10 +25,13 @@ internal sealed class MorrowindDialogWatcher : IDisposable
         _onReplies = onReplies;
         _pollIntervalMs = pollIntervalMs;
         _reader = new MorrowindDialogReader(new MorrowindMemory((address, buffer, size) => _process.Read(address, buffer, size), encoding));
-        _process.OnStatus = msg => OnStatus?.Invoke(msg);
+        _process.OnProblem = msg => OnProblem?.Invoke(msg);
     }
 
     public Action<string>? OnStatus { get; set; }
+
+    /// <summary>What keeps the game from being read, for the player to act on; null once it is solved.</summary>
+    public Action<string?>? OnProblem { get; set; }
 
     /// <summary>The poll runs on a timer thread and must never throw.</summary>
     public Action<Exception>? OnError { get; set; }
@@ -48,6 +51,7 @@ internal sealed class MorrowindDialogWatcher : IDisposable
             {
                 _lastAttachId = _process.AttachId;
                 _tracker = new MorrowindDialogTracker();
+                OnProblem?.Invoke(null);
                 OnStatus?.Invoke("Attached to Morrowind; watching dialogue.");
             }
 

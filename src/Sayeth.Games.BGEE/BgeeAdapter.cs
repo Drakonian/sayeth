@@ -38,6 +38,9 @@ public class BgeeAdapter : IGameAdapter, IDisposable
 
     public Action<string>? OnStatus { get; set; }
 
+    /// <summary>What keeps the game from being read, for the player to act on; null once it is solved.</summary>
+    public Action<string?>? OnProblem { get; set; }
+
     public void Start(Action<ITextEvent> onText)
     {
         _onText = onText;
@@ -48,6 +51,7 @@ public class BgeeAdapter : IGameAdapter, IDisposable
             OnLines)
         {
             OnStatus = msg => OnStatus?.Invoke(msg),
+            OnProblem = msg => OnProblem?.Invoke(msg),
             OnError = ex => OnStatus?.Invoke($"Memory read error: {ex.Message}")
         };
         _watcher.Start();

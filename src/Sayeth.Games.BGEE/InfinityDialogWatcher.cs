@@ -20,12 +20,15 @@ internal sealed class InfinityDialogWatcher : IDisposable
         Action<IReadOnlyList<InfinitySpokenLine>> onLines, int pollIntervalMs = 100)
     {
         _createReader = createReader;
-        _process = new GameProcess(processName, InfinityEngine.ImageBase) { OnStatus = msg => OnStatus?.Invoke(msg) };
+        _process = new GameProcess(processName, InfinityEngine.ImageBase) { OnProblem = msg => OnProblem?.Invoke(msg) };
         _onLines = onLines;
         _pollIntervalMs = pollIntervalMs;
     }
 
     public Action<string>? OnStatus { get; set; }
+
+    /// <summary>What keeps the game from being read, for the player to act on; null once it is solved.</summary>
+    public Action<string?>? OnProblem { get; set; }
 
     /// <summary>The poll runs on a timer thread and must never throw.</summary>
     public Action<Exception>? OnError { get; set; }
@@ -45,9 +48,10 @@ internal sealed class InfinityDialogWatcher : IDisposable
                 _reader = InfinityEngine.FindLuaState(_process.Read) is { } lua
                     ? _createReader(_process.Read, lua)
                     : null;
-                OnStatus?.Invoke(_reader != null
-                    ? "Attached to the game; watching dialogue."
+                OnProblem?.Invoke(_reader != null
+                    ? null
                     : "This version of the game is not supported: its dialogue was not found.");
+                if (_reader != null) OnStatus?.Invoke("Attached to the game; watching dialogue.");
             }
 
             var lines = _reader?.TakeNew() ?? [];

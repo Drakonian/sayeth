@@ -56,11 +56,18 @@ public class PiperEngine : ITtsEngine, IDisposable
         lock (_modelLock)
         {
             // Switch model if voice name specifies a different model key
-            if (!string.IsNullOrEmpty(profile.VoiceName) && profile.VoiceName != _currentModelKey
-                && _loadedModels.TryGetValue(profile.VoiceName, out var model))
+            if (!string.IsNullOrEmpty(profile.VoiceName) && profile.VoiceName != _currentModelKey)
             {
-                _currentModelKey = profile.VoiceName;
-                _currentModel = model;
+                // A voice chosen after the engine started has not been loaded yet
+                if (!_loadedModels.TryGetValue(profile.VoiceName, out var model)
+                    && _modelManager.FindModelFolder(profile.VoiceName) is { } folder)
+                    _loadedModels[profile.VoiceName] = model = new VoiceModel { ModelLocation = folder };
+
+                if (model != null)
+                {
+                    _currentModelKey = profile.VoiceName;
+                    _currentModel = model;
+                }
             }
 
             if (_currentModel == null)

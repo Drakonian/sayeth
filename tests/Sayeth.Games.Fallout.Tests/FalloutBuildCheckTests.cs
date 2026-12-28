@@ -41,13 +41,13 @@ public class FalloutBuildCheckTests
     public void Reader_OtherBuild_IsRefusedAndReportedOnce()
     {
         var messages = new List<string>();
-        using var reader = new FalloutMemoryReader(Process.GetCurrentProcess, [new FalloutBuild("other", 1, 0, 0, 0, 0)], Encoding.Latin1) { OnStatus = messages.Add };
+        using var reader = new FalloutMemoryReader(Process.GetCurrentProcess, [new FalloutBuild("other", 1, 0, 0, 0, 0)], Encoding.Latin1) { OnProblem = messages.Add };
 
         Assert.Null(reader.ReadCurrentReply());
         Assert.Null(reader.ReadCurrentReply());
 
         Assert.Equal(0, reader.AttachId);
-        Assert.Contains("Unsupported Fallout build", Assert.Single(messages));
+        Assert.Contains("not supported", Assert.Single(messages));
     }
 
     /// <summary>

@@ -30,7 +30,8 @@ public sealed class MainViewModelTests : IDisposable
         public Action<Exception>? OnError { get; set; }
         public Action<string>? OnProgress { get; set; }
         public string[] GetVoices() => [];
-        public void Speak(string text, VoiceProfile profile) { }
+        public System.Collections.Concurrent.ConcurrentQueue<(string Text, VoiceProfile Profile)> Spoken { get; } = new();
+        public void Speak(string text, VoiceProfile profile) => Spoken.Enqueue((text, profile));
         public void Stop() => StopCount++;
         public void Dispose() => Disposed = true;
     }
@@ -294,6 +295,82 @@ public sealed class MainViewModelTests : IDisposable
         {
             File.SetAttributes(settings, FileAttributes.Normal);
         }
+    }
+
+    private VoiceProfile ProfileOfNextLine()
+    {
+        var engine = Assert.Single(_engines);
+        engine.Spoken.Clear();
+        File.AppendAllText(Path.Combine(_dir, "logs", "nwclientLog1.txt"),
+            "[CHAT WINDOW TEXT] [Sat Mar  7 00:45:12] Bob: Hello there.\n");
+        Assert.True(SpinWait.SpinUntil(() => !engine.Spoken.IsEmpty, 5000), "the line was not spoken");
+        return engine.Spoken.First().Profile;
+    }
+
+    [Fact]
+    public void VoiceSettings_ChangedWhileRunning_ApplyToTheNextLine()
+    {
+        WriteNwnSettings(chatLog: true);
+        using var vm = StartNwn();
+
+        vm.SpeechVolume = 35;
+        vm.SpeechRate = 4;
+        vm.SelectedMaleVoice = "am_michael";
+
+        var profile = ProfileOfNextLine();
+        Assert.Equal((35, 4, "am_michael"), (profile.Volume, profile.Rate, profile.VoiceName));
+    }
+
+    [Fact]
+    public void AnotherEngineSelectedWhileRunning_LeavesTheRunningOneItsVoices()
+    {
+        WriteNwnSettings(chatLog: true);
+        using var vm = StartNwn();
+        var voice = vm.SelectedMaleVoice;
+
+        vm.SelectedEngine = "Supertonic";
+
+        Assert.NotEqual(voice, vm.SelectedMaleVoice);
+        Assert.Equal(voice, ProfileOfNextLine().VoiceName);
+    }
+
+    [Fact]
+    public void SettingsThatCannotBeSaved_AreReported_AndDoNotKeepTheAppFromStarting()
+    {
+        WriteNwnSettings(chatLog: true);
+        using var vm = CreateViewModel(new SayethConfig { TtsEngine = "Kokoro" });
+        var config = Path.Combine(_dir, "config.json");
+        File.SetAttributes(config, FileAttributes.ReadOnly);
+        try
+        {
+            vm.SaveCommand.Execute(null);
+            Assert.True(vm.HasError);
+            Assert.Contains("could not be saved", vm.StatusText);
+
+            vm.StartCommand.Execute(null);
+            Assert.True(SpinWait.SpinUntil(() => vm.IsRunning, 5000));
+        }
+        finally
+        {
+            File.SetAttributes(config, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public void GameProblem_OutlastsOtherStatuses_AndEndsWithStop()
+    {
+        WriteNwnSettings(chatLog: true);
+        using var vm = StartNwn();
+
+        vm.OnGameProblem("This version of the game is not supported.");
+        vm.SaveCommand.Execute(null);
+        Assert.True(vm.HasGameProblem);
+
+        vm.StopCommand.Execute(null);
+        Assert.False(vm.HasGameProblem);
+
+        vm.OnGameProblem("too late");
+        Assert.False(vm.HasGameProblem);
     }
 
     private static readonly KeyCombo CtrlF9 = new(0x43, KeyModifiers.Ctrl);

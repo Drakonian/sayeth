@@ -15,12 +15,17 @@ public sealed class GameProcess(string processName, long probeAddress) : IDispos
 {
     private const uint PROCESS_VM_READ = 0x0010;
     private const uint PROCESS_QUERY_INFORMATION = 0x0400;
+    private const int ERROR_ACCESS_DENIED = 5;
+
+    public const string AccessDenied =
+        "Windows doesn't let Sayeth read the game, most likely because the game runs as administrator. " +
+        "Close Sayeth and run it as administrator too.";
 
     private readonly byte[] _probe = new byte[4];
     private IntPtr _handle;
-    private int _reportedPid;
+    private bool _deniedReported;
 
-    [DllImport("kernel32.dll")]
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
 
     [DllImport("kernel32.dll")]
@@ -29,7 +34,8 @@ public sealed class GameProcess(string processName, long probeAddress) : IDispos
     [DllImport("kernel32.dll")]
     private static extern bool CloseHandle(IntPtr handle);
 
-    public Action<string>? OnStatus { get; set; }
+    /// <summary>Reports <see cref="AccessDenied"/>, once until the next attach.</summary>
+    public Action<string>? OnProblem { get; set; }
 
     /// <summary>Bumped on each attach; zero until the first.</summary>
     public int AttachId { get; private set; }
@@ -51,9 +57,9 @@ public sealed class GameProcess(string processName, long probeAddress) : IDispos
                 _handle = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, false, process.Id);
                 if (_handle == IntPtr.Zero)
                 {
-                    if (_reportedPid != process.Id)
-                        OnStatus?.Invoke($"Found {processName} but could not open its memory for reading");
-                    _reportedPid = process.Id;
+                    if (Marshal.GetLastWin32Error() != ERROR_ACCESS_DENIED || _deniedReported) continue;
+                    _deniedReported = true;
+                    OnProblem?.Invoke(AccessDenied);
                 }
                 else if (!Read(probeAddress, _probe, _probe.Length))
                 {
@@ -62,6 +68,7 @@ public sealed class GameProcess(string processName, long probeAddress) : IDispos
             }
         }
         if (_handle == IntPtr.Zero) return false;
+        _deniedReported = false;
         AttachId++;
         return true;
     }

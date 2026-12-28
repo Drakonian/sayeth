@@ -31,6 +31,9 @@ public class MorrowindAdapter : IGameAdapter, IDisposable
 
     public Action<string>? OnStatus { get; set; }
 
+    /// <summary>What keeps the game from being read, for the player to act on; null once it is solved.</summary>
+    public Action<string?>? OnProblem { get; set; }
+
     public void Start(Action<ITextEvent> onText)
     {
         _onText = onText;
@@ -39,6 +42,7 @@ public class MorrowindAdapter : IGameAdapter, IDisposable
         var encoding = Encoding.GetEncoding(WindowsCodePage.For(_config.Language));
         _watcher = new MorrowindDialogWatcher(OnDialog, encoding);
         _watcher.OnStatus = msg => OnStatus?.Invoke(msg);
+        _watcher.OnProblem = msg => OnProblem?.Invoke(msg);
         _watcher.OnError = ex => OnStatus?.Invoke($"Memory read error: {ex.Message}");
         _watcher.Start();
     }

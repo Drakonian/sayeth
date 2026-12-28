@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using PiperSharp;
 using PiperSharp.Models;
 
@@ -25,9 +26,26 @@ public class PiperModelManager
     public async Task EnsurePiperInstalled()
     {
         if (IsPiperInstalled()) return;
-        Directory.CreateDirectory(_piperDir);
-        var stream = await PiperDownloader.DownloadPiper();
-        stream.ExtractPiper(_piperDir);
+        await using var download = await PiperDownloader.DownloadPiper();
+        // Opening the archive reads the whole download, which would freeze a UI caller
+        await Task.Run(() => Unpack(download));
+        if (!IsPiperInstalled())
+            throw new InvalidOperationException(
+                "piper.exe disappeared right after it was unpacked. Your antivirus may have removed it; " +
+                "check its quarantine, then try again.");
+    }
+
+    /// <summary>Replaces files that an interrupted installation left behind.</summary>
+    internal void Unpack(Stream download)
+    {
+        using var archive = new ZipArchive(download);
+        // piper.exe goes last, because Piper counts as installed once it exists
+        foreach (var file in archive.Entries.Where(e => e.Name.Length > 0).OrderBy(e => e.Name == "piper.exe"))
+        {
+            var target = Path.Combine(_piperDir, file.FullName);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            file.ExtractToFile(target, overwrite: true);
+        }
     }
 
     public async Task<Dictionary<string, VoiceModel>> GetAvailableModels()
@@ -59,17 +77,17 @@ public class PiperModelManager
 
     public async Task<VoiceModel> LoadModel(string modelKey)
     {
-        var modelDir = Path.Combine(_modelsDir, modelKey);
-        var innerDir = FindModelJson(modelDir)
-            ?? throw new InvalidOperationException($"Model '{modelKey}' not found at {modelDir}");
+        var innerDir = FindModelFolder(modelKey)
+            ?? throw new InvalidOperationException($"Model '{modelKey}' not found at {Path.Combine(_modelsDir, modelKey)}");
         return await VoiceModel.LoadModel(innerDir);
     }
 
+    /// <summary>Folder of an installed model, or null.</summary>
+    public string? FindModelFolder(string modelKey) => FindModelJson(Path.Combine(_modelsDir, modelKey));
+
     public async Task<VoiceModel> EnsureModel(string modelKey)
     {
-        var modelDir = Path.Combine(_modelsDir, modelKey);
-        var innerDir = FindModelJson(modelDir);
-        if (innerDir != null)
+        if (FindModelFolder(modelKey) is { } innerDir)
             return await VoiceModel.LoadModel(innerDir);
 
         return await DownloadModel(modelKey);

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using Sayeth.Core.GameAdapter;
 
 namespace Sayeth.Games.Fallout;
 
@@ -28,9 +29,10 @@ internal sealed class FalloutMemoryReader : IDisposable
     private int _pid;
     private long _baseAddress;
     private int _rejectedPid;
+    private bool _deniedReported;
     private FalloutBuild? _build;
 
-    [DllImport("kernel32.dll")]
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
 
     [DllImport("kernel32.dll")]
@@ -41,6 +43,7 @@ internal sealed class FalloutMemoryReader : IDisposable
 
     private const uint PROCESS_VM_READ = 0x0010;
     private const uint PROCESS_QUERY_INFORMATION = 0x0400;
+    private const int ERROR_ACCESS_DENIED = 5;
     // Fallout is a fixed-base image; MainModule is only a sanity source and can
     // throw across bitness, so this is the fallback.
     private const long DEFAULT_IMAGE_BASE = 0x400000;
@@ -58,7 +61,8 @@ internal sealed class FalloutMemoryReader : IDisposable
         _buffer = new byte[maxBytes];
     }
 
-    public Action<string>? OnStatus { get; set; }
+    /// <summary>Why the running game can't be read; each reason is reported once, not on every poll.</summary>
+    public Action<string>? OnProblem { get; set; }
 
     /// <summary>
     /// Bumped on each successful (re)attach so the watcher can re-baseline after
@@ -127,7 +131,9 @@ internal sealed class FalloutMemoryReader : IDisposable
             var handle = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, false, proc.Id);
             if (handle == IntPtr.Zero)
             {
-                OnStatus?.Invoke($"Found {proc.ProcessName} but could not open its memory for reading");
+                if (Marshal.GetLastWin32Error() != ERROR_ACCESS_DENIED || _deniedReported) return IntPtr.Zero;
+                _deniedReported = true;
+                OnProblem?.Invoke(GameProcess.AccessDenied);
                 return IntPtr.Zero;
             }
 
@@ -143,7 +149,7 @@ internal sealed class FalloutMemoryReader : IDisposable
             {
                 CloseHandle(handle);
                 _rejectedPid = proc.Id;
-                OnStatus?.Invoke($"Unsupported Fallout build ({proc.ProcessName}, 0x{timestamp:X8}); supported: {string.Join(", ", _builds.Select(b => b.Name))}");
+                OnProblem?.Invoke($"This version of the game is not supported ({proc.ProcessName}, 0x{timestamp:X8}). Supported: {string.Join("; ", _builds.Select(b => b.Name))}.");
                 return IntPtr.Zero;
             }
 
@@ -151,6 +157,7 @@ internal sealed class FalloutMemoryReader : IDisposable
             _build = build;
             _baseAddress = baseAddress;
             _handle = handle;
+            _deniedReported = false;
             AttachId++;
         }
         return _handle;
