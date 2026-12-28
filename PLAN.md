@@ -139,7 +139,7 @@ Audio output
 
 ## NWN1 Adapter Strategy
 
-NWN1 EE writes all dialog/chat to log files when `game.log.chat.all = true` in `settings.tml`.
+NWN1 EE writes all dialog/chat to log files when `enabled = true` under `[game.log.chat.all]` in `settings.tml`.
 
 - **LogFileWatcher**: Uses `FileSystemWatcher` + periodic tail on `nwclientLog1.txt`
 - **Nwn1TextParser**: Parses log lines to identify:

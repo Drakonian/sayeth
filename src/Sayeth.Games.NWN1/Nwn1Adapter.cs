@@ -30,9 +30,10 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
         _textPipeline = textPipeline;
     }
 
-    public bool CanAttach()
+    public bool CanAttach() => IsGameRunning();
+
+    public static bool IsGameRunning()
     {
-        // Check if NWN EE process is running
         var processes = Process.GetProcessesByName("nwmain");
         if (processes.Length == 0)
             processes = Process.GetProcessesByName("nwmain-linux");

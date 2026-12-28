@@ -160,6 +160,7 @@ Sayeth.sln
 |   |   |-- Nwn1Adapter.cs           IGameAdapter implementation
 |   |   |-- Nwn1TextParser.cs        Log line parser with combat filtering
 |   |   |-- Nwn1Config.cs            NWN-specific settings
+|   |   |-- Nwn1ChatLog.cs           Checks and turns on the game's chat log setting
 |   |
 |   |-- Sayeth.Games.BGEE/        Infinity Engine EE adapter — BG:EE, BG2:EE, IWD:EE, PST:EE (net10.0, experimental)
 |   |   |-- BgeeAdapter.cs           IGameAdapter implementation (GameName from config)
@@ -345,14 +346,20 @@ To use another key, click the button next to **Skip line key** under **TTS Engin
 
 ## Setting Up NWN1 EE
 
-Neverwinter Nights: Enhanced Edition must be configured to write chat/dialog to a log file.
+Neverwinter Nights: Enhanced Edition must be configured to write chat/dialog to a log file. It doesn't do so by default.
 
 ### Step 1: Enable Chat Logging
 
-Edit your NWN1 settings file:
+Press **Start** in Sayeth. If the game isn't writing its chat log, Sayeth says so and shows a **Turn on chat log** button. Close the game and press it once. The old settings are kept beside the file as `settings.tml.sayeth-backup`.
 
-- **Location:** `Documents/Neverwinter Nights/settings.tml`
-- **Add or modify:** `game.log.chat.all = true`
+To do it by hand, close the game first, because it saves its settings when it exits and would undo the change. Then edit `Documents/Neverwinter Nights/settings.tml`:
+
+```toml
+[game.log.chat.all]
+enabled = true
+```
+
+The game writes this section itself, with `enabled = false`, so change it there instead of adding a second one.
 
 This tells NWN1 EE to write all dialog, chat, and system messages to `nwclientLog1.txt`.
 
@@ -1000,7 +1007,7 @@ Finally, register the engine in `TtsEngineFactory` (`src/Sayeth.Runtime`): add i
 
 ## Testing
 
-The project has 556 tests across eight test projects:
+The project has 575 tests across eight test projects:
 
 ```bash
 dotnet test
@@ -1021,13 +1028,14 @@ dotnet test
 - **Qwen3NativeLayoutTests** — P/Invoke struct sizes and field offsets pinned to the C compiler's layout of `qwen.h`
 - **StreamingWaveProviderTests** — silence padding while streaming, chunk ordering, end of playback on completion
 
-### Sayeth.Games.NWN1.Tests (97 tests)
+### Sayeth.Games.NWN1.Tests (110 tests)
 
 - **Nwn1TextParserTests** — speaker dialog, player choices, DM narration, emotes, combat filtering (EN/UK/RU), voice map, mixed dialog/narration segments
 - **LogFileWatcherTests** — new line detection, file truncation, partial-line handling, batching, encoding handling
 - **AuroraCharactersTests** — genders from blueprints, areas, player modules and fan translations; damaged files
 - **Nwn1LineDecoderTests** — UTF-8 / code page detection per line and language
 - **Nwn1AdapterTests** — pipeline processing of segments, encoding detection, voice map loading, config defaults
+- **Nwn1ChatLogTests** — finding and turning on the chat log setting however it is written, leaving the rest of the file as it was
 
 ### Sayeth.Games.BGEE.Tests (74 tests)
 
@@ -1073,9 +1081,9 @@ dotnet test
 - **PiperCatalogTests** — installed-marker handling, models required by the voice roles
 - **KokoroModelManagerTests** — model lookup, legacy locations
 
-### Sayeth.App.Tests (25 tests)
+### Sayeth.App.Tests (31 tests)
 
-- **MainViewModelTests** — one engine load at a time, cancelling a load, Piper models per role, keeping voice choices when the list refreshes, error status, when Silence is available, using and choosing the skip key
+- **MainViewModelTests** — one engine load at a time, cancelling a load, Piper models per role, keeping voice choices when the list refreshes, error status, when Silence is available, using and choosing the skip key, offering to turn on the chat log of Neverwinter Nights
 - **KeyboardListenerTests** — raw input to keys: prefixes, Pause, modifiers, the same key in another language, key names
 
 ---

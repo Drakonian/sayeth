@@ -22,6 +22,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     // threads; injectable so tests can run the ViewModel without WPF
     private readonly Action<Action> _dispatch;
     private readonly Func<EngineSettings, CancellationToken, Task<ITtsEngine>> _createEngine;
+    private readonly Func<bool> _isNwnRunning;
     private SayethConfig _config;
 
     // State
@@ -58,6 +59,8 @@ public class MainViewModel : BaseViewModel, IDisposable
     private string _logEncoding = "auto";
     private bool _readPlayerChoices;
     private bool _readSystemMessages;
+    private string? _chatLogNotice;
+    private bool _canTurnOnChatLog;
 
     // Runtime objects
     private ITtsEngine? _engine;
@@ -80,9 +83,11 @@ public class MainViewModel : BaseViewModel, IDisposable
     internal MainViewModel(
         Action<Action>? dispatch,
         string? configDir = null,
-        Func<EngineSettings, CancellationToken, Task<ITtsEngine>>? createEngine = null)
+        Func<EngineSettings, CancellationToken, Task<ITtsEngine>>? createEngine = null,
+        Func<bool>? isNwnRunning = null)
     {
         _createEngine = createEngine ?? TtsEngineFactory.CreateAsync;
+        _isNwnRunning = isNwnRunning ?? Nwn1Adapter.IsGameRunning;
         // Application.Current is null once shutdown begins, while timer callbacks may still be in flight
         _dispatch = dispatch ?? (action => Application.Current?.Dispatcher.BeginInvoke(action));
         _configDir = configDir ?? Path.Combine(
@@ -106,6 +111,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         DownloadPiperModelCommand = new AsyncRelayCommand(DownloadPiperModel, () => !IsBusy);
         FetchPiperModelsCommand = new AsyncRelayCommand(FetchPiperModels, () => !IsBusy);
         BrowseLogPathCommand = new RelayCommand(BrowseLogPath);
+        TurnOnChatLogCommand = new RelayCommand(TurnOnChatLog);
         ReplayCommand = new AsyncRelayCommand<DialogLogEntry>(Replay, () => !IsBusy);
 
         LoadFromConfig();
@@ -231,7 +237,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     ];
     public string[] LanguageDisplayNames => Languages.Select(l => l.Name).ToArray();
 
-    public string LogFilePath { get => _logFilePath; set => SetProperty(ref _logFilePath, value); }
+    public string LogFilePath { get => _logFilePath; set { if (SetProperty(ref _logFilePath, value)) ChatLogNotice = null; } }
     public string LogEncoding { get => _logEncoding; set => SetProperty(ref _logEncoding, value); }
     public string[] EncodingOptions => ["auto", "utf-8", "windows-1251"];
     public bool ReadPlayerChoices { get => _readPlayerChoices; set => SetProperty(ref _readPlayerChoices, value); }
@@ -241,7 +247,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public string SelectedGame
     {
         get => _selectedGame;
-        set { if (SetProperty(ref _selectedGame, value)) { OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsInfinityEngine)); OnPropertyChanged(nameof(IsMorrowind)); OnPropertyChanged(nameof(IsFallout)); OnPropertyChanged(nameof(IsShadowrun)); } }
+        set { if (SetProperty(ref _selectedGame, value)) { ChatLogNotice = null; OnPropertyChanged(nameof(IsNwn1)); OnPropertyChanged(nameof(IsInfinityEngine)); OnPropertyChanged(nameof(IsMorrowind)); OnPropertyChanged(nameof(IsFallout)); OnPropertyChanged(nameof(IsShadowrun)); } }
     }
     public GameOption[] GameOptions => GameAdapterFactory.Games;
     public bool IsNwn1 => SelectedGame == "NWN1";
@@ -249,6 +255,14 @@ public class MainViewModel : BaseViewModel, IDisposable
     public bool IsMorrowind => SelectedGame == "Morrowind";
     public bool IsFallout => SelectedGame is "Fallout1" or "Fallout2";
     public bool IsShadowrun => SelectedGame == "Dragonfall";
+
+    public string? ChatLogNotice
+    {
+        get => _chatLogNotice;
+        private set { if (SetProperty(ref _chatLogNotice, value)) OnPropertyChanged(nameof(HasChatLogNotice)); }
+    }
+    public bool HasChatLogNotice => _chatLogNotice != null;
+    public bool CanTurnOnChatLog { get => _canTurnOnChatLog; private set => SetProperty(ref _canTurnOnChatLog, value); }
 
     public ObservableCollection<DialogLogEntry> DialogLog { get; } = new();
 
@@ -267,6 +281,7 @@ public class MainViewModel : BaseViewModel, IDisposable
     public ICommand DownloadPiperModelCommand { get; }
     public ICommand FetchPiperModelsCommand { get; }
     public ICommand BrowseLogPathCommand { get; }
+    public ICommand TurnOnChatLogCommand { get; }
     public ICommand ReplayCommand { get; }
 
     private void LoadFromConfig()
@@ -347,6 +362,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         try
         {
             SaveConfig();
+            CheckChatLog();
             if (NeedsEngineInit()) await InitEngineAsync();
             else ApplyVoiceProfiles();
             InitAdapter();
@@ -367,6 +383,49 @@ public class MainViewModel : BaseViewModel, IDisposable
         }
     }
 
+    private string NwnLogFolder => string.IsNullOrEmpty(LogFilePath) ? Nwn1Config.GetDefaultLogDirectory() : LogFilePath;
+
+    private void CheckChatLog()
+    {
+        ChatLogNotice = null;
+        if (!IsNwn1) return;
+
+        ChatLogState state;
+        try { state = Nwn1ChatLog.GetState(NwnLogFolder); }
+        // Unreadable for now, as when the game is saving it; not a reason to refuse to start
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+
+        CanTurnOnChatLog = state == ChatLogState.Off;
+        ChatLogNotice = state switch
+        {
+            ChatLogState.Off => "Neverwinter Nights isn't writing its chat log, so there is nothing to read. "
+                + "If the game is open, close it first.",
+            ChatLogState.NoSettingsFile => "Sayeth can't find the settings of Neverwinter Nights. Start the game once and close it, "
+                + "or check the log folder in Game Settings. Then press Stop and Start.",
+            _ => null
+        };
+    }
+
+    private void TurnOnChatLog()
+    {
+        if (_isNwnRunning())
+        {
+            ChatLogNotice = "Neverwinter Nights is still open. Close it first, then turn the chat log on.";
+            return;
+        }
+
+        try
+        {
+            Nwn1ChatLog.TurnOn(NwnLogFolder);
+            ChatLogNotice = null;
+            StatusText = "Chat log turned on. Start Neverwinter Nights and play.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ChatLogNotice = $"The settings of Neverwinter Nights could not be changed: {ex.Message}";
+        }
+    }
+
     internal void ReportError(string message)
     {
         StatusText = message;
@@ -383,6 +442,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         _adapter = null;
         ReleaseEngine();
         IsRunning = false;
+        ChatLogNotice = null;
         StatusText = "Stopped";
         if (IsQwen3Engine) RefreshQwen3Status();
     }

@@ -16,6 +16,7 @@ public sealed class MainViewModelTests : IDisposable
     private readonly List<EngineSettings> _requests = [];
     private readonly List<FakeEngine> _engines = [];
     private Func<CancellationToken, Task> _load = _ => Task.CompletedTask;
+    private bool _nwnRunning;
 
     public void Dispose() => Directory.Delete(_dir, true);
 
@@ -45,7 +46,7 @@ public sealed class MainViewModelTests : IDisposable
             var engine = new FakeEngine(settings.EngineName);
             _engines.Add(engine);
             return engine;
-        });
+        }, () => _nwnRunning);
     }
 
     private void InstallPiperModels(params string[] keys)
@@ -196,6 +197,103 @@ public sealed class MainViewModelTests : IDisposable
         using var vm = CreateViewModel(new SayethConfig { TtsEngine = "Kokoro" });
 
         Assert.False(vm.StopSpeechCommand.CanExecute(null));
+    }
+
+    private string WriteNwnSettings(bool chatLog)
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "logs"));
+        var path = Path.Combine(_dir, "settings.tml");
+        File.WriteAllText(path, $"[game.log.chat.all]\nenabled = {(chatLog ? "true" : "false")}\n");
+        return path;
+    }
+
+    private MainViewModel StartNwn()
+    {
+        var vm = CreateViewModel(new SayethConfig { TtsEngine = "Kokoro" });
+        vm.LogFilePath = Path.Combine(_dir, "logs");
+        vm.StartCommand.Execute(null);
+        Assert.True(SpinWait.SpinUntil(() => vm.IsRunning, 5000));
+        return vm;
+    }
+
+    [Fact]
+    public void Start_OffersToTurnOnTheChatLog_AndTurnsItOn()
+    {
+        var settings = WriteNwnSettings(chatLog: false);
+        using var vm = StartNwn();
+
+        Assert.True(vm.HasChatLogNotice);
+        Assert.True(vm.CanTurnOnChatLog);
+
+        vm.TurnOnChatLogCommand.Execute(null);
+
+        Assert.False(vm.HasChatLogNotice);
+        Assert.Contains("enabled = true", File.ReadAllText(settings));
+        Assert.True(vm.IsRunning);
+    }
+
+    [Fact]
+    public void ChatLog_IsNotTouched_WhileTheGameIsOpen()
+    {
+        var settings = WriteNwnSettings(chatLog: false);
+        using var vm = StartNwn();
+        _nwnRunning = true;
+
+        vm.TurnOnChatLogCommand.Execute(null);
+
+        Assert.Contains("still open", vm.ChatLogNotice);
+        Assert.True(vm.CanTurnOnChatLog);
+        Assert.Contains("enabled = false", File.ReadAllText(settings));
+    }
+
+    [Fact]
+    public void Start_SaysNothing_WhenTheChatLogIsOn()
+    {
+        WriteNwnSettings(chatLog: true);
+        using var vm = StartNwn();
+
+        Assert.False(vm.HasChatLogNotice);
+    }
+
+    [Fact]
+    public void Start_WithoutTheGamesSettings_ExplainsButOffersNoChange()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "logs"));
+        using var vm = StartNwn();
+
+        Assert.True(vm.HasChatLogNotice);
+        Assert.False(vm.CanTurnOnChatLog);
+    }
+
+    [Fact]
+    public void ChatLogNotice_GoesAway_WithTheGameItIsAbout()
+    {
+        WriteNwnSettings(chatLog: false);
+        using var vm = StartNwn();
+
+        vm.SelectedGame = "Morrowind";
+
+        Assert.False(vm.HasChatLogNotice);
+    }
+
+    [Fact]
+    public void ReadOnlySettings_AreReported_AndLeftAsTheyWere()
+    {
+        var settings = WriteNwnSettings(chatLog: false);
+        File.SetAttributes(settings, FileAttributes.ReadOnly);
+        try
+        {
+            using var vm = StartNwn();
+
+            vm.TurnOnChatLogCommand.Execute(null);
+
+            Assert.Contains("could not be changed", vm.ChatLogNotice);
+            Assert.Contains("enabled = false", File.ReadAllText(settings));
+        }
+        finally
+        {
+            File.SetAttributes(settings, FileAttributes.Normal);
+        }
     }
 
     private static readonly KeyCombo CtrlF9 = new(0x43, KeyModifiers.Ctrl);

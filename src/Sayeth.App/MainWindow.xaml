@@ -27,6 +27,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -150,7 +151,22 @@
             </Grid>
         </Border>
 
-        <TabControl Grid.Row="2" Margin="0,12,0,0">
+        <Border Grid.Row="2" Margin="20,8,20,0" Padding="18,14" CornerRadius="14"
+                Background="{StaticResource SurfaceRaisedBrush}"
+                BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
+                Visibility="{Binding HasChatLogNotice, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Margin="16,0,0,0" VerticalAlignment="Center"
+                        Command="{Binding TurnOnChatLogCommand}" Content="Turn on chat log"
+                        Visibility="{Binding CanTurnOnChatLog, Converter={StaticResource BoolToVis}}"
+                        ToolTip="Changes one setting in the game's settings.tml and keeps a copy of the old file"
+                        AutomationProperties.Name="Turn on chat log" AutomationProperties.HelpText="{Binding ChatLogNotice}"/>
+                <TextBlock Style="{StaticResource NoteText}" Foreground="{StaticResource TextPrimaryBrush}"
+                           Text="{Binding ChatLogNotice}" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+
+        <TabControl Grid.Row="3" Margin="0,12,0,0">
 
             <TabItem Header="TTS Engine">
                 <ScrollViewer Style="{StaticResource PageScroller}">
@@ -573,7 +589,7 @@
             </TabItem>
         </TabControl>
 
-        <Border Grid.Row="3" Padding="20,10" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="4" Padding="20,10" BorderBrush="{StaticResource BorderDefaultBrush}" BorderThickness="0,1,0,0">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Command="{Binding SaveCommand}" AutomationProperties.Name="Save Config">
                     <StackPanel Orientation="Horizontal">
