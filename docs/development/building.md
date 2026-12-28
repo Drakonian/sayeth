@@ -33,7 +33,7 @@ No test needs a game or a downloaded model. Two things to know when writing one:
 - GitHub's runner has two slow cores and runs other test projects at the same time. Wait for a result with a generous limit; don't sleep for a fixed time.
 - A test that uses a Windows code page must first call `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)`.
 
-`.github/workflows/ci.yml` runs all tests on every push to `master` and every pull request. Each run has a report, `test-report.html`, under *Artifacts* at the bottom of its page. `.github/test-report.ps1` makes the same report on your PC.
+`.github/workflows/ci.yml` runs all tests on every push to `main` and every pull request. Each run has a report, `test-report.html`, under *Artifacts* at the bottom of its page. `.github/test-report.ps1` makes the same report on your PC.
 
 ## Publishing the app
 

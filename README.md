@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Drakonian/hear-me/actions/workflows/ci.yml"><img src="https://github.com/Drakonian/hear-me/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/Drakonian/sayeth/actions/workflows/ci.yml"><img src="https://github.com/Drakonian/sayeth/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-1F2632" alt="Windows 10 and 11">
   <a href="LICENSE.txt"><img src="https://img.shields.io/badge/license-GPLv3-1F2632" alt="License: GPLv3"></a>
 </p>
@@ -63,8 +63,8 @@ SAPI works right away. For English, try **Kokoro** next; for most other language
 You need Windows and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```powershell
-git clone https://github.com/Drakonian/hear-me.git
-cd hear-me
+git clone https://github.com/Drakonian/sayeth.git
+cd sayeth
 dotnet run --project src/Sayeth.App
 ```
 
