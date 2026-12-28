@@ -15,6 +15,12 @@ public class LogFileWatcherTests : IDisposable
         _logFile = Path.Combine(_tempDir, "nwclientLog1.txt");
     }
 
+    private static async Task WaitUntil(Func<bool> condition)
+    {
+        for (int i = 0; i < 100 && !condition(); i++)
+            await Task.Delay(50);
+    }
+
     [Fact]
     public async Task Watcher_PicksUpNewLines()
     {
@@ -28,7 +34,7 @@ public class LogFileWatcherTests : IDisposable
         // Write new lines
         await Task.Delay(100);
         File.AppendAllText(_logFile, "Aribeth: Hello adventurer.\n");
-        await Task.Delay(500);
+        await WaitUntil(() => lines.Count > 0);
 
         Assert.Contains("Aribeth: Hello adventurer.", lines);
         Assert.DoesNotContain("Old line", lines);
@@ -37,7 +43,8 @@ public class LogFileWatcherTests : IDisposable
     [Fact]
     public async Task Watcher_HandlesFileTruncation()
     {
-        File.WriteAllText(_logFile, "Session 1 line\n");
+        // Longer than the new session, or a watcher that looks only after the append sees no change
+        File.WriteAllText(_logFile, "Session 1, first line\nSession 1, second line\n");
 
         var lines = new List<string>();
         using var watcher = new LogFileWatcher(_logFile, batch => lines.AddRange(batch));
@@ -51,8 +58,7 @@ public class LogFileWatcherTests : IDisposable
         await Task.Delay(100);
         File.AppendAllText(_logFile, "Session 2 line\n");
 
-        for (int i = 0; i < 10 && !lines.Contains("Session 2 line"); i++)
-            await Task.Delay(200);
+        await WaitUntil(() => lines.Count > 0);
 
         Assert.Contains("Session 2 line", lines);
     }
@@ -98,7 +104,7 @@ public class LogFileWatcherTests : IDisposable
 
         await Task.Delay(100);
         File.AppendAllText(_logFile, "\n\n\nActual line\n\n");
-        await Task.Delay(600);
+        await WaitUntil(() => lines.Count > 0);
 
         Assert.Single(lines);
         Assert.Equal("Actual line", lines[0]);
@@ -166,7 +172,7 @@ public class LogFileWatcherTests : IDisposable
 
         await Task.Delay(100);
         File.AppendAllText(_logFile, "Привет мир\n", encoding);
-        await Task.Delay(600);
+        await WaitUntil(() => lines.Count > 0);
 
         Assert.Contains("Привет мир", lines);
     }

@@ -9,6 +9,7 @@ installer runs on PCs that lack it. Both must carry their publisher's signature.
 #>
 param(
     [Parameter(Mandatory)][string]$PublishDir,
+    [Parameter(Mandatory)][string]$Version,
     [string]$OutputDir = (Join-Path $PSScriptRoot "../release")
 )
 
@@ -43,10 +44,9 @@ if (-not (Test-Path $iscc)) {
     if ($process.ExitCode -ne 0) { throw "Unpacking Inno Setup failed ($($process.ExitCode))" }
 }
 
-$version = (dotnet msbuild (Join-Path $PSScriptRoot "../src/Sayeth.App") -getProperty:Version).Trim()
 New-Item -ItemType Directory -Force $OutputDir | Out-Null
-& $iscc /Qp "/DAppVersion=$version" "/DSourceDir=$(Resolve-Path $PublishDir)" "/DOutputDir=$(Resolve-Path $OutputDir)" `
+& $iscc /Qp "/DAppVersion=$Version" "/DSourceDir=$(Resolve-Path $PublishDir)" "/DOutputDir=$(Resolve-Path $OutputDir)" `
     "/DVcRedist=$vcRedist" (Join-Path $PSScriptRoot "Sayeth.iss")
 if ($LASTEXITCODE -ne 0) { throw "Building the installer failed" }
 
-Write-Host "Installer: $(Join-Path (Resolve-Path $OutputDir) "Sayeth-Setup-$version.exe")" -ForegroundColor Green
+Write-Host "Installer: $(Join-Path (Resolve-Path $OutputDir) "Sayeth-Setup-$Version.exe")" -ForegroundColor Green

@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Part of the version to raise
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: write
+
+env:
+  VULKAN_SDK_VERSION: 1.4.363.0
+  VULKAN_SDK_SHA256: 94a82d378f7a5e3e54c9db7d2fb7016af136e14ac0a18dbf0f2f67a36352d141
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          check-latest: false
+
+      - name: Work out the version
+        id: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $releases = gh release list --limit 1000 --json tagName,isDraft | ConvertFrom-Json
+          if ($draft = $releases | Where-Object isDraft | Select-Object -First 1) {
+            throw "Publish or delete the draft $($draft.tagName) first."
+          }
+          $last = $releases | ForEach-Object { [version]$_.tagName.TrimStart('v') } | Sort-Object | Select-Object -Last 1
+          $version = if (-not $last) { (dotnet msbuild src/Sayeth.App -getProperty:Version).Trim() }
+            elseif ($env:BUMP -eq 'major') { "$($last.Major + 1).0.0" }
+            elseif ($env:BUMP -eq 'minor') { "$($last.Major).$($last.Minor + 1).0" }
+            else { "$($last.Major).$($last.Minor).$($last.Build + 1)" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "Building $version" >> $env:GITHUB_STEP_SUMMARY
+
+      - run: dotnet test -c Release
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: qwen
+        with:
+          path: native/qwentts/win-x64
+          key: qwentts-vulkan-${{ env.VULKAN_SDK_VERSION }}-${{ hashFiles('native/build-qwentts.ps1', 'build-release.ps1') }}
+
+      - name: Install the Vulkan SDK
+        if: steps.qwen.outputs.cache-hit != 'true'
+        run: |
+          $setup = "$env:RUNNER_TEMP\vulkan-sdk.exe"
+          $sdk = "$env:RUNNER_TEMP\vulkan-sdk"
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$env:VULKAN_SDK_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_SDK_VERSION.exe" -OutFile $setup
+          if ((Get-FileHash $setup).Hash -ne $env:VULKAN_SDK_SHA256) { throw "The Vulkan SDK's checksum is wrong" }
+          $process = Start-Process $setup -Wait -PassThru -ArgumentList "--root", $sdk, "--accept-licenses", "--default-answer", "--confirm-command", "install", "copy_only=1"
+          if ($process.ExitCode -ne 0) { throw "Installing the Vulkan SDK failed ($($process.ExitCode))" }
+          "VULKAN_SDK=$sdk" >> $env:GITHUB_ENV
+
+      - run: ./build-release.ps1 -Version ${{ steps.app.outputs.version }} -RequireVulkan
+
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.app.outputs.version }}
+        run: gh release create "v$env:VERSION" "release/Sayeth-Setup-$env:VERSION.exe" --draft --target $env:GITHUB_SHA --title "Sayeth $env:VERSION" --generate-notes

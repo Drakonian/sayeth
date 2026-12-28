@@ -19,13 +19,27 @@ public class FalloutProblemTests
     [Fact]
     public void UnsupportedBuild_IsAProblem()
     {
-        using var self = Process.GetCurrentProcess();
-
-        Assert.Contains("not supported", FirstProblem(new FalloutConfig
+        // Under a name of its own: this test's process shares its name with those of the
+        // test projects running beside it
+        var dir = Directory.CreateTempSubdirectory("sayeth_fallout_").FullName;
+        var name = $"sayeth-{Guid.NewGuid():N}";
+        var exe = Path.Combine(dir, name + ".exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), exe);
+        using var game = Process.Start(new ProcessStartInfo(exe) { RedirectStandardInput = true, CreateNoWindow = true })!;
+        try
         {
-            ProcessNames = [self.ProcessName],
-            Builds = [new FalloutBuild("other", 1, 0, 0, 0, 0)]
-        }));
+            Assert.Contains("not supported", FirstProblem(new FalloutConfig
+            {
+                ProcessNames = [name],
+                Builds = [new FalloutBuild("other", 1, 0, 0, 0, 0)]
+            }));
+        }
+        finally
+        {
+            game.Kill();
+            game.WaitForExit();
+            try { Directory.Delete(dir, true); } catch { }
+        }
     }
 
     // Windows protects csrss from every program, as it does a game run by an administrator

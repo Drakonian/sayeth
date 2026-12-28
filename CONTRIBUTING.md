@@ -11,7 +11,7 @@ Bug reports, voice and pronunciation corrections, new games and new TTS engines 
 
 ## Before you open a pull request
 
-- Run `dotnet test`; all tests must pass.
+- Run `dotnet test`; all tests must pass. GitHub runs them on the pull request too.
 - Add tests for new behaviour. Tests for a game use a simulated copy of its memory or files, so they run without the game installed.
 - For a change to a game adapter, say which version and language of the game you tried it with.
 - If you add or update a dependency, update its file in `LICENSES/` and the tables in the README's [License](README.md#license) section. Its license must be compatible with GPLv3.

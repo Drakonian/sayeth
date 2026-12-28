@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - **OS:** Windows 10 / Windows 11
-- **.NET SDK:** 8.0 or later ([download](https://dotnet.microsoft.com/download/dotnet/8.0))
+- **.NET SDK:** 10.0 ([download](https://dotnet.microsoft.com/download/dotnet/10.0)); `global.json` keeps newer major versions from being used
 - **IDE (optional):** Visual Studio 2022, JetBrains Rider, or VS Code with C# DevKit
 
 ## Build
@@ -74,6 +74,22 @@ dotnet publish src/Sayeth.Host -c Release -r win-x64 --self-contained -p:Publish
 Published output: `src/Sayeth.App/bin/Release/net10.0-windows/win-x64/publish/`
 
 The output includes `LICENSE.txt`, `NOTICE.txt` and `LICENSES/` (see `src/Directory.Build.targets`). Distribute the whole folder, not just the executable: the third-party licenses require their notices to go with it.
+
+## CI and Releases
+
+**Tests.** `.github/workflows/ci.yml` builds the solution and runs all tests on every push to `master` and every pull request. GitHub's runner has two slow cores and other test projects run at the same time, so a test should wait for its result with a generous limit, not sleep for a fixed time.
+
+**Releases** are started by hand: on GitHub, *Actions > Release > Run workflow*, and choose which part of the version to raise. The workflow
+
+1. raises the version of the last release (`v0.1.0` + patch = `0.1.1`); the first release takes `<Version>` from `Sayeth.App.csproj`;
+2. runs the tests and `build-release.ps1`;
+3. creates a **draft** release with the installer. Try the installer, edit the notes and press *Publish*, which also creates the tag. Delete the draft to discard it.
+
+The version lives in the release tags, so no file has to be changed for a new one. The same build on your own PC, with the version given by hand:
+
+```powershell
+./build-release.ps1 -Version 0.2.0
+```
 
 ---
 
@@ -192,7 +208,7 @@ Qwen3-TTS runs in-process through [qwentts.cpp](https://github.com/ServeurpersoC
 
 A GPU backend that cannot load (e.g. no cuBLAS) is skipped silently; with both present ggml prefers CUDA, then Vulkan, then the CPU. Building needs Visual Studio C++ build tools, CMake 3.24+ and Ninja; `-Cuda` needs the CUDA toolkit and `-Vulkan` the Vulkan SDK.
 
-On an RTX 4090 Vulkan and CUDA measured the same (0.6B: ~11-12× real time; 1.7B: ~9×), so `build-release.ps1` ships CPU + Vulkan, and CUDA for architectures 75–120 only with `-QwenCuda`. It calls the script with `-SkipIfCurrent`, which keeps an existing build only if its stamp (`qwentts-version.txt`: commit + backend options) matches, so a developer's local build — e.g. CUDA for just their own GPU — is rebuilt rather than shipped.
+On an RTX 4090 Vulkan and CUDA measured the same (0.6B: ~11-12× real time; 1.7B: ~9×), so `build-release.ps1` ships CPU + Vulkan, and CUDA for architectures 75–120 only with `-QwenCuda`. It calls the script with `-SkipIfCurrent`, which keeps an existing build only if its stamp (`qwentts-version.txt`: commit, backend options and compiler) matches, so a developer's local build — e.g. CUDA for just their own GPU — is rebuilt rather than shipped. It also compiles with MSVC 14.29 (the "MSVC v142" component of Visual Studio), whatever newer version is installed: a newer compiler can need a newer VC++ runtime than `VisualCppRuntime` and the installer ask for.
 
 **First-run shader compilation.** On Vulkan the driver compiles every shader pipeline the first time an executable uses them (~10s, cached per executable afterwards; a driver update typically invalidates the cache). `Qwen3Engine` therefore warms up during loading with a short line and a 48-frame typical-length line — prompt processing picks kernels by prompt length, and the streamed codec decode steps through 1/2/4/8-frame chunks — so no compilation lands on a dialog line. On the CPU only the short line runs.
 
