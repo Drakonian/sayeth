@@ -4,17 +4,18 @@ Bug reports, voice and pronunciation corrections, new games and new TTS engines 
 
 ## Where to start
 
-- **Wrong voice or pronunciation:** edit the files in `dictionaries/`; the README describes [voices](README.md#voice-assignment) and [pronunciation](README.md#phonetic-dictionaries).
-- **A new game:** see [Adding a New Game](README.md#adding-a-new-game), especially "Finding a game's dialogue".
-- **A new TTS engine:** see [Adding a New TTS Engine](README.md#adding-a-new-tts-engine).
-- **Building and technical details:** see [BUILD.md](BUILD.md).
+- **Wrong voice or pronunciation:** edit the files in `dictionaries/`, as described for [voices](docs/customizing.md#correct-a-characters-voice) and [pronunciation](docs/customizing.md#correct-a-pronunciation).
+- **A new game:** see [Adding a game](docs/development/adding-a-game.md), especially "Finding the dialogue".
+- **A new TTS engine:** see [Adding a TTS engine](docs/development/adding-an-engine.md).
+- **How it works:** see the [architecture](docs/development/architecture.md), and [Building and releasing](docs/development/building.md).
+- **With Claude Code:** `CLAUDE.md` and the skills in `.claude/skills/` point it to the same pages.
 
 ## Before you open a pull request
 
 - Run `dotnet test`; all tests must pass. GitHub runs them on the pull request too.
 - Add tests for new behaviour. Tests for a game use a simulated copy of its memory or files, so they run without the game installed.
 - For a change to a game adapter, say which version and language of the game you tried it with.
-- If you add or update a dependency, update its file in `LICENSES/` and the tables in the README's [License](README.md#license) section. Its license must be compatible with GPLv3.
+- If you add or update a dependency, update its file in `LICENSES/` and the tables in its [README](LICENSES/README.md). Its license must be compatible with GPLv3.
 
 ## What can't be accepted
 
