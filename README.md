@@ -16,7 +16,7 @@
   <a href="LICENSE.txt"><img src="https://img.shields.io/badge/license-GPLv3-1F2632" alt="License: GPLv3"></a>
 </p>
 
-Sayeth reads game dialogue aloud while you play. Men, women, the narrator and your own character each get their own voice. The voices run on your PC, so there is no account and no cloud, and you only need the internet to download them.
+Sayeth reads game dialogue aloud while you play, with different voices for the characters, the narrator and your own hero. It all runs on your PC, so there is no account and no cloud, and you only need the internet to download the voices.
 
 <p align="center">
   <img src="docs/images/app-dialog-log.png" alt="The dialog log: each line with the voice that read it" width="49%">
