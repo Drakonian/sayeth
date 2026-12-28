@@ -30,7 +30,7 @@ Write-Host "=== Publishing Sayeth.App (standalone exe) ===" -ForegroundColor Cya
 $publish = Join-Path $PSScriptRoot "src/Sayeth.App/bin/Release/net10.0-windows/win-x64/publish"
 # dotnet publish leaves files of earlier builds in place, and the installer would pack them
 if (Test-Path $publish) { Remove-Item -Recurse -Force $publish }
-dotnet publish "$PSScriptRoot/src/Sayeth.App" -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+dotnet publish "$PSScriptRoot/src/Sayeth.App" -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o $publish
 if ($LASTEXITCODE -ne 0) { throw "App publish failed" }
 
 Write-Host "=== Building the installer ===" -ForegroundColor Cyan
