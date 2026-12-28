@@ -49,9 +49,9 @@ On GitHub, choose *Actions > Release > Run workflow* and which part of the versi
 
 1. raises the version of the last release (`v0.1.0` + patch = `0.1.1`); the first release takes `<Version>` from `Sayeth.App.csproj`;
 2. runs the tests and `build-release.ps1`;
-3. creates a **draft** release with the installer.
+3. creates a **draft** release with the installer and, as its notes, the first line of every commit since the last release.
 
-Try the installer, edit the notes and press *Publish*, which also creates the tag. To discard the release, delete the draft.
+Try the installer, rewrite the notes for players and press *Publish*, which also creates the tag. To discard the release, delete the draft.
 
 The version lives in the release tags, so no file has to be changed for a new one. To make the same installer on your PC, give the version yourself; it ends up in `release/`:
 
