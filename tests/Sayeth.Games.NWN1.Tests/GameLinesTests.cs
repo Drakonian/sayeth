@@ -117,6 +117,127 @@ public sealed class GameLinesTests : IDisposable
         Assert.NotNull(parser.Parse("[CHAT WINDOW TEXT] [Mon Dec 28 11:57:24] Guard: PAUSED"));
     }
 
+    [Theory]
+    [InlineData(" has joined as a player..")]
+    [InlineData("Drakonian has joined as a player..")]
+    [InlineData("Drakonian has joined as a game master.")]
+    [InlineData("Drakonian has left as a player..")]
+    [InlineData("Drakonian has left as a game master..")]
+    public void PlayerNotice_IsNotRead_EvenWithSystemMessagesOn(string line)
+    {
+        var parser = new Nwn1TextParser(new Nwn1Config { ReadSystemMessages = true });
+
+        Assert.Null(parser.Parse($"[CHAT WINDOW TEXT] [Tue Dec 29 07:15:11] {line}"));
+    }
+
+    [Fact]
+    public void SpeechThatEndsLikeAPlayerNotice_IsRead()
+    {
+        var parser = new Nwn1TextParser(new Nwn1Config());
+
+        Assert.NotNull(parser.Parse("[CHAT WINDOW TEXT] [Tue Dec 29 07:15:11] Guard: He has joined as a player."));
+    }
+
+    [Fact]
+    public void PlayerNotice_IsKnownInTheGamesLanguage()
+    {
+        var texts = Enumerable.Repeat("", 6614).ToArray();
+        texts[6610] = "<PlayerName> присоединяется в качестве игрока";
+        texts[6612] = "<PlayerName> покидает позицию игрока";
+        WriteTexts("en", Encoding.GetEncoding(1251), texts);
+
+        Assert.Null(Parse(" присоединяется в качестве игрока.", "ru"));
+        Assert.Null(Parse("Drakonian покидает позицию игрока.", "ru"));
+        Assert.NotNull(Parse("Добыча.", "ru"));
+    }
+
+    [Theory]
+    [InlineData("Acquired 3035GP")]
+    [InlineData("Lost 5GP")]
+    [InlineData("Acquired Item: Rogue Stone")]
+    [InlineData("Lost Item: Rogue Stone")]
+    public void GoldAndItemNotice_IsNotRead_EvenWithSystemMessagesOn(string line)
+    {
+        var parser = new Nwn1TextParser(new Nwn1Config { ReadSystemMessages = true });
+
+        Assert.Null(parser.Parse($"[CHAT WINDOW TEXT] [Tue Dec 29 07:18:32] {line}"));
+    }
+
+    [Theory]
+    [InlineData("Guard: Acquired 3035GP")]
+    [InlineData("Guard: I lost 5GP.")]
+    [InlineData("Guard: Lost Item: one ring.")]
+    [InlineData("Acquired a taste for gold")]
+    public void LineThatResemblesAGoldOrItemNotice_IsRead(string line)
+    {
+        var parser = new Nwn1TextParser(new Nwn1Config { ReadSystemMessages = true });
+
+        Assert.NotNull(parser.Parse($"[CHAT WINDOW TEXT] [Tue Dec 29 07:18:32] {line}"));
+    }
+
+    [Fact]
+    public void GoldAndItemNotice_AreKnownInTheGamesLanguage()
+    {
+        var texts = Enumerable.Repeat("", 62491).ToArray();
+        texts[10468] = "Получен предмет: <CUSTOM0>";
+        texts[10469] = "Потерян предмет: <CUSTOM0>";
+        texts[62489] = "Получено <CUSTOM0> золотых.";
+        texts[62490] = "<CUSTOM0> золотых потеряно";
+        WriteTexts("en", Encoding.GetEncoding(1251), texts);
+
+        Assert.Null(Parse("Получен предмет: Камень", "ru"));
+        Assert.Null(Parse("Потерян предмет: Камень", "ru"));
+        Assert.Null(Parse("Получено 3035 золотых.", "ru"));
+        Assert.Null(Parse("5 золотых потеряно", "ru"));
+        Assert.NotNull(Parse("Добыча.", "ru"));
+    }
+
+    [Theory]
+    [InlineData("Door : Damage Resistance absorbs 10 damage")]
+    [InlineData("Armory : Damage Resistance absorbs 4 damage : 16 points remaining")]
+    [InlineData("Iron Golem : Damage Reduction absorbs 15 damage")]
+    [InlineData("Iron Golem : Damage Immunity absorbs 3 point(s) of Fire")]
+    [InlineData("Armor/Shield Applies: Skill Armor Check Penalty: 0 Arcane Spell Failure: 0%")]
+    [InlineData("Experience Points Gained:  50")]
+    public void MechanicalMessageInTheFormOfSpeech_IsNotRead(string line)
+    {
+        var parser = new Nwn1TextParser(new Nwn1Config());
+
+        Assert.Null(parser.Parse($"[CHAT WINDOW TEXT] [Tue Dec 29 07:20:50] {line}"));
+    }
+
+    [Fact]
+    public void MechanicalMessageInTheFormOfSpeech_IsKnownInTheGamesLanguage()
+    {
+        var texts = Enumerable.Repeat("", 62505).ToArray();
+        texts[52962] = "<CUSTOM0> : сопротивление урона игнорирует <CUSTOM1> урона";
+        texts[53122] = "Броня/щит применяется: штраф: <CUSTOM0> провал: <CUSTOM1>%";
+        texts[62504] = "<CUSTOM0>: исцелено <CUSTOM1> ед. здоровья.";
+        WriteTexts("en", Encoding.GetEncoding(1251), texts);
+
+        Assert.Null(Parse("Дверь : сопротивление урона игнорирует 10 урона", "ru"));
+        Assert.Null(Parse("Броня/щит применяется: штраф: 0 провал: 0%", "ru"));
+        Assert.Null(Parse("Арибет: исцелено 12 ед. здоровья.", "ru"));
+        Assert.NotNull(Parse("Арибет: Рана: исцелено 12 ед. здоровья.", "ru"));
+        Assert.NotNull(Parse("Арибет: Добро пожаловать.", "ru"));
+    }
+
+    [Theory]
+    [InlineData("Guard : Halt!")]
+    [InlineData("Guard: My armor's Damage Resistance absorbs 10 damage")]
+    [InlineData("Guard: That armor absorbs every blow.")]
+    [InlineData("*He nods*")]
+    [InlineData("[DM] The door creaks.")]
+    public void ALineThatIsNoMechanicalMessage_IsRead_EvenWhenATranslationLeftOneWithoutWords(string line)
+    {
+        var texts = Enumerable.Repeat("", 62505).ToArray();
+        texts[52962] = "<CUSTOM0>";
+        texts[52963] = "<CUSTOM0> : <CUSTOM1>";
+        WriteTexts("en", Encoding.ASCII, texts);
+
+        Assert.NotNull(Parse(line));
+    }
+
     [Fact]
     public void PauseNoticeAndLoadingTip_AreKnownInTheGamesLanguage()
     {

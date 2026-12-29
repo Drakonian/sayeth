@@ -9,6 +9,7 @@ public partial class Nwn1TextParser
     private readonly Nwn1Config _config;
     private readonly SpeakerVoices _voices;
     private volatile GameLines _gameLines = GameLines.Default;
+    private volatile PlayerCharacters? _playerCharacters;
 
     internal const string Quotes = "\"“”„";
 
@@ -47,7 +48,7 @@ public partial class Nwn1TextParser
     private static Regex BuildCombatRegex(string language)
     {
         // English combat patterns (always active — log timestamps/structure are English)
-        const string en = @"attacks\s+.+:\s*\*(hit|miss)\*|damages\s+.+:\s*\d+|Initiative Roll\s*:|Saving Throw|: \(\d+\s*[+\-]|Skill\s*:|Cast Spell|Counterspell|: Immune|: Resisted|You cannot damage|Acquired Item:";
+        const string en = @"attacks\s+.+:\s*\*(hit|miss)\*|damages\s+.+:\s*\d+|Initiative Roll\s*:|Saving Throw|: \(\d+\s*[+\-]|Skill\s*:|Cast Spell|Counterspell|: Immune|: Resisted|You cannot damage|Acquired Item:| : Damage \w+ absorbs \d+";
         // Russian combat patterns
         const string ru = @"атакует\s+.+:\s*\*(попадание|промах)\*|наносит\s+.+урон|Бросок инициативы|Спасбросок|Навык\s*:|Заклинание|: Иммунитет|: Сопротивление|Вы не можете нанести урон|урон.*\(\d+|Проверка навыка";
         // Ukrainian combat patterns
@@ -74,6 +75,8 @@ public partial class Nwn1TextParser
 
     public void UseGameData(GameLines lines) => _gameLines = lines;
 
+    public void UsePlayerCharacters(PlayerCharacters characters) => _playerCharacters = characters;
+
     public TextEvent? Parse(string rawLine)
     {
         if (string.IsNullOrWhiteSpace(rawLine))
@@ -97,7 +100,7 @@ public partial class Nwn1TextParser
         }
 
         // Filter combat/mechanical lines
-        if (_combatLineRegex.IsMatch(content) || _gameLines.IsPauseNotice(content))
+        if (_combatLineRegex.IsMatch(content) || _gameLines.IsCombatMessage(content) || _gameLines.IsPauseNotice(content))
             return null;
 
         // Player choice
@@ -145,10 +148,15 @@ public partial class Nwn1TextParser
         {
             var speaker = speakerMatch.Groups[1].Value.Trim();
             var text = speakerMatch.Groups[2].Value.Trim();
-            if (_gameLines.IsLoadingScreen(speaker))
+            if (_gameLines.IsLabel(speaker))
                 return null;
 
-            if (_gameLines.IsDescription(text, _voices.IsCharacter(speaker)))
+            var isCharacter = _voices.IsCharacter(speaker);
+            var isPlayer = !isCharacter && _playerCharacters?.Contains(speaker) == true;
+            if (isPlayer && !_config.ReadPlayerChoices)
+                return null;
+
+            if (!isPlayer && _gameLines.IsDescription(text, isCharacter))
             {
                 return new TextEvent
                 {
@@ -158,7 +166,7 @@ public partial class Nwn1TextParser
                 };
             }
 
-            var voiceType = _voices.Resolve(speaker);
+            var voiceType = isPlayer ? VoiceType.Protagonist : _voices.Resolve(speaker);
             var segments = SplitSegments(text, voiceType);
 
             return new TextEvent
@@ -171,7 +179,7 @@ public partial class Nwn1TextParser
         }
 
         // Unstructured text - treat as system/UI if configured
-        if (!_config.ReadSystemMessages)
+        if (!_config.ReadSystemMessages || _gameLines.IsPlayerNotice(content) || _gameLines.IsGoldNotice(content))
             return null;
 
         return new TextEvent

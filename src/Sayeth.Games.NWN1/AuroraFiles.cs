@@ -125,7 +125,7 @@ internal static class AuroraFiles
         new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 
     // One damaged file or resource must not cost the player all the others
-    private static void IgnoreDamaged(Action read)
+    public static void IgnoreDamaged(Action read)
     {
         try { read(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException

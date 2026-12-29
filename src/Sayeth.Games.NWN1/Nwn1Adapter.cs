@@ -59,6 +59,8 @@ public class Nwn1Adapter : IGameAdapter, IDisposable
         {
             // The log folder sits in the player's game folder, next to modules
             var userDir = Path.GetDirectoryName(dir);
+            if (userDir != null)
+                _parser.UsePlayerCharacters(new PlayerCharacters(userDir, _config.Language, CreateDecoder()));
             _voiceLoader = new GameVoiceLoader<string>(
                 () => GameFolder.Find(["nwmain"], "Neverwinter Nights", AuroraCharacters.IsGameFolder),
                 (gameDir, ct) =>
