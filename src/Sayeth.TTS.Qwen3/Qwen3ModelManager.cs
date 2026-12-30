@@ -83,7 +83,7 @@ public sealed class Qwen3ModelManager
                 var target = GetPath(file);
                 if (!File.Exists(target) || new FileInfo(target).Length != file.Size)
                 {
-                    await ResumableDownload.DownloadAsync($"https://huggingface.co/{Repo}/resolve/{Revision}/{file.Name}", target, file.Size, written =>
+                    await ResumableDownload.DownloadAsync($"https://huggingface.co/{Repo}/resolve/{Revision}/{file.Name}", target, file.Size, file.Sha256, written =>
                     {
                         var pct = (doneBytes + written) / (double)model.DownloadBytes;
                         onProgress?.Invoke($"Downloading Qwen3-TTS {model.Key} model: {file.Name} ({pct:P0} of ~{totalMb}MB)");

@@ -51,7 +51,7 @@ Neverwinter Nights needs its chat log turned on, which Sayeth [does with one cli
 | Engine | Sound | Languages | Download |
 |--------|-------|-----------|----------|
 | **SAPI** | Robotic, the voices built into Windows | Those installed in Windows | None |
-| **Piper** | Natural | 30+ | 20 MB, then 20–80 MB per voice |
+| **Piper** | Natural | 30+ | 20 MB, then 20–140 MB per voice |
 | **Kokoro** | Very natural | English, Spanish, Japanese and others | 320 MB |
 | **Supertonic** | Very natural | 31, including Ukrainian, Polish and Czech | 400 MB |
 | **Qwen3** | Expressive, best with a graphics card | 10, including English, German and Russian | 1.3 or 2.3 GB |

@@ -16,7 +16,7 @@ Create `src/Sayeth.TTS.YourEngine`, reference `Sayeth.Core`, and implement `ITts
 
 Also:
 
-- Download models with `ResumableDownload` into a folder of their own under `%AppData%\Sayeth`.
+- Download models with `ResumableDownload` into a folder of their own under `%AppData%\Sayeth`, from a [fixed version](engines.md#downloads) and with its hash.
 - Convert the speed slider (-10 to +10) with `RateScale`, so it feels the same as in the other engines.
 - Put the slow loading into `EnsureModelLoaded(CancellationToken)`, which the factory calls, so the player can cancel it.
 

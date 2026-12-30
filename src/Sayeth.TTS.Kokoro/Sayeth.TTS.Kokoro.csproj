@@ -8,6 +8,10 @@
     <PackageReference Include="KokoroSharp.CPU" Version="0.6.6" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sayeth.Runtime.Tests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

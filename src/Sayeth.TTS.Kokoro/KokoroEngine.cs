@@ -1,3 +1,4 @@
+using System.Text;
 using Sayeth.Core.TTS;
 using KokoroSharp;
 using KokoroSharp.Core;
@@ -62,6 +63,19 @@ public class KokoroEngine : ITtsEngine, IDisposable
         }
     }
 
+    /// <summary>
+    /// eSpeak can't find its data by a path with a letter outside ASCII, such
+    /// as one in the Windows user name, and every line would be silent. So it
+    /// gets a relative path. KokoroSharp starts it in the current folder, which
+    /// can change at any time, so this is needed before every line.
+    /// </summary>
+    internal static void PrepareESpeak(string appFolder)
+    {
+        if (Ascii.IsValid(appFolder)) return;
+        Environment.CurrentDirectory = appFolder;
+        Tokenizer.eSpeakNGPath = "espeak";
+    }
+
     public void Speak(string text, VoiceProfile profile)
     {
         if (string.IsNullOrWhiteSpace(text) || _disposed) return;
@@ -94,6 +108,8 @@ public class KokoroEngine : ITtsEngine, IDisposable
         {
             lock (_stateLock)
             {
+                if (_disposed) return;
+
                 // Stop any current playback — SpeakFast also does this internally,
                 // but we abort playback handles explicitly for faster interruption
                 AbortCurrentPlaybackLocked();
@@ -101,6 +117,7 @@ public class KokoroEngine : ITtsEngine, IDisposable
                 _isSpeaking = true;
                 tts.SetVolume(volume);
 
+                PrepareESpeak(AppContext.BaseDirectory);
                 var config = new KokoroTTSPipelineConfig { Speed = speed };
                 var handle = tts.SpeakFast(text, voice, config);
                 _currentHandle = handle;
@@ -154,7 +171,15 @@ public class KokoroEngine : ITtsEngine, IDisposable
         {
             _disposed = true;
             Stop();
-            _tts?.Dispose();
+            // KokoroSharp crashes the app if it is closed just as it starts a
+            // piece of sound, and the pause after a sentence is one that Stop
+            // doesn't cancel. It lasts half a second, and nothing starts after it
+            if (_tts is { } tts)
+                Task.Run(async () =>
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2));
+                    tts.Dispose();
+                });
         }
         GC.SuppressFinalize(this);
     }

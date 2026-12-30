@@ -49,3 +49,6 @@ native/qwentts/
 
 ## Inno Setup and the VC++ runtime (installer/build-installer.ps1)
 installer/tools/
+
+## Copies of the files the engines download, to put on a server
+/backup/

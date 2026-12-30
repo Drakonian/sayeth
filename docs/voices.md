@@ -33,11 +33,15 @@ To add a language, open Windows **Settings > Time & language > Speech > Add voic
 
 1. Click **Install Piper** (about 20 MB).
 2. Click **Browse** to list the voices for your language.
-3. Select one and click **Download Model** (20–80 MB). Repeat for each voice you want.
+3. Select one and click **Download Model** (20–140 MB). Repeat for each voice you want.
 
 A name such as `en_US-lessac-medium` gives the language and region, the voice, and the quality: `low` is the fastest, `high` sounds best.
 
 A line takes about 200–500 ms to start.
+
+Sayeth lists the voices its version of Piper can use, so some newer ones are missing. There are none for Japanese and Korean.
+
+If a voice gives the error *is not a single codepoint*, select it and click **Download Model** again. Sayeth 0.1.0 could download voices it can't use, and this replaces them.
 
 ## Kokoro
 
@@ -57,7 +61,7 @@ Good ones to start with: `af_heart`, `af_bella`, `am_michael`, `bf_emma`, `bm_ge
 
 ## Supertonic
 
-[Supertonic](https://github.com/supertone-inc/supertonic) speaks 31 languages and is fast even without a graphics card. The download is about 400 MB.
+[Supertonic](https://github.com/supertone-oss-archive/supertonic) speaks 31 languages and is fast even without a graphics card. The download is about 400 MB.
 
 It has ten voices: `M1`–`M5` are male and `F1`–`F5` female. Each speaks every language, with a slight English accent. The language is the one selected in **Game Settings**. For languages it doesn't know, such as Chinese or Norwegian, it guesses the pronunciation.
 

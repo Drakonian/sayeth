@@ -13,7 +13,7 @@ public static class PiperCatalog
     public record ModelListing(IReadOnlyList<string> Items, int AvailableCount, int InstalledCount);
 
     /// <summary>
-    /// Fetches the HuggingFace model list filtered to one language, installed
+    /// Lists the voices of one language that Piper can use, installed
     /// models first (marked with <see cref="InstalledPrefix"/>).
     /// </summary>
     public static async Task<ModelListing> ListForLanguage(string? baseDir, string languageCode)
@@ -66,5 +66,5 @@ public static class PiperCatalog
         new PiperModelManager(baseDir).EnsurePiperInstalled();
 
     public static Task DownloadModel(string? baseDir, string modelKey) =>
-        new PiperModelManager(baseDir).EnsureModel(modelKey);
+        new PiperModelManager(baseDir).DownloadModel(modelKey);
 }

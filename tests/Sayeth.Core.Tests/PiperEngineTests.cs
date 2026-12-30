@@ -1,3 +1,4 @@
+using System.Text;
 using Sayeth.Core.TTS;
 using Sayeth.TTS.Piper;
 
@@ -23,6 +24,22 @@ public class PiperEngineTests : IDisposable
     {
         var mgr = new PiperModelManager(_tempDir);
         return new PiperEngine(mgr);
+    }
+
+    [Theory]
+    [InlineData("Олена")]
+    [InlineData("José")]
+    public void CreateStartInfo_KeepsTheUserNameOutOfTheArguments(string userName)
+    {
+        var root = $@"C:\Users\{userName}\AppData\Roaming\Sayeth";
+        var folder = $@"{root}\models\en_US-lessac-medium\en_US-lessac-medium";
+
+        var info = PiperEngine.CreateStartInfo($@"{root}\piper\piper.exe",
+            $@"{folder}\en_US-lessac-medium.onnx", $@"{folder}\en_US-lessac-medium.onnx.json", 1);
+
+        Assert.True(Ascii.IsValid(info.Arguments), info.Arguments);
+        Assert.Equal(folder, info.WorkingDirectory);
+        Assert.Contains(@"--espeak_data ""..\..\..\piper\espeak-ng-data""", info.Arguments);
     }
 
     /// <summary>

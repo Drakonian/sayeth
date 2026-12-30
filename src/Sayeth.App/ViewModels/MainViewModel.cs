@@ -855,7 +855,7 @@ public class MainViewModel : BaseViewModel, IDisposable
         IsBusy = true;
         try
         {
-            PiperStatus = "Fetching model list from HuggingFace...";
+            PiperStatus = "Fetching the list of voices...";
             var listing = await PiperCatalog.ListForLanguage(_configDir, SelectedLanguage);
 
             PiperAvailableModels.Clear();

@@ -133,10 +133,20 @@ public class PiperEngine : ITtsEngine, IDisposable
         return 22050;
     }
 
-    private static async Task<byte[]> InferUtf8Async(string piperExe, string modelPath, string configPath, string text, float lengthScale, CancellationToken ct)
+    /// <summary>
+    /// piper.exe crashes on a path with a letter outside ASCII, such as one in
+    /// the Windows user name. It runs in the voice's folder and gets only
+    /// relative paths, which don't contain that name.
+    /// </summary>
+    internal static ProcessStartInfo CreateStartInfo(string piperExe, string modelPath, string configPath, float lengthScale)
     {
-        var args = $"--model \"{modelPath}\" --config \"{configPath}\" --output-raw --length_scale {lengthScale.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
-        var psi = new ProcessStartInfo
+        var folder = Path.GetDirectoryName(modelPath)!;
+        var piperFolder = Path.GetRelativePath(folder, Path.GetDirectoryName(piperExe)!);
+        var args = $"--model \"{Path.GetFileName(modelPath)}\" --config \"{Path.GetFileName(configPath)}\" " +
+                   $"--espeak_data \"{Path.Combine(piperFolder, "espeak-ng-data")}\" " +
+                   $"--tashkeel_model \"{Path.Combine(piperFolder, "libtashkeel_model.ort")}\" " +
+                   $"--output-raw --length_scale {lengthScale.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+        return new ProcessStartInfo
         {
             FileName = piperExe,
             Arguments = args,
@@ -148,8 +158,13 @@ public class PiperEngine : ITtsEngine, IDisposable
             // BOM-less: Encoding.UTF8 would write a preamble into the pipe,
             // which piper would treat as part of the first line
             StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            WorkingDirectory = Path.GetDirectoryName(piperExe) ?? ""
+            WorkingDirectory = folder
         };
+    }
+
+    private static async Task<byte[]> InferUtf8Async(string piperExe, string modelPath, string configPath, string text, float lengthScale, CancellationToken ct)
+    {
+        var psi = CreateStartInfo(piperExe, modelPath, configPath, lengthScale);
 
         ct.ThrowIfCancellationRequested();
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start piper.exe");

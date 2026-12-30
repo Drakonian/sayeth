@@ -13,6 +13,7 @@ public class KokoroModelManager
     private const string FileName = "kokoro.onnx";
     private const string Url = "https://github.com/taylorchu/kokoro-onnx/releases/download/v0.2.0/" + FileName;
     public const long ModelBytes = 325_532_387;
+    private const string Sha256 = "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5";
 
     private readonly string _target;
     private readonly string[] _candidates;
@@ -37,7 +38,7 @@ public class KokoroModelManager
 
         Directory.CreateDirectory(Path.GetDirectoryName(_target)!);
         onProgress?.Invoke("Downloading Kokoro model (~320MB on first run)...");
-        await ResumableDownload.DownloadAsync(Url, _target, ModelBytes,
+        await ResumableDownload.DownloadAsync(Url, _target, ModelBytes, Sha256,
             written => onProgress?.Invoke($"Downloading Kokoro model: {written / (double)ModelBytes:P0}"), ct);
         return _target;
     }

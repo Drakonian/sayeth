@@ -2,6 +2,10 @@
 
 How each engine works inside. To add one, see [Adding a TTS engine](adding-an-engine.md).
 
+## Downloads
+
+Every file comes from a fixed version of its source, and `ResumableDownload` refuses it if its hash isn't the one in the code. Sources that followed the newest version broke: from November 2026 Piper replaced most of its voices with ones Sayeth's Piper can't read. A new version therefore needs new hashes, and a try in the app.
+
 ## SAPI
 
 Uses `System.Speech.Synthesis.SpeechSynthesizer` with per-utterance rate/volume applied directly on the synthesizer. Voice names come from Windows registry (installed TTS voices). COM-based voice enumeration is expensive, so results are cached. A pending-utterance counter backs `IsSpeaking` because `SpeakAsync` reports the Speaking state asynchronously.
@@ -11,13 +15,17 @@ Uses `System.Speech.Synthesis.SpeechSynthesizer` with per-utterance rate/volume 
 Piper runs as an external process (`piper.exe`). Sayeth invokes it directly (bypassing PiperSharp's `InferAsync`) to control stdin encoding:
 
 ```
-piper.exe --model "model.onnx" --config "model.onnx.json" --output-raw --length_scale 1.0
+piper.exe --model "model.onnx" --config "model.onnx.json" --espeak_data "..\..\..\piper\espeak-ng-data" --tashkeel_model "..\..\..\piper\libtashkeel_model.ort" --output-raw --length_scale 1.0
 ```
 
 - **Input:** text via stdin (UTF-8 without a byte order mark)
 - **Output:** raw PCM on stdout (16-bit, mono, at the model's declared `sample_rate` — read from the model config JSON)
 - Sayeth wraps the raw PCM into a WAV header before playback via the shared `WaveOutPlaybackHost`
 - Speed control: `--length_scale` (0.5 = 2x fast, 2.0 = 2x slow), mapped from the rate slider via `RateScale`
+
+**Program.** The last release of [rhasspy/piper](https://github.com/rhasspy/piper), from 2023. The project is archived. Its successor, [piper1-gpl](https://github.com/OHF-Voice/piper1-gpl), releases only Python packages for Windows. The old program crashes on a path with a letter outside ASCII, and voices are under the player's Windows user name. So it runs in the voice's folder and gets relative paths only, also to its own data, which it would otherwise look up by full path.
+
+**Voices.** `PiperModelManager` uses the revision of [piper-voices](https://huggingface.co/rhasspy/piper-voices) from 2 November 2026. In later ones most voices are in a format for the successor: symbols of several characters in `phoneme_id_map`, on which `piper.exe` stops with *is not a single codepoint*. That revision already had some, and `HiddenVoices` leaves them out. Its `voices.json` gives the MD5 of each voice's files; the list itself is checked with SHA-256. **Download Model** on an installed voice replaces the files that differ, which repairs voices downloaded by Sayeth 0.1.0.
 
 ## Qwen3
 
@@ -52,9 +60,13 @@ On an RTX 4090 Vulkan and CUDA measured the same (0.6B: ~11-12× real time; 1.7B
 
 `KokoroEngine` wraps [KokoroSharp](https://github.com/Lyrcaxis/KokoroSharp), which has its own playback, so it doesn't use `WaveOutPlaybackHost`. The voices and eSpeak NG come with the NuGet package. KokoroSharp copies them to the build output only, so `src/Directory.Build.targets` copies them when publishing; without that, a published app can't load Kokoro. `KokoroModelManager` downloads the model to `%AppData%/Sayeth/kokoro/` and also accepts a complete copy left next to the app by an earlier version.
 
+KokoroSharp runs eSpeak NG as a program for every line. eSpeak can't open its data by a path with a letter outside ASCII, and then every line comes out silent, without an error. The installer puts Sayeth in the user's folder, so the Windows user name is enough to cause it. In such a folder `PrepareESpeak` makes the app folder the current one and gives eSpeak a relative path.
+
 Its speed parameter is a multiplier, the reciprocal of Piper's length scale. `RateScale` has a function for each; mixing them up inverts the slider.
 
 ## Supertonic
+
+The project ended in 2026, and its files moved to the `supertone-oss-archive` accounts on GitHub and Hugging Face.
 
 `SupertonicSynthesizer` is a port of the official C# example: four ONNX models run in turn, on the CPU. `SupertonicTextProcessor` prepares the text and splits it into sentences. Languages the model wasn't trained on use its language-agnostic mode, `na`.
 

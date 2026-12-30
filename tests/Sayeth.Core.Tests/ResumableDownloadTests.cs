@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using Sayeth.Core.Downloads;
 
 namespace Sayeth.Core.Tests;
@@ -12,7 +13,7 @@ public class ResumableDownloadTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, true);
 
-    private sealed class Server(bool supportsRange, int? cutAt = null) : HttpMessageHandler
+    private sealed class Server(bool supportsRange, int? cutAt = null, byte[]? content = null) : HttpMessageHandler
     {
         public long? RequestedFrom { get; private set; }
 
@@ -22,13 +23,14 @@ public class ResumableDownloadTests : IDisposable
             var from = supportsRange ? (int)(RequestedFrom ?? 0) : 0;
             return Task.FromResult(new HttpResponseMessage(from > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK)
             {
-                Content = new ByteArrayContent(Content[from..(cutAt ?? Content.Length)])
+                Content = new ByteArrayContent((content ?? Content)[from..(cutAt ?? Content.Length)])
             });
         }
     }
 
     private Task Download(Server server) =>
-        ResumableDownload.DownloadAsync("http://test/model.bin", Target, Content.Length, http: new HttpClient(server));
+        ResumableDownload.DownloadAsync("http://test/model.bin", Target, Content.Length,
+            Convert.ToHexStringLower(SHA256.HashData(Content)), http: new HttpClient(server));
 
     [Theory]
     [InlineData(true)]
@@ -44,5 +46,17 @@ public class ResumableDownloadTests : IDisposable
         Assert.Equal(400, server.RequestedFrom);
         Assert.Equal(Content, File.ReadAllBytes(Target));
         Assert.False(File.Exists(Target + ".part"));
+    }
+    [Fact]
+    public async Task AnotherFileOfTheSameSize_IsRefusedAndNotResumed()
+    {
+        await Assert.ThrowsAsync<IOException>(() => Download(new Server(true, content: new byte[Content.Length])));
+        Assert.Empty(Directory.GetFiles(_dir));
+
+        var server = new Server(true);
+        await Download(server);
+
+        Assert.Null(server.RequestedFrom);
+        Assert.Equal(Content, File.ReadAllBytes(Target));
     }
 }
