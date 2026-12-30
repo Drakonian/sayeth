@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Builds release/Sayeth-Setup-<version>.exe from a published Sayeth.App.
+Builds release/Sayeth-Setup.exe from a published Sayeth.App.
 
 .DESCRIPTION
 Downloads what it needs into installer/tools on first use: Inno Setup, unpacked
@@ -65,4 +65,4 @@ New-Item -ItemType Directory -Force $OutputDir | Out-Null
     "/DVcRedist=$vcRedist" @signArgs (Join-Path $PSScriptRoot "Sayeth.iss")
 if ($LASTEXITCODE -ne 0) { throw "Building the installer failed" }
 
-Write-Host "Installer: $(Join-Path (Resolve-Path $OutputDir) "Sayeth-Setup-$Version.exe")" -ForegroundColor Green
+Write-Host "Installer $Version`: $(Join-Path (Resolve-Path $OutputDir) "Sayeth-Setup.exe")" -ForegroundColor Green

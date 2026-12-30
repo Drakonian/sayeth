@@ -20,7 +20,8 @@ WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
 OutputDir={#OutputDir}
-OutputBaseFilename=Sayeth-Setup-{#AppVersion}
+; Without the version, because the website links to releases/latest/download/Sayeth-Setup.exe
+OutputBaseFilename=Sayeth-Setup
 #ifdef Sign
 SignTool=sayeth
 #endif
