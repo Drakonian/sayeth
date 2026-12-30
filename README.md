@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download</b></a> ·
+  <a href="https://sayeth.app">Website</a> ·
   <a href="docs/games.md">Games</a> ·
   <a href="docs/voices.md">Voices</a> ·
   <a href="docs/customizing.md">Customizing</a> ·
