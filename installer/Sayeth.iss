@@ -1,4 +1,5 @@
-; Compiled by build-installer.ps1, which defines AppVersion, SourceDir, OutputDir and VcRedist
+; Compiled by build-installer.ps1, which defines AppVersion, SourceDir, OutputDir and VcRedist,
+; and for a signed build also Sign and the sign tool "sayeth"
 
 [Setup]
 AppId={{25A73E67-A72E-447A-B697-377498914C97}
@@ -20,6 +21,9 @@ Compression=lzma2/max
 SolidCompression=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=Sayeth-Setup-{#AppVersion}
+#ifdef Sign
+SignTool=sayeth
+#endif
 
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked

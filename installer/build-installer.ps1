@@ -10,7 +10,9 @@ installer runs on PCs that lack it. Both must carry their publisher's signature.
 param(
     [Parameter(Mandatory)][string]$PublishDir,
     [Parameter(Mandatory)][string]$Version,
-    [string]$OutputDir = (Join-Path $PSScriptRoot "../release")
+    [string]$OutputDir = (Join-Path $PSScriptRoot "../release"),
+    # Sign the app in PublishDir, the installer and the uninstaller
+    [switch]$Sign
 )
 
 $ErrorActionPreference = "Stop"
@@ -44,9 +46,23 @@ if (-not (Test-Path $iscc)) {
     if ($process.ExitCode -ne 0) { throw "Unpacking Inno Setup failed ($($process.ExitCode))" }
 }
 
+$signArgs = @()
+if ($Sign) {
+    $signFiles = Join-Path $PSScriptRoot "sign-files.ps1"
+    # Microsoft's files keep their own signature
+    $unsigned = Get-ChildItem $PublishDir -Recurse -Include *.exe, *.dll |
+        Where-Object { (Get-AuthenticodeSignature $_).Status -eq "NotSigned" }
+    Write-Host "Signing $($unsigned.Name -join ', ')"
+    & $signFiles $unsigned.FullName
+
+    # Inno Setup replaces $q with a quote and $f with the file
+    $pwsh = (Get-Process -Id $PID).Path
+    $signArgs = "/DSign", "/Ssayeth=`$q$pwsh`$q -NoProfile -File `$q$signFiles`$q `$f"
+}
+
 New-Item -ItemType Directory -Force $OutputDir | Out-Null
 & $iscc /Qp "/DAppVersion=$Version" "/DSourceDir=$(Resolve-Path $PublishDir)" "/DOutputDir=$(Resolve-Path $OutputDir)" `
-    "/DVcRedist=$vcRedist" (Join-Path $PSScriptRoot "Sayeth.iss")
+    "/DVcRedist=$vcRedist" @signArgs (Join-Path $PSScriptRoot "Sayeth.iss")
 if ($LASTEXITCODE -ne 0) { throw "Building the installer failed" }
 
 Write-Host "Installer: $(Join-Path (Resolve-Path $OutputDir) "Sayeth-Setup-$Version.exe")" -ForegroundColor Green

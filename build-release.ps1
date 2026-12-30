@@ -10,10 +10,16 @@ param(
     # just the GPU driver, measured as fast as CUDA on an RTX 4090
     [switch]$QwenCuda,
     # Fail without the Vulkan SDK, instead of building a release that runs Qwen3 on the CPU only
-    [switch]$RequireVulkan
+    [switch]$RequireVulkan,
+    # Sign the app and the installer; see Signing in docs/development/building.md
+    [switch]$Sign,
+    # Stop before the installer, which the release workflow builds in the job that may sign
+    [switch]$AppOnly
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($Sign) { & (Join-Path $PSScriptRoot "installer/sign-files.ps1") }
 
 # The Qwen3 engine's native runtime. Rebuilt whenever the existing build has a
 # different commit or backend set, so a developer's local build (CUDA for
@@ -46,8 +52,10 @@ if (-not $Version) { $Version = (dotnet msbuild "$PSScriptRoot/src/Sayeth.App" -
 dotnet publish "$PSScriptRoot/src/Sayeth.App" -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:Version=$Version -o $publish
 if ($LASTEXITCODE -ne 0) { throw "App publish failed" }
 
+if ($AppOnly) { return }
+
 Write-Host "=== Building the installer ===" -ForegroundColor Cyan
-& (Join-Path $PSScriptRoot "installer/build-installer.ps1") -PublishDir $publish -Version $Version
+& (Join-Path $PSScriptRoot "installer/build-installer.ps1") -PublishDir $publish -Version $Version -Sign:$Sign
 
 # A bridge can only be built against its game's assemblies (each installer
 # locates the game itself), so a missing game skips that bridge instead of

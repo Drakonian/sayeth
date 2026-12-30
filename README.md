@@ -40,7 +40,7 @@ Neverwinter Nights needs its chat log turned on, which Sayeth [does with one cli
 
 ## Get started
 
-1. **Install.** Download `Sayeth-Setup` from the [latest release](../../releases/latest) and run it. It isn't signed yet, so Windows may ask you to confirm.
+1. **Install.** Download `Sayeth-Setup` from the [latest release](../../releases/latest) and run it. It is signed by Volodver LLC, the author's company. Windows may still ask you to confirm, because Sayeth is new.
 2. **Choose the game.** In **Game Settings**, select your game and the language you play it in.
 3. **Choose the voices.** In **TTS Engine**, pick an engine and a voice for each role. The play button next to a voice lets you hear it.
 4. **Press Start** and play.
