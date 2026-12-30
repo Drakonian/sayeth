@@ -1,0 +1,56 @@
+name: New game
+description: Ask for a game that Sayeth can't read yet, or offer to add it
+labels: [new game]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Has someone [asked for it already](https://github.com/Drakonian/sayeth/issues?q=is%3Aissue%20label%3A%22new%20game%22)?
+        Then add a 👍 there, and a comment if you can help.
+  - type: input
+    id: game
+    attributes:
+      label: Which game?
+    validations:
+      required: true
+  - type: input
+    id: game-version
+    attributes:
+      label: Which version do you play?
+      description: The store, the version number and the language, as far as you know them.
+      placeholder: GOG, English
+  - type: dropdown
+    id: recorded
+    attributes:
+      label: How much of its dialogue has recorded voices?
+      options:
+        - Almost nothing
+        - Some lines
+        - Most of it
+        - I don't know
+    validations:
+      required: true
+  - type: textarea
+    id: clues
+    attributes:
+      label: What could help to read its dialogue?
+      description: >-
+        Leave this empty if you don't know. Useful are the engine it is made with, such as Unity,
+        a log file that contains the dialogue, and links to a script extender or a modding or
+        reverse-engineering project.
+  - type: dropdown
+    id: help
+    attributes:
+      label: Would you like to help?
+      description: >-
+        Any answer is fine, and you can change your mind later. Someone who owns the game and can try things
+        out in it helps a lot, without any programming. If you'd like to add it, see
+        [Adding a game](https://github.com/Drakonian/sayeth/blob/main/docs/development/adding-a-game.md),
+        and wait for a reply before you start, so we can agree on the approach.
+      options:
+        - No, just asking for it
+        - Yes, I own the game and can test it
+        - Yes, I'd like to do it, with some guidance
+        - Yes, I'd like to do it myself
+    validations:
+      required: true

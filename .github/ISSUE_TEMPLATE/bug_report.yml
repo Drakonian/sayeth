@@ -1,0 +1,61 @@
+name: Something doesn't work
+description: Lines are skipped or garbled, there is no sound, or Sayeth shows an error or crashes
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for reporting this. Fill in what you can; you don't need to know the cause.
+  - type: textarea
+    id: what-happens
+    attributes:
+      label: What happens?
+      description: >-
+        And what did you expect instead? If it is about a line of dialogue, say whether the line
+        shows up in the **Dialog Log** tab. A screenshot or a short video helps.
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game
+      options:
+        - "Neverwinter Nights: Enhanced Edition"
+        - "Baldur's Gate: Enhanced Edition"
+        - "Baldur's Gate II: Enhanced Edition"
+        - "Icewind Dale: Enhanced Edition"
+        - "Planescape: Torment: Enhanced Edition"
+        - "The Elder Scrolls III: Morrowind"
+        - "Fallout"
+        - "Fallout 2"
+        - "Shadowrun: Dragonfall - Director's Cut"
+        - "Not about one game"
+    validations:
+      required: true
+  - type: input
+    id: game-version
+    attributes:
+      label: Version of the game
+      description: The store, the version number, and any mods or fan translation, as far as you know them.
+      placeholder: Steam, 2.7.3, no mods
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Press **Open log folder** in Sayeth and drag `sayeth.log` into this box. If Sayeth doesn't start, the folder is `%AppData%\Sayeth\logs`.
+
+        The log tells which version of Sayeth, voice engine and language you use. If you can't attach it, please write those here. Error messages in it can contain folder names, and with them your Windows user name.
+  - type: dropdown
+    id: help
+    attributes:
+      label: Would you like to help?
+      description: >-
+        Any answer is fine, and you can change your mind later. If you'd like to fix it,
+        [CONTRIBUTING](https://github.com/Drakonian/sayeth/blob/main/CONTRIBUTING.md) shows where to start.
+      options:
+        - No, just reporting
+        - Yes, I can test the fix
+        - Yes, I'd like to do it, with some guidance
+        - Yes, I'd like to do it myself
+    validations:
+      required: true

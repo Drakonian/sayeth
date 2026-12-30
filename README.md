@@ -36,7 +36,7 @@ Sayeth reads game dialogue aloud while you play, with different voices for the c
 | Fallout and Fallout 2 | Experimental |
 | Shadowrun: Dragonfall - Director's Cut | Experimental |
 
-Neverwinter Nights needs its chat log turned on, which Sayeth [does with one click](docs/games.md#neverwinter-nights-enhanced-edition). The others need no setup. See [which versions work and what is read](docs/games.md).
+Neverwinter Nights needs its chat log turned on, which Sayeth [does with one click](docs/games.md#neverwinter-nights-enhanced-edition). The others need no setup. See [which versions work and what is read](docs/games.md). Is yours missing? [Ask for it](../../issues/new?template=game_request.yml).
 
 ## Get started
 
@@ -55,7 +55,7 @@ Neverwinter Nights needs its chat log turned on, which Sayeth [does with one cli
 | **Piper** | Natural | 30+ | 20 MB, then 20–140 MB per voice |
 | **Kokoro** | Very natural | English, Spanish, Japanese and others | 320 MB |
 | **Supertonic** | Very natural | 31, including Ukrainian, Polish and Czech | 400 MB |
-| **Qwen3** | Expressive, best with a graphics card | 10, including English, German and Russian | 1.3 or 2.3 GB |
+| **Qwen3** | Expressive, best with a graphics card | 10, including English, German and others | 1.3 or 2.3 GB |
 
 SAPI works right away. For English, try **Kokoro** next; for most other languages, **Supertonic**. [More about each engine](docs/voices.md)
 

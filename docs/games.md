@@ -94,8 +94,8 @@ The game writes the section itself, so change it there rather than adding a seco
 | What you see | What to do |
 |--------------|------------|
 | "Windows doesn't let Sayeth read the game" | The game runs as administrator. Run Sayeth as administrator too |
-| "This version of the game is not supported" | Compare your version with the ones above, and [open an issue](../../../issues) with the message |
+| "This version of the game is not supported" | Compare your version with the ones above, and [report it](../../../issues/new?template=bug_report.yml) with the message |
 | "Neverwinter Nights isn't writing its chat log" | [Turn on the chat log](#neverwinter-nights-enhanced-edition) |
 | Lines appear in the **Dialog Log**, but there is no sound | Press the play button next to the voice in **TTS Engine**. With SAPI, Windows may have no voice for this language; see [Voices](voices.md#sapi) |
 
-If that doesn't help, press **Open log folder** and attach `sayeth.log` to an [issue](../../../issues).
+If that doesn't help, press **Open log folder** and attach `sayeth.log` to a [bug report](../../../issues/new?template=bug_report.yml).

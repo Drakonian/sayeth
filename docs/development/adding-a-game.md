@@ -50,6 +50,7 @@ You may use facts from other projects, such as addresses and layouts, but not th
 | `dictionaries/` | `voices-*.json` if characters need corrections |
 | `README.md`, `docs/games.md` | The game, its supported versions and what is read |
 | `docs/customizing.md` | The `--game` key and the voice file |
+| `.github/ISSUE_TEMPLATE/` | The game in the lists of `bug_report.yml` and `voice_correction.yml` |
 | `docs/development/games/` | How it works and why |
 
 ## Testing it

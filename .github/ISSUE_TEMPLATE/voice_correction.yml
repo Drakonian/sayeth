@@ -1,0 +1,68 @@
+name: Wrong voice or pronunciation
+description: A character speaks with the wrong voice, or a name or word sounds wrong
+labels: [voice correction]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong?
+      options:
+        - A character has the wrong voice
+        - A name or word is pronounced wrong
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game
+      options:
+        - "Neverwinter Nights: Enhanced Edition"
+        - "Baldur's Gate: Enhanced Edition"
+        - "Baldur's Gate II: Enhanced Edition"
+        - "Icewind Dale: Enhanced Edition"
+        - "Planescape: Torment: Enhanced Edition"
+        - "The Elder Scrolls III: Morrowind"
+        - "Fallout"
+        - "Fallout 2"
+        - "Shadowrun: Dragonfall - Director's Cut"
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Character or word
+      description: Exactly as the game shows it.
+      placeholder: Aribeth
+    validations:
+      required: true
+  - type: input
+    id: correction
+    attributes:
+      label: What should it be?
+      description: For a character, male, female or narrator. For a word, spell it the way it should sound.
+      placeholder: Female, or Ah-ri-beth
+    validations:
+      required: true
+  - type: input
+    id: engine
+    attributes:
+      label: Voice engine and language
+      description: For a pronunciation, because each engine has its own.
+      placeholder: Kokoro, English
+  - type: dropdown
+    id: help
+    attributes:
+      label: Would you like to help?
+      description: >-
+        Any answer is fine, and you can change your mind later. Most corrections are one line in a file that you can
+        edit on GitHub, without installing anything, so they make a good first contribution. See how to correct
+        [a voice](https://github.com/Drakonian/sayeth/blob/main/docs/customizing.md#correct-a-characters-voice) or
+        [a pronunciation](https://github.com/Drakonian/sayeth/blob/main/docs/customizing.md#correct-a-pronunciation);
+        the files are in [dictionaries](https://github.com/Drakonian/sayeth/tree/main/dictionaries).
+      options:
+        - No, just reporting
+        - Yes, I can test the correction
+        - Yes, I'd like to do it, with some guidance
+        - Yes, I'd like to do it myself
+    validations:
+      required: true

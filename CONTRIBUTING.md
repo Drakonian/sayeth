@@ -1,9 +1,12 @@
 # Contributing to Sayeth
 
-Bug reports, voice and pronunciation corrections, new games and new TTS engines are all welcome. For anything larger than a small fix, please open an issue first, so we can agree on the approach before you spend time on it.
+Bug reports, voice and pronunciation corrections, new games and new TTS engines are all welcome. [Open an issue](../../issues/new/choose) for any of them. The form asks whether you would like to help; a report alone is useful too.
+
+For anything larger than a small fix, please open the issue before you start, so we can agree on the approach before you spend time on it.
 
 ## Where to start
 
+- **Without programming:** try Sayeth in a game you own, above all one marked [experimental](README.md#games), and report what goes wrong. You can also offer to test in someone else's issue.
 - **Wrong voice or pronunciation:** edit the files in `dictionaries/`, as described for [voices](docs/customizing.md#correct-a-characters-voice) and [pronunciation](docs/customizing.md#correct-a-pronunciation).
 - **A new game:** see [Adding a game](docs/development/adding-a-game.md), especially "Finding the dialogue".
 - **A new TTS engine:** see [Adding a TTS engine](docs/development/adding-an-engine.md).
